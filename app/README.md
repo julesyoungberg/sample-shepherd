@@ -28,11 +28,12 @@ What exists:
   the page (`src/lib/sidecar.ts`). Commands are named one by one, so the webview can only
   run read-only ones. The other screens still read recorded runs.
 
-Not here yet: the PyInstaller sidecar. Until then the window runs `sample-shepherd` from
-`PATH`, so install the CLI first (`uv pip install -e .` in the repo root, or `pipx`).
-That only works when the app starts from a shell (`pnpm tauri dev`, or the binary from a
-terminal): a macOS app opened from Finder gets the system `PATH` and shows "couldn't run
-sample-shepherd".
+- `sidecar/build.py`: builds the CLI with PyInstaller as a folder (`onedir`) in
+  `src-tauri/sidecar/sample-shepherd/`. A build made with `tauri.sidecar.conf.json`
+  bundles that folder and runs it. Otherwise the window runs `sample-shepherd` from
+  `PATH`, so install the CLI first (`uv pip install -e .` in the repo root, or `pipx`).
+  `PATH` only works when the app starts from a shell (`pnpm tauri dev`, or the binary
+  from a terminal): a macOS app opened from Finder gets the system `PATH`.
 
 ## Run it
 
@@ -56,7 +57,16 @@ packages in its setup script.
 pnpm tauri dev                  # window on the dev server, reloads as you edit
 pnpm tauri build --no-bundle    # release binary in src-tauri/target/release/
 pnpm tauri build                # installers (.dmg, .deb, ...) in src-tauri/target/release/bundle/
-(cd src-tauri && cargo test)    # Rust tests: how a failed or missing CLI comes back
+(cd src-tauri && cargo test)    # Rust tests: how a failed or missing CLI comes back, which CLI runs
+```
+
+To ship the CLI inside the app, build the sidecar first, on the OS you're building for
+(PyInstaller can't cross-compile), then pass the sidecar config:
+
+```bash
+uv pip install -e '.[build]'                                     # in the repo root
+.venv/bin/python app/sidecar/build.py                            # about 40 MB folder
+pnpm tauri build --config src-tauri/tauri.sidecar.conf.json      # in app/
 ```
 
 On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
@@ -112,7 +122,11 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   contrast on both backgrounds (the WCAG minimum for graphics).
 - `src-tauri/tauri.conf.json`: the window, the content security policy (only the app's
   own files; inline styles allowed because Svelte sets them) and the bundle icons.
-- `src-tauri/src/main.rs`: the Rust commands the webview may call (`library_ls`).
+- `src-tauri/src/main.rs`: the Rust commands the webview may call (`library_ls`), and
+  which CLI they run (the bundled sidecar, else `PATH`).
+- `src-tauri/tauri.sidecar.conf.json`: adds the sidecar folder to the bundle's resources.
+  Kept out of `tauri.conf.json` because Tauri fails the build when a resource is
+  missing, and dev builds have no sidecar.
 - `src-tauri/capabilities/default.json`: which of Tauri's own plugins the webview may
   call. Only the core defaults.
 - `src-tauri/icons/`: made from `static/favicon.svg` with `pnpm tauri icon static/favicon.svg`.

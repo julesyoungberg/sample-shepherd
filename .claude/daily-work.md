@@ -311,3 +311,19 @@ triggers share this file). Newest last.
   path; then commands for the export, plan and device screens.
 - Open questions for Jules: none new.
 - Budget: 35, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-11-28 (Saturday, weekend run)
+
+- Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Bundle the CLI in the app as a PyInstaller sidecar". `app/sidecar/build.py`
+  builds the CLI as a onedir folder (about 40 MB), with the same data files the wheel
+  force-includes, read from `pyproject.toml`. `pnpm tauri build --config
+  src-tauri/tauri.sidecar.conf.json` bundles it, and the shell runs it in place of `PATH`.
+  New `build` extra: `pyinstaller>=6` (approved 2026-11-25). Checked in a real window under
+  Xvfb with no CLI on `PATH`; screenshot in project files, app-shell/library-from-sidecar-linux.png.
+- Skipped: building the sidecar on macOS or Windows (no machine here), signing, a CI build.
+- State found: tests green on main, no open PRs or issues.
+- Next: commands for the export, plan and device screens through the shell, then streaming
+  events and cancel (`run_cli` in docs/desktop-app-plan.md).
+- Open questions for Jules: none new.
+- Budget: 20, 25 and 35 minutes of 45; not all under half or at the cap, so no change.

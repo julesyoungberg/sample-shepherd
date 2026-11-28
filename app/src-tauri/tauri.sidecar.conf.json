@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "sidecar/sample-shepherd/": "sample-shepherd/"
+    }
+  }
+}

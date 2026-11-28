@@ -9,7 +9,8 @@ through the shell in the desktop window and reads a recorded run in a browser, t
 the Device screen's +Drive map fed by a recorded `device listing` run and marked from the plan
 with free space from a recorded `device info` run (positioned elements, not canvas yet),
 and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
-`sample-shepherd` from `PATH`; the PyInstaller sidecar build is next.
+the PyInstaller sidecar (`app/sidecar/build.py`) when the app is built with it, else
+`sample-shepherd` from `PATH`.
 
 ## Summary
 
@@ -295,7 +296,7 @@ app/                     the desktop app (new)
   package.json           pnpm, Vite, SvelteKit, Tailwind, Bits UI, TanStack, d3
   src/                   routes/, lib/components, lib/viz, lib/sidecar (typed client)
   src-tauri/             Rust core, tauri.conf.json, capabilities/
-  sidecar/               PyInstaller spec and build script for the CLI
+  sidecar/               PyInstaller build script for the CLI
 src/sample_shepherd/     unchanged home of the logic; gains --json, library index, tools
 scripts/                 untouched: ~/sample-work/scripts symlinks into it
 ```
