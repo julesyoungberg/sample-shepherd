@@ -69,6 +69,10 @@ uv pip install -e '.[build]'                                     # in the repo r
 pnpm tauri build --config src-tauri/tauri.sidecar.conf.json      # in app/
 ```
 
+A sidecar in `src-tauri/sidecar/`, or one an earlier build copied into
+`src-tauri/target/release/`, runs in place of the CLI on `PATH`. After changing the CLI,
+rebuild the sidecar or delete both folders, or the window keeps running the old code.
+
 On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 
 ## Where things are

@@ -323,6 +323,8 @@ triggers share this file). Newest last.
   Xvfb with no CLI on `PATH`; screenshot in project files, app-shell/library-from-sidecar-linux.png.
 - Skipped: building the sidecar on macOS or Windows (no machine here), signing, a CI build.
 - State found: tests green on main, no open PRs or issues.
+- Next: confirm the sidecar keeps its executable bit in real installers (.deb, AppImage,
+  .dmg; only `--no-bundle` was checked), with the first macOS build.
 - Next: commands for the export, plan and device screens through the shell, then streaming
   events and cancel (`run_cli` in docs/desktop-app-plan.md).
 - Open questions for Jules: none new.
