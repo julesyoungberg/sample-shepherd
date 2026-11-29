@@ -329,3 +329,19 @@ triggers share this file). Newest last.
   events and cancel (`run_cli` in docs/desktop-app-plan.md).
 - Open questions for Jules: none new.
 - Budget: 20, 25 and 35 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-11-29 (Sunday, weekend run)
+
+- Minutes used: about 40 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Read the Device screen from the CLI in the desktop window". The shell gains
+  `device_listing` (its CSV goes to the app's data folder) and `device_info`; `/device`
+  runs them one after the other, since the CLI's device lock refuses a second command
+  meanwhile (found by a real-window run against the fake device). Screenshot in project
+  files, app-shell/device-from-cli-linux.png.
+- Skipped: the plan marks still come from a recorded run (needs a plan CSV picked in the
+  app); no progress while the listing runs (needs streaming events).
+- State found: tests green on main, no open PRs or issues.
+- Next: streaming events and cancel (`run_cli` in docs/desktop-app-plan.md), so long device
+  commands show progress; then the Setup screen from `tools --json`.
+- Open questions for Jules: none new.
+- Budget: 25, 35 and 40 minutes of 45; not all under half or at the cap, so no change.

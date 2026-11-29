@@ -8,7 +8,7 @@ export type CliRun = { text: string; error: string | null };
 // Runs one read-only CLI command through the shell (see src-tauri/src/main.rs) and returns
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
-export async function runCli(command: 'library_ls', recorded: string): Promise<CliRun> {
+export async function runCli(command: 'library_ls' | 'device_listing' | 'device_info', recorded: string): Promise<CliRun> {
   const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
   if (!tauri) return { text: recorded, error: null };
   try {
