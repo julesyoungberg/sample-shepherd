@@ -129,7 +129,7 @@ def cmd_tools(cfg, a) -> int:
         a.events.emit("row", kind="tool", name=name, found=path is not None, path=path,
                       version=version, enables=uses)
     if missing:
-        _out("See docs/cli/getting-started.md for how to install them.")
+        _out("See the Prerequisites section of the README for how to install them.")
     a.events.summary["missing"] = missing
     return 0
 

@@ -13,7 +13,8 @@ What exists:
   later screen reuses these pieces.
 - `/setup`, the Setup screen: each helper tool `tools --json` looked for (elektroid-cli,
   Fourier), where it is, and the commands it's needed for. A missing one points to the
-  README's install steps. It reads a recorded run for now.
+  README's install steps. In the desktop window it runs `tools --json`; in a browser it
+  reads a recorded run. The CLI's error shows under the header.
 - `/library`, the Library screen: folder tree, the terrain (folders as nested bands, each
   as wide as its share of the samples, colored by category), sample table, and filters by
   text, category, channels and rating. In the desktop window it runs `library ls --json`;
@@ -35,7 +36,7 @@ What exists:
   of its commands runs one `sample-shepherd --json` command and hands the events to the
   page (`src/lib/sidecar.ts`). Commands are named one by one, so the webview can only
   run read-only ones: `library_ls`, `device_listing` (which writes its CSV to the app's
-  data folder, as `device listing --out` requires) and `device_info`. The other screens
+  data folder, as `device listing --out` requires), `device_info` and `tools`. The other screens
   still read recorded runs.
 
 - `sidecar/build.py`: builds the CLI with PyInstaller as a folder (`onedir`) in
@@ -132,7 +133,8 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   the terrain sizes folders by sample count. In a stand-in desktop window it shows what
   the CLI sent, or its error.
 - `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
-- `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the missing one.
+- `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
+  missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
   actions by bytes and filters on click.
 - `tests/device.spec.ts`: the +Drive map draws every sample sized by bytes and marks used

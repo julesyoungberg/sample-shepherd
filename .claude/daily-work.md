@@ -361,3 +361,20 @@ triggers share this file). Newest last.
   (`run_cli` in docs/desktop-app-plan.md).
 - Open questions for Jules: none new.
 - Budget: 35, 40 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-01 (Tuesday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run tools through the Tauri shell for the Setup screen". The shell gains a
+  read-only `tools` command; `/setup` loads through `runCli` like `/library` and shows the
+  CLI's error. The CLI's missing-tool line now points to the README's Prerequisites, as
+  `/setup` does (a nit from #47's review).
+- Skipped: a real-window screenshot (Playwright stand-in and `cargo test` cover it; the
+  real `tools --json` stdout was checked by hand).
+- State found: tests green on main. PRs #46 and #47 were approved but unmerged for a day
+  or two; their threads merged them when asked. Author threads seem to stall after an
+  approval that lands while they're idle.
+- Next: streaming events and cancel (`run_cli` in docs/desktop-app-plan.md), so long device
+  commands show progress.
+- Open questions for Jules: none new.
+- Budget: 40, 20 and 20 minutes of 45; not all under half or at the cap, so no change.
