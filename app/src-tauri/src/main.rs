@@ -64,9 +64,14 @@ async fn device_info(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["device".into(), "info".into()]).await
 }
 
+#[tauri::command]
+async fn tools(app: tauri::AppHandle) -> Result<String, String> {
+    run_cli(&app, vec!["tools".into()]).await
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, device_info])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, device_info, tools])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }

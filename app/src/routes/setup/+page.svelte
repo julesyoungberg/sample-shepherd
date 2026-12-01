@@ -1,12 +1,10 @@
 <script lang="ts">
   import { parseEvents, type ToolRow } from '$lib/events';
-  // shortcut: a recorded `tools --json` run stands in for the CLI; run it through the shell like /library once the shell's commands share one helper.
-  import fixture from '$lib/fixtures/tools.jsonl?raw';
-
-  const events = parseEvents(fixture);
-  const tools = events.filter((e): e is ToolRow => e.type === 'row' && e.kind === 'tool');
-  const finished = events.some((e) => e.type === 'result');
-  const missing = tools.filter((t) => !t.found).length;
+  let { data } = $props();
+  let events = $derived(parseEvents(data.text));
+  let tools = $derived(events.filter((e): e is ToolRow => e.type === 'row' && e.kind === 'tool'));
+  let finished = $derived(events.some((e) => e.type === 'result'));
+  let missing = $derived(tools.filter((t) => !t.found).length);
 </script>
 
 <svelte:head><title>Setup · sample-shepherd</title></svelte:head>
@@ -17,11 +15,12 @@
     {#if finished}
       <p class="label ml-auto">{missing === 0 ? 'every tool found' : `${missing} ${missing === 1 ? 'tool' : 'tools'} missing`}</p>
     {/if}
+    {#if data.error}<p class="basis-full text-sm text-signal" role="alert">{data.error}</p>{/if}
   </header>
 
-  {#if !finished}
+  {#if !finished && !data.error}
     <p class="mt-4 text-sm">The tool check didn't finish, so there's nothing to show.</p>
-  {:else}
+  {:else if finished}
     <ul class="mt-2">
       {#each tools as t (t.name)}
         <li class="border-b border-rule py-3">
