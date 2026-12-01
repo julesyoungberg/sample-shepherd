@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The fixtures: src/lib/fixtures/device-listing.jsonl, a recorded `device listing --json` run
 // on the fake device holding the plan fixture's device files plus three outside any synced
@@ -45,4 +45,47 @@ test("the space strip shows each folder's share of the drive and the free space"
   const strip = page.getByRole('img', { name: '+Drive space: 2.7 MiB free' });
   const [all, recorded] = await Promise.all([box(strip), box(strip.locator('[data-folder="recorded"]'))]);
   expect(recorded.width / all.width).toBeCloseTo(440013 / 4194304, 2);
+});
+
+// In the desktop window the screen asks the Tauri shell to run `device listing` and `device info`.
+// Stand in for the shell's invoke, answering each named command with its own stream or failure.
+// Like the CLI's device lock, a command started while another is still running is refused.
+const shell = (page: Page, answers: Record<string, { stream?: string; reject?: string }>) =>
+  page.addInitScript((all) => {
+    let running = 0;
+    const invoke = async (cmd: string) => {
+      if (running) throw 'another sample-shepherd process is using the device';
+      running++;
+      await new Promise((r) => setTimeout(r, 50));
+      running--;
+      return all[cmd].reject ? Promise.reject(all[cmd].reject) : all[cmd].stream;
+    };
+    (window as any).__TAURI__ = { core: { invoke } };
+  }, answers);
+const stream = (...events: object[]) => events.map((e) => JSON.stringify({ v: 1, ...e })).join('\n') + '\n';
+const done = (summary = {}) => ({ type: 'result', ok: true, exit: 0, summary });
+
+test('in the desktop window the map and free space come from the CLI', async ({ page }) => {
+  await shell(page, {
+    device_listing: { stream: stream({ type: 'row', kind: 'listing', path: '/LIVE/KICK', size: 1024, hash: '' }, done({ files: 1, bytes: 1024 })) },
+    device_info: { stream: stream({ type: 'row', kind: 'storage', name: '+Drive', size: 4096, used: 1024, free: 3072 }, done()) },
+  });
+  await page.goto('/device');
+  const map = page.getByRole('region', { name: '+Drive map' });
+  await expect(map.getByRole('img')).toHaveCount(1);
+  await expect(map.getByRole('img', { name: '/LIVE/KICK, 1 KiB' })).toBeVisible();
+  await expect(page.getByText('1 KiB used of 4 KiB, 3 KiB free')).toBeVisible();
+});
+
+test("either command's error shows on the screen", async ({ page }) => {
+  await shell(page, {
+    device_listing: { stream: stream({ type: 'error', code: 'device_busy', msg: 'the device is busy: another sync holds the lock', exit: 3 }) },
+    device_info: { reject: "couldn't run sample-shepherd: not found" },
+  });
+  await page.goto('/device');
+  await expect(page.getByRole('alert')).toHaveText([
+    'the device is busy: another sync holds the lock',
+    "couldn't run sample-shepherd: not found",
+  ]);
+  await expect(page.getByRole('region', { name: '+Drive map' })).toHaveCount(0);
 });

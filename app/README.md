@@ -25,11 +25,18 @@ What exists:
   what's on the device to its fate) with each action as wide as its bytes, and every row
   and its reason. Clicking a band filters the rows. It reads a recorded run until the
   sidecar exists, so rows can't be excluded from here yet.
+- `/device`, the Device screen: the +Drive's space strip and map, one cell per sample. In
+  the desktop window it runs `device listing --json`, then `device info --json` (one at a
+  time, since the CLI locks the device); in a browser it reads recorded runs. Either
+  command's error shows under the header. The marks for used and deleted samples still
+  come from a recorded plan.
 
-- `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Its one
-  command, `library_ls`, runs `sample-shepherd --json library ls` and hands the events to
-  the page (`src/lib/sidecar.ts`). Commands are named one by one, so the webview can only
-  run read-only ones. The other screens still read recorded runs.
+- `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
+  of its commands runs one `sample-shepherd --json` command and hands the events to the
+  page (`src/lib/sidecar.ts`). Commands are named one by one, so the webview can only
+  run read-only ones: `library_ls`, `device_listing` (which writes its CSV to the app's
+  data folder, as `device listing --out` requires) and `device_info`. The other screens
+  still read recorded runs.
 
 - `sidecar/build.py`: builds the CLI with PyInstaller as a folder (`onedir`) in
   `src-tauri/sidecar/sample-shepherd/`. A build made with `tauri.sidecar.conf.json`
@@ -129,7 +136,9 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
   actions by bytes and filters on click.
 - `tests/device.spec.ts`: the +Drive map draws every sample sized by bytes and marks used
-  and deleted ones; the space strip sizes folders against the drive's capacity.
+  and deleted ones; the space strip sizes folders against the drive's capacity. In a
+  stand-in desktop window it shows what the CLI sent, or either command's error, and never
+  runs two device commands at once.
 - `tests/style.spec.ts`: the style sheet renders, and every category color keeps 3:1
   contrast on both backgrounds (the WCAG minimum for graphics).
 - `src-tauri/tauri.conf.json`: the window, the content security policy (only the app's

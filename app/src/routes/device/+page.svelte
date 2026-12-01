@@ -2,15 +2,14 @@
   import { formatSize, paletteFor } from '$lib/library';
   import { driveMap, folderCategory, marksFrom, parseDrive, parseListing } from '$lib/device';
   import { parsePlan } from '$lib/plan';
-  // shortcut: recorded `device listing --json`, `device info --json` and `plan-edit --json` runs stand in for the CLI; run them from the sidecar once the Tauri shell exists.
-  import listingFixture from '$lib/fixtures/device-listing.jsonl?raw';
-  import infoFixture from '$lib/fixtures/device-info.jsonl?raw';
+  // shortcut: a recorded `plan-edit --json` run marks the map; run it through the shell once the app can pick a plan CSV.
   import planFixture from '$lib/fixtures/plan.jsonl?raw';
 
-  const { rows, summary } = parseListing(listingFixture);
+  let { data } = $props();
+  let { rows, summary } = $derived(parseListing(data.listing));
   // shortcut: one positioned element per sample; move to canvas (as the plan says) once a full drive's 10,000+ cells feel slow.
-  const bars = driveMap(rows, marksFrom(parsePlan(planFixture).rows));
-  const drive = parseDrive(infoFixture);
+  let bars = $derived(driveMap(rows, marksFrom(parsePlan(planFixture).rows)));
+  let drive = $derived(parseDrive(data.info));
   const color = (name: string) => {
     const p = paletteFor(folderCategory(name));
     return p ? `var(--color-cat-${p})` : 'var(--color-ink-soft)';
@@ -24,6 +23,7 @@
     <h1 class="text-lg font-semibold">+Drive</h1>
     {#if summary}<p class="label ml-auto">{summary.files} files, {formatSize(summary.bytes)}</p>{/if}
     {#if drive}<p class="label">{formatSize(drive.used)} used of {formatSize(drive.size)}, {formatSize(drive.free)} free</p>{/if}
+    {#each data.errors as e}<p class="basis-full text-sm text-signal" role="alert">{e}</p>{/each}
   </header>
 
   {#if drive && rows.length}

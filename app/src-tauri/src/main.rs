@@ -1,6 +1,7 @@
 // Keeps a console window from opening next to the app in Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,7 +20,7 @@ fn cli(resource_dir: Option<&Path>) -> PathBuf {
 /// Runs one CLI command and returns its stdout, the `--json` event stream. A failed command
 /// still returns its stream, since its `error` event says what went wrong. Only a run with
 /// no stream at all (not found, or a crash before the first event) is an `Err`.
-fn run(program: &Path, args: &[&str]) -> Result<String, String> {
+fn run(program: &Path, args: &[impl AsRef<OsStr>]) -> Result<String, String> {
     let shown = program.display();
     let out = Command::new(program)
         .args(args)
@@ -33,18 +34,39 @@ fn run(program: &Path, args: &[&str]) -> Result<String, String> {
     Ok(stdout)
 }
 
-// Commands are named one by one, so the webview can only run read-only ones.
-#[tauri::command]
-async fn library_ls(app: tauri::AppHandle) -> Result<String, String> {
+/// Runs `sample-shepherd --json <args>` off the main thread, so the window stays responsive.
+async fn run_cli(app: &tauri::AppHandle, args: Vec<String>) -> Result<String, String> {
     let program = cli(app.path().resource_dir().ok().as_deref());
-    tauri::async_runtime::spawn_blocking(move || run(&program, &["--json", "library", "ls"]))
+    let args: Vec<String> = ["--json".to_string()].into_iter().chain(args).collect();
+    tauri::async_runtime::spawn_blocking(move || run(&program, &args))
         .await
         .map_err(|e| e.to_string())?
 }
 
+// Commands are named one by one, so the webview can only run read-only ones.
+#[tauri::command]
+async fn library_ls(app: tauri::AppHandle) -> Result<String, String> {
+    run_cli(&app, vec!["library".into(), "ls".into()]).await
+}
+
+// The CLI reads the device under its lock. The listing CSV it must write goes in the app's
+// data folder, where a later `plan --listing` can read it.
+#[tauri::command]
+async fn device_listing(app: tauri::AppHandle) -> Result<String, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&data).map_err(|e| format!("couldn't create {}: {e}", data.display()))?;
+    let out = data.join("device-listing.csv").to_string_lossy().into_owned();
+    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out]).await
+}
+
+#[tauri::command]
+async fn device_info(app: tauri::AppHandle) -> Result<String, String> {
+    run_cli(&app, vec!["device".into(), "info".into()]).await
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![library_ls])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, device_info])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
@@ -68,7 +90,7 @@ mod tests {
 
     #[test]
     fn a_missing_program_is_an_error() {
-        assert!(run(Path::new("no-such-sample-shepherd"), &[]).is_err());
+        assert!(run(Path::new("no-such-sample-shepherd"), &["--json"]).is_err());
     }
 
     #[test]
