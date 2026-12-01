@@ -1,0 +1,4 @@
+{"v": 1, "type": "start", "cmd": "tools", "dry_run": false}
+{"v": 1, "type": "row", "kind": "tool", "name": "elektroid-cli", "found": true, "path": "/Users/me/opt/elektroid/bin/elektroid-cli", "version": null, "enables": ["device", "projects", "sync"]}
+{"v": 1, "type": "row", "kind": "tool", "name": "fourier", "found": false, "path": null, "version": null, "enables": ["organize", "export render"]}
+{"v": 1, "type": "result", "ok": true, "exit": 0, "summary": {"missing": ["fourier"]}}

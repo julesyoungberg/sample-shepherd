@@ -345,3 +345,19 @@ triggers share this file). Newest last.
   commands show progress; then the Setup screen from `tools --json`.
 - Open questions for Jules: none new.
 - Budget: 25, 35 and 40 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-11-30 (Monday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Add the Setup screen from a recorded tools run". `/setup` in `app/` lists
+  each helper tool `tools --json` looked for, its path and version, the commands it's
+  needed for, and marks a missing one. Screenshot in project files, app-style/setup-dark.png.
+- Skipped: running `tools` through the shell. PR #46 (from the 2026-11-29 run, still in
+  review) gives the shell's commands one shared helper; adding a fourth command before it
+  merges would conflict. Fourier's model download and its research-use notice wait for
+  Jules's answer on bundling Fourier.
+- State found: tests green on main, PR #46 open, no open issues.
+- Next: a `tools` shell command once #46 merges; then streaming events and cancel
+  (`run_cli` in docs/desktop-app-plan.md).
+- Open questions for Jules: none new.
+- Budget: 35, 40 and 20 minutes of 45; not all under half or at the cap, so no change.

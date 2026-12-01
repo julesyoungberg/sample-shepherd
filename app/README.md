@@ -11,6 +11,9 @@ What exists:
 - `/dev/style`, the style sheet: tokens, type, the category palette, buttons, inputs, a
   table and a waveform, in both themes (Console, the dark default, and Paper). Every
   later screen reuses these pieces.
+- `/setup`, the Setup screen: each helper tool `tools --json` looked for (elektroid-cli,
+  Fourier), where it is, and the commands it's needed for. A missing one points to the
+  README's install steps. It reads a recorded run for now.
 - `/library`, the Library screen: folder tree, the terrain (folders as nested bands, each
   as wide as its share of the samples, colored by category), sample table, and filters by
   text, category, channels and rating. In the desktop window it runs `library ls --json`;
@@ -103,6 +106,10 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   run on a render of generated WAVs with one of each kind of issue. Re-record it if the
   `issue` row changes.
 - `src/routes/export/+page.svelte`: the Export check screen.
+- `src/lib/fixtures/tools.jsonl`: a recorded `tools` run with elektroid-cli found and
+  Fourier missing (paths edited to a neutral home folder). Re-record it if the `tool` row
+  changes.
+- `src/routes/setup/+page.svelte`: the Setup screen.
 - `src/lib/plan.ts`: parses `plan --json` rows and totals, and lays out the flows.
 - `src/lib/fixtures/plan.jsonl`: a recorded `plan-edit --exclude 8` run on a plan made with
   `--prune` and `--replace` from a hand-written listing and usage list and a render of
@@ -125,6 +132,7 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   the terrain sizes folders by sample count. In a stand-in desktop window it shows what
   the CLI sent, or its error.
 - `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
+- `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the missing one.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
   actions by bytes and filters on click.
 - `tests/device.spec.ts`: the +Drive map draws every sample sized by bytes and marks used
