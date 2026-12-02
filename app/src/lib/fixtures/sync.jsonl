@@ -1,0 +1,7 @@
+{"v": 1, "type": "start", "cmd": "sync", "dry_run": false}
+{"v": 1, "type": "progress", "done": 1, "total": 12, "bytes": 104000, "eta_s": 15}
+{"v": 1, "type": "progress", "done": 2, "total": 12, "bytes": 146000, "eta_s": 10}
+{"v": 1, "type": "progress", "done": 3, "total": 12, "bytes": 234000, "eta_s": 9}
+{"v": 1, "type": "progress", "done": 4, "total": 12, "bytes": 295000, "eta_s": 8}
+{"v": 1, "type": "progress", "done": 5, "total": 12, "bytes": 415000, "eta_s": 8}
+{"v": 1, "type": "error", "code": "stopped", "msg": "stopped. Logged work is kept; rerun to resume.", "exit": 130}
