@@ -378,3 +378,20 @@ triggers share this file). Newest last.
   commands show progress.
 - Open questions for Jules: none new.
 - Budget: 40, 20 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-02 (Wednesday, weekday run)
+
+- Minutes used: about 25 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Add the Sync screen from a recorded sync run". `/sync` in `app/` shows how
+  far a `sync --json` run got (progress bar, files, bytes sent, time left while running)
+  and how it ended: counts and log path, the resume note when stopped, or the CLI's error.
+  The fixture is a run stopped after 5 of 12 uploads. Screenshot in project files,
+  app-style/sync-dark.png. Also fixed the start page's stale Setup link text.
+- Skipped: running `sync` through the shell, and Stop and Resume buttons. Both need the
+  shell to stream events and write the stop line (`run_cli` and `cancel` in
+  docs/desktop-app-plan.md), plus the plan-to-sync safety flow (typed delete count, `--yes`).
+- State found: tests green on main, no open PRs or issues.
+- Next: streaming events and cancel in the shell (`tokio::process`, a Tauri Channel), first
+  used by `/sync` and the Device screen's listing.
+- Open questions for Jules: none new.
+- Budget: 20, 20 and 25 minutes of 45; not all under half or at the cap, so no change.

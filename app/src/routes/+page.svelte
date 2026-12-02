@@ -4,11 +4,12 @@
   <p class="label">00 Start</p>
   <h1 class="mt-2 text-2xl font-semibold">sample-shepherd</h1>
   <ul class="mt-4 space-y-1">
-    <li><a href="/setup">Setup</a>: which helper tools are installed and what each is needed for (from a recorded fixture for now).</li>
+    <li><a href="/setup">Setup</a>: which helper tools are installed and what each is needed for (the CLI's `tools` in the desktop window).</li>
     <li><a href="/library">Library</a>: browse the indexed samples (the CLI's `library ls` in the desktop window).</li>
     <li><a href="/export">Export check</a>: what the device would refuse in a render (from a recorded fixture for now).</li>
     <li><a href="/device">Device</a>: the connected device's +Drive map and free space (the CLI's `device listing` and `device info`), marked with what a recorded sync plan does.</li>
     <li><a href="/plan">Sync plan</a>: what a sync would upload, delete and keep (from a recorded fixture for now).</li>
+    <li><a href="/sync">Sync</a>: how far a sync got and how it ended (from a recorded fixture for now).</li>
     <li><a href="/dev/style">Style sheet</a>: the look every screen reuses.</li>
   </ul>
 </main>

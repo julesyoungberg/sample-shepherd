@@ -31,6 +31,10 @@ What exists:
   time, since the CLI locks the device); in a browser it reads recorded runs. Either
   command's error shows under the header. The marks for used and deleted samples still
   come from a recorded plan.
+- `/sync`, the Sync screen: how far a `sync --json` run got (files, bytes sent, time left
+  while it runs) and how it ended: the counts and log path when done, the resume note when
+  stopped, or the CLI's error. It reads a recorded run, stopped partway, until the shell
+  can stream and stop a command.
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
