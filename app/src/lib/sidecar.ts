@@ -21,7 +21,9 @@ export async function runCli(
     let args: Record<string, unknown> | undefined;
     if (onEvent) {
       const channel = new tauri.core.Channel();
-      channel.onmessage = (line) => onEvent(JSON.parse(line) as CliEvent);
+      channel.onmessage = (line) => {
+        if (line.trim()) onEvent(JSON.parse(line) as CliEvent); // blank lines skipped, as parseEvents does
+      };
       args = { onEvent: channel };
     }
     const text = await tauri.core.invoke<string>(command, args);

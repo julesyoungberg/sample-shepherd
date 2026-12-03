@@ -41,7 +41,15 @@ fn run(program: &Path, args: &[impl AsRef<OsStr>], mut on_line: impl FnMut(&str)
     });
     let mut stdout = String::new();
     for line in BufReader::new(child.stdout.take().expect("stdout is piped")).lines() {
-        let line = line.map_err(|e| format!("couldn't read {shown}'s output: {e}"))?;
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                // Don't leave the CLI running: it would keep holding the device lock.
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("couldn't read {shown}'s output: {e}"));
+            }
+        };
         on_line(&line);
         stdout.push_str(&line);
         stdout.push('\n');
