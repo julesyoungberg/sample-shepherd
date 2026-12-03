@@ -249,7 +249,9 @@ This is how the desktop app runs the CLI. The shapes are in
     Each row has an `id` for `plan-edit`.
   - `plan-edit`: the same rows and summary, after the edit.
   - `device listing`: one `"kind": "listing"` row per file, with the CSV's columns, in path
-    order. The `result` summary has `files`, `bytes` and `out` (the CSV).
+    order, after a `progress` event per folder it reads
+    ([below](#progress-and-stopping-a-sync)). The `result` summary has `files`, `bytes` and
+    `out` (the CSV).
   - `device info`: one `"kind": "storage"` row per storage (`+Drive`, `RAM`) with `name`,
     and `size`, `used` and `free` in bytes. None if the device doesn't report them.
   - `export check` and `library ls`: see their sections above.
@@ -267,6 +269,9 @@ This is how the desktop app runs the CLI. The shapes are in
 - `library index` sends a `progress` event after each file it reads: `done` and `total`
   (files to read this run: new or changed), `bytes` read, and `eta_s` (seconds left, `null`
   until something is read). Unchanged files aren't read, so they don't count.
+- `device listing` sends a `progress` event after each folder it reads: `done` (folders
+  read), `total` (folders found so far, so it grows as the walk finds subfolders), `bytes`
+  (of the files listed so far) and `eta_s`, always `null`.
 - `sync` sends a `progress` event after each upload: `done` and `total` (uploads this run,
   not counting ones the log already has as done), `bytes` sent, and `eta_s` (seconds left,
   `null` until something is sent). Its `result` summary has the counts from the human

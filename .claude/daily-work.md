@@ -395,3 +395,19 @@ triggers share this file). Newest last.
   used by `/sync` and the Device screen's listing.
 - Open questions for Jules: none new.
 - Budget: 20, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-03 (Thursday, weekday run)
+
+- Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Stream device listing progress to the Device screen". `device listing --json`
+  sends a `progress` event per folder (folders read, found so far, bytes listed). The shell
+  reads the CLI's stdout line by line and `device_listing` streams each event to the page
+  through a Tauri channel, so `/device` shows how far the listing got. Checked in a real
+  window under Xvfb against the fake device.
+- Skipped: cancel (`{"type":"stop"}` on stdin, kill after a timeout). The shell still
+  starts every command with no stdin; `device listing` doesn't check a stop flag yet.
+- State found: tests green on main, no open PRs or issues.
+- Next: cancel in the shell, then `sync` through the shell with the plan-to-sync safety
+  flow (typed delete count, `--yes`) and Stop.
+- Open questions for Jules: none new.
+- Budget: 20, 25 and 35 minutes of 45; not all under half or at the cap, so no change.

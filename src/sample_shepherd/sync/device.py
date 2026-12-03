@@ -94,19 +94,22 @@ class Device(ABC):
         """Download one project into dest_dir; return the file written."""
 
     def walk(self, root: str = "/", progress=None):
-        """Yield (path, Entry) for every file under root, depth first, read-only."""
-        stack, folders = [root], 0
+        """Yield (path, Entry) for every file under root, depth first, read-only.
+        `progress` is called after each folder with folders read, folders found so far
+        (read or still to read) and the bytes of the files listed so far."""
+        stack, read, size = [root], 0, 0
         while stack:
             d = stack.pop()
-            folders += 1
+            read += 1
             for e in self.ls(d):
                 p = d.rstrip("/") + "/" + e.name
                 if e.kind == "D":
                     stack.append(p)
                 else:
+                    size += e.size or 0
                     yield p, e
-            if progress and folders % 50 == 0:
-                progress(folders)
+            if progress:
+                progress(read, read + len(stack), size)
 
 
 def get_backend(cfg) -> Device:

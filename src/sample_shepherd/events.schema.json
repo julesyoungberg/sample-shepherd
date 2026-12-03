@@ -112,13 +112,13 @@
       ]
     },
     {
-      "description": "sync: sent after each upload; stop it with a {\"type\": \"stop\"} line on stdin. library index: sent after each file read",
+      "description": "sync: sent after each upload; stop it with a {\"type\": \"stop\"} line on stdin. library index: sent after each file read. device listing: sent after each folder read",
       "properties": {
         "type": {"const": "progress"},
-        "done": {"type": "integer", "description": "sync: uploads finished this run (sent, skipped or failed). library index: files read"},
-        "total": {"type": "integer", "description": "sync: uploads to do this run, not counting ones the log has as done. library index: new or changed files to read"},
-        "bytes": {"type": "integer", "description": "bytes sent (sync) or read (library index) this run"},
-        "eta_s": {"type": ["integer", "null"], "description": "estimated seconds left; null until something is sent or read"}
+        "done": {"type": "integer", "description": "sync: uploads finished this run (sent, skipped or failed). library index: files read. device listing: folders read"},
+        "total": {"type": "integer", "description": "sync: uploads to do this run, not counting ones the log has as done. library index: new or changed files to read. device listing: folders found so far, read or still to read, so it grows during the walk"},
+        "bytes": {"type": "integer", "description": "bytes sent (sync), read (library index), or of the files listed so far (device listing)"},
+        "eta_s": {"type": ["integer", "null"], "description": "estimated seconds left; null until something is sent or read, and always null for device listing"}
       },
       "required": ["done", "total", "bytes", "eta_s"]
     },
