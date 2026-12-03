@@ -81,6 +81,11 @@ def test_device_listing_streams_each_file(run_json, fake_device, tmp_path):
     assert [(r["path"], r["size"]) for r in rows] == [("/01_KICKS/hard/BD 01", 1000), ("/factory/BD", 300)]
     assert all(r["kind"] == "listing" and r["hash"] for r in rows)
     assert evs[-1]["summary"] == {"files": 2, "bytes": 1300, "out": "listing.csv"}
+    # One progress event per folder read (/, /01_KICKS, /01_KICKS/hard, /factory), so the app
+    # can show the walk moving; the total grows as subfolders turn up.
+    prog = [(e["done"], e["total"], e["bytes"], e["eta_s"]) for e in evs if e["type"] == "progress"]
+    assert [p[0] for p in prog] == [1, 2, 3, 4] and all(d <= t for d, t, *_ in prog)
+    assert prog[-1] == (4, 4, 1300, None)
 
 
 def test_device_info_sends_storage_rows(run_json, fake_device):

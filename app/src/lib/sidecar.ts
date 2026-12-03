@@ -1,18 +1,30 @@
-import { parseEvents, type ErrorEvent } from './events';
+import { parseEvents, type CliEvent, type ErrorEvent } from './events';
 
 // The Tauri shell's global API (`withGlobalTauri` in src-tauri/tauri.conf.json). Absent in a plain browser.
-type Tauri = { core: { invoke<T>(cmd: string): Promise<T> } };
+type Channel = { onmessage: (line: string) => void };
+type Tauri = { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>; Channel: new () => Channel } };
 
 export type CliRun = { text: string; error: string | null };
 
 // Runs one read-only CLI command through the shell (see src-tauri/src/main.rs) and returns
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
-export async function runCli(command: 'library_ls' | 'device_listing' | 'device_info' | 'tools', recorded: string): Promise<CliRun> {
+// `onEvent` gets each event as the CLI writes it; only commands the shell streams (device_listing) send any.
+export async function runCli(
+  command: 'library_ls' | 'device_listing' | 'device_info' | 'tools',
+  recorded: string,
+  onEvent?: (e: CliEvent) => void,
+): Promise<CliRun> {
   const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
   if (!tauri) return { text: recorded, error: null };
   try {
-    const text = await tauri.core.invoke<string>(command);
+    let args: Record<string, unknown> | undefined;
+    if (onEvent) {
+      const channel = new tauri.core.Channel();
+      channel.onmessage = (line) => onEvent(JSON.parse(line) as CliEvent);
+      args = { onEvent: channel };
+    }
+    const text = await tauri.core.invoke<string>(command, args);
     const events = parseEvents(text);
     const failed = events.find((e): e is ErrorEvent => e.type === 'error');
     if (failed) return { text, error: failed.msg };

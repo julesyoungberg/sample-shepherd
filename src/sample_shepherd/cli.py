@@ -288,7 +288,12 @@ def cmd_device_listing(cfg, a) -> int:
                  f"at the top level")
             _out(f"(dry run: would list everything below it and write {a.out})")
             return 0
-        rows = listing.collect(dev, a.root, progress=lambda n: _err(f"{n} folders read"))
+        def progress(read, found, size):
+            a.events.emit("progress", done=read, total=found, bytes=size, eta_s=None)
+            if read % 50 == 0:
+                _err(f"{read} folders read")
+
+        rows = listing.collect(dev, a.root, progress=progress)
     listing.write(rows, Path(a.out))
     for r in rows:
         a.events.emit("row", kind="listing", path=r.path, size=r.size, hash=r.hash or "")

@@ -60,7 +60,7 @@ const shell = (page: Page, answers: Record<string, { stream?: string; reject?: s
       running--;
       return all[cmd].reject ? Promise.reject(all[cmd].reject) : all[cmd].stream;
     };
-    (window as any).__TAURI__ = { core: { invoke } };
+    (window as any).__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
   }, answers);
 const stream = (...events: object[]) => events.map((e) => JSON.stringify({ v: 1, ...e })).join('\n') + '\n';
 const done = (summary = {}) => ({ type: 'result', ok: true, exit: 0, summary });
@@ -88,4 +88,23 @@ test("either command's error shows on the screen", async ({ page }) => {
     "couldn't run sample-shepherd: not found",
   ]);
   await expect(page.getByRole('region', { name: '+Drive map' })).toHaveCount(0);
+});
+
+test('while the listing runs the screen shows how far it got', async ({ page }) => {
+  // The listing streams one progress event per folder, then waits until the test lets it finish.
+  await page.addInitScript(() => {
+    const w = window as any;
+    const invoke = async (cmd: string, args?: { onEvent?: { onmessage: (line: string) => void } }) => {
+      if (cmd === 'device_info') return '';
+      args?.onEvent?.onmessage(JSON.stringify({ v: 1, type: 'progress', done: 3, total: 7, bytes: 2048, eta_s: null }));
+      await new Promise((r) => (w.finishListing = r));
+      return JSON.stringify({ v: 1, type: 'result', ok: true, exit: 0, summary: { files: 0, bytes: 0 } }) + '\n';
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/device');
+  await expect(page.getByRole('status')).toHaveText('Reading the +Drive: 3 folders read of 7 found so far, 2 KiB listed…');
+  await page.evaluate(() => (window as any).finishListing());
+  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByText('The +Drive is empty.')).toBeVisible();
 });

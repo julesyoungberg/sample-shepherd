@@ -28,17 +28,19 @@ What exists:
   sidecar exists, so rows can't be excluded from here yet.
 - `/device`, the Device screen: the +Drive's space strip and map, one cell per sample. In
   the desktop window it runs `device listing --json`, then `device info --json` (one at a
-  time, since the CLI locks the device); in a browser it reads recorded runs. Either
+  time, since the CLI locks the device); in a browser it reads recorded runs. While the
+  listing runs, the screen shows its folders read and bytes listed so far. Either
   command's error shows under the header. The marks for used and deleted samples still
   come from a recorded plan.
 - `/sync`, the Sync screen: how far a `sync --json` run got (files, bytes sent, time left
   while it runs) and how it ended: the counts and log path when done, the resume note when
   stopped, or the CLI's error. It reads a recorded run, stopped partway, until the shell
-  can stream and stop a command.
+  can stop a command.
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
-  page (`src/lib/sidecar.ts`). Commands are named one by one, so the webview can only
+  page (`src/lib/sidecar.ts`). `device_listing` also streams each event to the page as
+  it arrives, through a Tauri channel. Commands are named one by one, so the webview can only
   run read-only ones: `library_ls`, `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `device_info` and `tools`. The other screens
   still read recorded runs.
