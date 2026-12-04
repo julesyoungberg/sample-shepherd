@@ -288,8 +288,12 @@ def cmd_device_listing(cfg, a) -> int:
                  f"at the top level")
             _out(f"(dry run: would list everything below it and write {a.out})")
             return 0
+        stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+
         def progress(read, found, size):
             a.events.emit("progress", done=read, total=found, bytes=size, eta_s=None)
+            if stop():      # between folders; listing only reads, so stopping here loses nothing
+                raise StopRequested
             if read % 50 == 0:
                 _err(f"{read} folders read")
 

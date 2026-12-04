@@ -90,6 +90,45 @@ test("either command's error shows on the screen", async ({ page }) => {
   await expect(page.getByRole('region', { name: '+Drive map' })).toHaveCount(0);
 });
 
+test('Stop asks the shell to stop the listing, and the CLI says it stopped', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    let stopListing = (_: unknown) => {};
+    const invoke = async (cmd: string, args?: { onEvent?: { onmessage: (line: string) => void } }) => {
+      if (cmd === 'device_info') return JSON.stringify({ v: 1, type: 'result', ok: true, exit: 0, summary: {} }) + '\n';
+      if (cmd === 'cancel') return stopListing(null), false;
+      args?.onEvent?.onmessage(JSON.stringify({ v: 1, type: 'progress', done: 1, total: 4, bytes: 0, eta_s: null }));
+      await new Promise((r) => (stopListing = r));
+      return JSON.stringify({ v: 1, type: 'error', code: 'stopped', msg: 'stopped.', exit: 130 }) + '\n';
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/device');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('alert')).toHaveText('stopped.');
+  await expect(page.getByText("The listing didn't finish, so there's nothing to show.")).toBeVisible();
+});
+
+test('a CLI the shell had to kill after Stop gets a warning', async ({ page }) => {
+  await page.addInitScript(() => {
+    let killListing = (_: unknown) => {};
+    const invoke = async (cmd: string, args?: { onEvent?: { onmessage: (line: string) => void } }) => {
+      if (cmd === 'device_info') return JSON.stringify({ v: 1, type: 'result', ok: true, exit: 0, summary: {} }) + '\n';
+      if (cmd === 'cancel') return killListing(null), true;
+      args?.onEvent?.onmessage(JSON.stringify({ v: 1, type: 'progress', done: 1, total: 4, bytes: 0, eta_s: null }));
+      await new Promise((r) => (killListing = r));
+      return ''; // killed: no closing event
+    };
+    (window as any).__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/device');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('alert')).toHaveText([
+    'sample-shepherd stopped before it finished',
+    "The CLI didn't stop within 10 seconds, so it was ended.",
+  ]);
+});
+
 test('while the listing runs the screen shows how far it got', async ({ page }) => {
   // The listing streams one progress event per folder, then waits until the test lets it finish.
   await page.addInitScript(() => {
