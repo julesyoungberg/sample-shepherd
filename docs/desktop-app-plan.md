@@ -133,7 +133,10 @@ to stdout and nothing else (human text goes to stderr):
   Python process alone would make `subprocess.run` kill `elektroid-cli` mid-transfer. A
   hard kill is only a fallback after a timeout, with a warning. pytest covers "stop
   between files" with the fake device. `cancel` takes no run id: only the streamed command
-  can be stopped, and the device lock allows one device command at a time.
+  can be stopped, and the device lock allows one device command at a time. A kill ends
+  only the CLI, which releases the device lock while an `elektroid-cli` it started may
+  still be running; the app waits for that to finish, but a CLI started by hand could
+  get in. Fine for a read-only listing; `sync` needs a fix for it before it uses the kill.
 
 ### New CLI pieces the app needs
 

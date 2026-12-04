@@ -39,7 +39,11 @@ export async function runCli(
 }
 
 // The Stop button: asks the streamed command running now to stop. Its runCli then ends with
-// the CLI's `stopped` error.
-export async function stopCli(): Promise<void> {
-  await (globalThis as { __TAURI__?: Tauri }).__TAURI__?.core.invoke('cancel');
+// the CLI's `stopped` error. Resolves true if the CLI didn't stop in time and was killed.
+export async function stopCli(): Promise<boolean> {
+  try {
+    return (await (globalThis as { __TAURI__?: Tauri }).__TAURI__?.core.invoke<boolean>('cancel')) ?? false;
+  } catch {
+    return false; // the command still ends on its own; its runCli reports how
+  }
 }

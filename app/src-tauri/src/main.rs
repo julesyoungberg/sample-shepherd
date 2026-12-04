@@ -161,14 +161,14 @@ async fn tools(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 // The Stop button. The stopped command then ends with the CLI's `stopped` error event.
+// Returns whether the CLI had to be killed, so the screen can say so.
 #[tauri::command]
-async fn cancel(app: tauri::AppHandle) {
+async fn cancel(app: tauri::AppHandle) -> bool {
     let running = app.state::<Running>().0.lock().unwrap().clone();
-    if let Some(child) = running {
-        // Off the main thread: it waits up to the grace period. A listing reads one folder
-        // at a time, so 10 s is plenty; past that the device has likely stopped answering.
-        let _ = tauri::async_runtime::spawn_blocking(move || stop(&child, Duration::from_secs(10))).await;
-    }
+    let Some(child) = running else { return false };
+    // Off the main thread: it waits up to the grace period. A listing reads one folder
+    // at a time, so 10 s is plenty; past that the device has likely stopped answering.
+    tauri::async_runtime::spawn_blocking(move || stop(&child, Duration::from_secs(10))).await.unwrap_or(false)
 }
 
 fn main() {

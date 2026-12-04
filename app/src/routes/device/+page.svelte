@@ -14,6 +14,7 @@
   let data = $state<{ listing: string; info: string; errors: string[] } | null>(null);
   let progress = $state<ProgressEvent | null>(null);
   let stopping = $state(false);
+  let killed = $state(false);
   onMount(async () => {
     // One after the other: the CLI holds a device lock, so a second command started meanwhile is refused.
     const l = await runCli('device_listing', listingFixture, (e) => {
@@ -40,6 +41,7 @@
     {#if summary}<p class="label ml-auto">{summary.files} files, {formatSize(summary.bytes)}</p>{/if}
     {#if drive}<p class="label">{formatSize(drive.used)} used of {formatSize(drive.size)}, {formatSize(drive.free)} free</p>{/if}
     {#each data?.errors ?? [] as e}<p class="basis-full text-sm text-signal" role="alert">{e}</p>{/each}
+    {#if killed}<p class="basis-full text-sm text-signal" role="alert">The CLI didn't stop within 10 seconds, so it was ended.</p>{/if}
   </header>
 
   {#if drive && rows.length}
@@ -58,7 +60,7 @@
     </p>
     {#if progress}
       <button class="mt-2 border border-rule px-2 py-1 text-sm" disabled={stopping}
-        onclick={() => { stopping = true; stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+        onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
     {/if}
   {:else if rows.length === 0}
     <p class="mt-4 text-sm">{summary ? 'The +Drive is empty.' : "The listing didn't finish, so there's nothing to show."}</p>
