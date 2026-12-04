@@ -59,14 +59,17 @@ def watch_for_stop(stdin: IO[str] | None) -> threading.Event:
         return flag
 
     def read() -> None:
-        for line in stdin:
-            try:
-                msg = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(msg, dict) and msg.get("type") == "stop":
-                flag.set()
-                return
+        try:
+            for line in stdin:
+                try:
+                    msg = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(msg, dict) and msg.get("type") == "stop":
+                    flag.set()
+                    return
+        except OSError:         # stdin can't be read (closed, or a test's captured stdin): no Stop
+            return
 
     threading.Thread(target=read, daemon=True).start()
     return flag

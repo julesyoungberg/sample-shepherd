@@ -411,3 +411,20 @@ triggers share this file). Newest last.
   flow (typed delete count, `--yes`) and Stop.
 - Open questions for Jules: none new.
 - Budget: 20, 25 and 35 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-04 (Friday, weekday run)
+
+- Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Stop the Device screen's listing". `device listing --json` takes the stop
+  line on stdin and stops after the folder in flight (no CSV written). The shell starts
+  commands with a piped stdin; a `cancel` command writes the stop line to the streamed
+  command and kills it if it's still running after 10 s. `/device` shows a Stop button
+  while the listing runs.
+- Skipped: a real-window check under Xvfb (Rust tests cover the stop line and the kill;
+  Playwright covers the button). The CLI's stop message says "rerun to resume", which fits
+  sync better than listing.
+- State found: tests green on main, no open PRs or issues.
+- Next: `sync` through the shell with the plan-to-sync safety flow (typed delete count,
+  `--yes`) and Stop, reusing `cancel`.
+- Open questions for Jules: none new.
+- Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.

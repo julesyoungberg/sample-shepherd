@@ -3,7 +3,7 @@
   import { formatSize, paletteFor } from '$lib/library';
   import { driveMap, folderCategory, marksFrom, parseDrive, parseListing } from '$lib/device';
   import { parsePlan } from '$lib/plan';
-  import { runCli } from '$lib/sidecar';
+  import { runCli, stopCli } from '$lib/sidecar';
   import type { ProgressEvent } from '$lib/events';
   import listingFixture from '$lib/fixtures/device-listing.jsonl?raw';
   import infoFixture from '$lib/fixtures/device-info.jsonl?raw';
@@ -13,6 +13,7 @@
   // Loaded here rather than in a load function, so the screen can show the listing's progress meanwhile.
   let data = $state<{ listing: string; info: string; errors: string[] } | null>(null);
   let progress = $state<ProgressEvent | null>(null);
+  let stopping = $state(false);
   onMount(async () => {
     // One after the other: the CLI holds a device lock, so a second command started meanwhile is refused.
     const l = await runCli('device_listing', listingFixture, (e) => {
@@ -55,6 +56,10 @@
     <p class="mt-4 text-sm" role="status">
       Reading the +Drive{#if progress}: {progress.done} folders read of {progress.total} found so far, {formatSize(progress.bytes)} listed{/if}…
     </p>
+    {#if progress}
+      <button class="mt-2 border border-rule px-2 py-1 text-sm" disabled={stopping}
+        onclick={() => { stopping = true; stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+    {/if}
   {:else if rows.length === 0}
     <p class="mt-4 text-sm">{summary ? 'The +Drive is empty.' : "The listing didn't finish, so there's nothing to show."}</p>
   {:else}

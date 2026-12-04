@@ -279,6 +279,8 @@ This is how the desktop app runs the CLI. The shapes are in
 - To stop a sync, write `{"type": "stop"}` and a newline to its stdin. It finishes the file
   in flight (never cutting `elektroid-cli` off mid-transfer), then ends with an `error`
   event with `code` `stopped` and exit code 130, as Ctrl-C does. Rerun to resume.
+- `device listing` takes the same stop line. It stops after the folder in flight and writes
+  no CSV, so a rerun starts over.
 
 ## Dry runs and the device
 

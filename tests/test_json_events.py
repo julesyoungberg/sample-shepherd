@@ -88,6 +88,30 @@ def test_device_listing_streams_each_file(run_json, fake_device, tmp_path):
     assert prog[-1] == (4, 4, 1300, None)
 
 
+def test_device_listing_stops_between_folders_when_asked(tmp_path, fake_device):
+    """The Device screen's Stop: a stop line on stdin ends the walk after the folder in
+    flight. Listing only reads, so a stopped run writes no CSV."""
+    for i in range(5):
+        (fake_device / "drive" / f"F{i}").mkdir()
+        (fake_device / "drive" / f"F{i}" / "BD").write_bytes(b"k" * 100)
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "xdg")}
+    env.pop("SAMPLE_SHEPHERD_CONFIG", None)
+    p = subprocess.Popen([sys.executable, "-m", "sample_shepherd", "--json", "--elektroid-cli", str(FAKE_CLI),
+                          "device", "listing", "--out", "listing.csv"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         cwd=tmp_path, env=env)
+    evs = []
+    for line in p.stdout:
+        evs.append(json.loads(line))
+        if evs[-1]["type"] == "progress" and evs[-1]["done"] == 1:
+            p.stdin.write('{"type": "stop"}\n')
+            p.stdin.flush()
+    assert p.wait() == 130, p.stderr.read()
+    assert evs[-1]["type"] == "error" and evs[-1]["code"] == "stopped"
+    assert [e["done"] for e in evs if e["type"] == "progress"][-1] < 6
+    assert not (tmp_path / "listing.csv").exists()
+
+
 def test_device_info_sends_storage_rows(run_json, fake_device):
     (fake_device / "drive" / "BD").write_bytes(b"k" * 2 * 1024**2)
     code, evs, err = run_json("device", "info")

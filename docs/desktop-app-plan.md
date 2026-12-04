@@ -64,7 +64,7 @@ the PyInstaller sidecar (`app/sidecar/build.py`) when the app is built with it, 
 │                                          ▼                   │
 │ Rust core (src-tauri)                                        │
 │   run_cli(cmd, args) → spawns sidecar, streams JSON events   │
-│   cancel(run_id)     → "stop" line on stdin, kill on timeout │
+│   cancel()           → "stop" line on stdin, kill on timeout │
 │   peaks(path)        → waveform peaks, cached                │
 │   audition(path)     → native playback (symphonia + rodio)   │
 │   tools()            → finds elektroid-cli, fourier, sidecar │
@@ -132,7 +132,8 @@ to stdout and nothing else (human text goes to stderr):
   OS, unlike signals: Windows has no SIGINT for a GUI app's child, and a signal to the
   Python process alone would make `subprocess.run` kill `elektroid-cli` mid-transfer. A
   hard kill is only a fallback after a timeout, with a warning. pytest covers "stop
-  between files" with the fake device.
+  between files" with the fake device. `cancel` takes no run id: only the streamed command
+  can be stopped, and the device lock allows one device command at a time.
 
 ### New CLI pieces the app needs
 
