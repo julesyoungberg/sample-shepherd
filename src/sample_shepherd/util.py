@@ -167,6 +167,8 @@ def device_lock(lock_file: Path) -> Iterator[None]:
         fh.truncate()
         fh.write(f"pid {os.getpid()}\n")
         fh.flush()
+        # elektroid-cli inherits it, so the lock outlives a killed CLI (see _subprocess_runner)
+        os.set_inheritable(fh.fileno(), True)
         yield
     finally:
         fh.close()

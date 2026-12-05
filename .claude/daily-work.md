@@ -428,3 +428,20 @@ triggers share this file). Newest last.
   `--yes`) and Stop, reusing `cancel`.
 - Open questions for Jules: none new.
 - Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-05 (Saturday, weekend run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Keep the device locked while a killed CLI's elektroid-cli finishes". The
+  device lock's file handle is inheritable and `elektroid-cli` runs with `close_fds=False`,
+  so when the app's Stop has to kill the CLI, the `elektroid-cli` it started holds the lock
+  until its file is done. This was the fix the plan asked for before `sync` uses the kill.
+- Skipped: `sync` through the shell. It needs a real plan first, and the Plan screen still
+  reads a recorded run; running `plan` from the app needs the export folder, the `projects
+  used` CSV and the device folder as inputs, which no screen picks yet.
+- State found: tests green on main, no open PRs or issues.
+- Next: the Plan screen running `plan` through the shell (inputs from the listing the
+  Device screen writes, plus picked export and used CSV), then `sync` with the typed
+  delete count and Stop. A sync Stop needs a grace period longer than one file's transfer.
+- Open questions for Jules: none new.
+- Budget: 35, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
