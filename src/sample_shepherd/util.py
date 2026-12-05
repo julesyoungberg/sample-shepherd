@@ -161,8 +161,8 @@ def device_lock(lock_file: Path) -> Iterator[None]:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             fh.seek(0)
-            raise DeviceBusy(f"another sample-shepherd process is using the device "
-                             f"(lock: {lock_file}; holder: {fh.read().strip() or 'unknown'})") from None
+            raise DeviceBusy(f"another sample-shepherd process, or an elektroid-cli it started, is using "
+                             f"the device (lock: {lock_file}; holder: {fh.read().strip() or 'unknown'})") from None
         fh.seek(0)
         fh.truncate()
         fh.write(f"pid {os.getpid()}\n")
