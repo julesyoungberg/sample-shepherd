@@ -90,8 +90,8 @@ fn stop(child: &Mutex<Child>, grace: Duration) -> bool {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    // Only the CLI dies: an elektroid-cli it started finishes its file, and `run` returns
-    // once that closes the output it shares.
+    // Only the CLI dies: an elektroid-cli it started finishes its file, holding the device
+    // lock it inherited until then, so no other command gets the device meanwhile.
     let _ = child.lock().unwrap().kill();
     true
 }

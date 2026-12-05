@@ -134,9 +134,8 @@ to stdout and nothing else (human text goes to stderr):
   hard kill is only a fallback after a timeout, with a warning. pytest covers "stop
   between files" with the fake device. `cancel` takes no run id: only the streamed command
   can be stopped, and the device lock allows one device command at a time. A kill ends
-  only the CLI, which releases the device lock while an `elektroid-cli` it started may
-  still be running; the app waits for that to finish, but a CLI started by hand could
-  get in. Fine for a read-only listing; `sync` needs a fix for it before it uses the kill.
+  only the CLI; an `elektroid-cli` it started finishes its file and inherits the device
+  lock, so no other command gets the device until it exits.
 
 ### New CLI pieces the app needs
 

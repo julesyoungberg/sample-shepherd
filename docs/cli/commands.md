@@ -39,8 +39,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 - **Nothing deletes without `--yes`.** Only `sync` deletes, and only rows of a plan you've
   written and can read.
 - **One device user at a time.** Commands that talk to a device hold a per-device lock and
-  stop with an error if another sample-shepherd process has it. They can't see other
-  programs: close Elektron Transfer and don't run `elektroid-cli` by hand meanwhile.
+  stop with an error if another sample-shepherd process has it, or an `elektroid-cli` one
+  started is still running (say after the app ended a stuck command). They can't see
+  other programs: close Elektron Transfer and don't run `elektroid-cli` by hand meanwhile.
 - **Your source library is read-only.** Fourier reads it; nothing writes to it.
 - **`--json` for programs.** Put `--json` before the command (`sample-shepherd --json
   tools`) and stdout carries only JSON events, one per line; the human text goes to stderr.

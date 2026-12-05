@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,27 @@ def test_device_lock_is_exclusive(tmp_path):
                 pass
     with device_lock(lock):
         pass
+
+
+def test_an_elektroid_cli_left_running_keeps_the_device_lock(tmp_path):
+    # The app's Stop kills only the CLI after its grace period; the elektroid-cli it started
+    # finishes its file. Until it does, no other command may talk to the device.
+    from sample_shepherd.sync.elektron import _subprocess_runner
+    lock, done = tmp_path / "x.lock", tmp_path / "done"
+    with device_lock(lock):
+        _subprocess_runner(["sh", "-c", f"(sleep 1; touch {done}) >/dev/null 2>&1 &"])
+    with pytest.raises(DeviceBusy):
+        with device_lock(lock):
+            pass
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            with device_lock(lock):
+                break
+        except DeviceBusy:
+            assert time.monotonic() < deadline, "the lock was never released"
+            time.sleep(0.05)
+    assert done.exists(), "the lock was free before elektroid-cli finished"
 
 
 def test_parse_human_size():

@@ -37,8 +37,10 @@ Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[bytes]"]
 
 def _subprocess_runner(args: Sequence[str]) -> "subprocess.CompletedProcess[bytes]":
     try:
-        # stdin is the app's control pipe in --json mode: a child must never read the stop line
-        return subprocess.run(list(args), capture_output=True, stdin=subprocess.DEVNULL)
+        # stdin is the app's control pipe in --json mode: a child must never read the stop line.
+        # close_fds=False passes on the device lock (the only fd made inheritable), so a CLI
+        # killed mid-transfer leaves the device locked until this elektroid-cli finishes.
+        return subprocess.run(list(args), capture_output=True, stdin=subprocess.DEVNULL, close_fds=False)
     except FileNotFoundError:
         raise DeviceError(f"elektroid-cli not found: {args[0]!r}. Build it (see README, "
                           f"'Elektroid') and set [elektroid] cli in your config.") from None
