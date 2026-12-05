@@ -21,14 +21,19 @@ def make_project(path: Path, samples: list[dict], extra: dict | None = None) -> 
     return path
 
 
-def make_wav(path: Path, rate: int = 48000, bits: int = 16, frames: int = 480, channels: int = 1) -> Path:
-    """A short silent WAV, made at test time (no audio is ever committed)."""
+def make_wav(path: Path, rate: int = 48000, bits: int = 16, frames: int = 480, channels: int = 1,
+             level: int = 0, loud_frames: int | None = None) -> Path:
+    """A short WAV, made at test time (no audio is ever committed): silent, or its first
+    loud_frames frames (default all) held at the sample value `level`."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    width = bits // 8
+    loud = frames if loud_frames is None else loud_frames
+    sample = level.to_bytes(width, "little", signed=True) * channels
     with wave.open(str(path), "wb") as w:
         w.setnchannels(channels)
-        w.setsampwidth(bits // 8)
+        w.setsampwidth(width)
         w.setframerate(rate)
-        w.writeframes(b"\x00" * (bits // 8) * channels * frames)
+        w.writeframes(sample * loud + b"\x00" * width * channels * (frames - loud))
     return path
 
 

@@ -26,6 +26,24 @@ class Transfer:
 
 
 @dataclass
+class Ingest:
+    """`ingest`: purchased tracks to stems and loops. See docs/cli/ingest.md."""
+    inbox: Path | None = None             # purchased files; only read
+    stems_dir: Path | None = None         # where genre/track folders are written
+    master: Path | None = None            # the stems build's Fourier master; None: <work_dir>/stems-master
+    fourier_home: Path | None = None      # its FOURIER_HOME; None: <work_dir>/fourier-home-stems
+    model: str = "htdemucs_ft"
+    runner: str = "local"
+    drop_below_db: float = -50.0
+    min_confidence: float = 0.8
+    fpcalc: str = "fpcalc"
+
+
+MODELS = ("htdemucs_ft", "htdemucs_6s")
+RUNNERS = ("local", "modal")
+
+
+@dataclass
 class Config:
     path: Path | None = None              # the file this came from, if any
     work_dir: Path = field(default_factory=Path.cwd)
@@ -37,6 +55,15 @@ class Config:
     profile_dirs: list[Path] = field(default_factory=list)
     protected: list[str] = field(default_factory=lambda: ["/factory"])
     transfer: Transfer = field(default_factory=Transfer)
+    ingest: Ingest = field(default_factory=Ingest)
+
+    @property
+    def stems_master(self) -> Path:
+        return self.ingest.master or self.work_dir / "stems-master"
+
+    @property
+    def stems_fourier_home(self) -> Path:
+        return self.ingest.fourier_home or self.work_dir / "fourier-home-stems"
 
     @property
     def lock_file(self) -> Path:
@@ -90,6 +117,8 @@ SECTIONS = {
     "export": {"profile_dirs"},
     "sync": {"protected"},
     "transfer": {"bytes_per_second", "seconds_per_call"},
+    "ingest": {"inbox", "stems_dir", "master", "fourier_home", "model", "runner", "drop_below_db",
+               "min_confidence", "fpcalc"},
 }
 
 
@@ -151,4 +180,25 @@ def load(explicit: str | None = None) -> Config:
     tr = data.get("transfer", {})
     cfg.transfer = Transfer(float(tr.get("bytes_per_second", cfg.transfer.bytes_per_second)),
                             float(tr.get("seconds_per_call", cfg.transfer.seconds_per_call)))
+    cfg.ingest = _ingest(path, base, data.get("ingest", {}))
     return cfg
+
+
+def _ingest(path: Path, base: Path, d: dict) -> Ingest:
+    ing = Ingest()
+    for key in ("inbox", "stems_dir", "master", "fourier_home"):
+        if key in d:
+            setattr(ing, key, _path(base, d[key]))
+    ing.model = d.get("model", ing.model)
+    if ing.model not in MODELS:
+        raise ValueError(f"{path}: [ingest] model must be one of {list(MODELS)}, not {ing.model!r}")
+    ing.runner = d.get("runner", ing.runner)
+    if ing.runner not in RUNNERS:
+        raise ValueError(f"{path}: [ingest] runner must be one of {list(RUNNERS)}, not {ing.runner!r}")
+    ing.drop_below_db = float(d.get("drop_below_db", ing.drop_below_db))
+    ing.min_confidence = float(d.get("min_confidence", ing.min_confidence))
+    if not 0 <= ing.min_confidence <= 1:
+        raise ValueError(f"{path}: [ingest] min_confidence must be between 0 and 1")
+    fp = d.get("fpcalc", ing.fpcalc)
+    ing.fpcalc = str(_path(base, fp)) if ("/" in fp or fp.startswith("~")) else fp
+    return ing

@@ -11,7 +11,9 @@ install it. These pages go further.
    setting.
 3. [Commands](cli/commands.md): what each command is for, what it reads and writes, and how
    it keeps your device and projects safe.
-4. [Command reference](cli/reference.md): every command and flag, generated from the code.
+4. [Ingesting purchased tracks](cli/ingest.md): bought tracks to stems and loops on the
+   Digitakt, under their own top-level folder.
+5. [Command reference](cli/reference.md): every command and flag, generated from the code.
 
 ## Desktop app
 
