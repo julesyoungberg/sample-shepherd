@@ -38,6 +38,15 @@ Write a starter config file to edit.
 | `--dry-run` | show what would happen; change nothing |
 | `--path PATH` | where to write it (default: ~/.config/sample-shepherd/config.toml) |
 
+## `ingest`
+
+Purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `paths ...` | files or folders to ingest, only read (default: [ingest] inbox) |
+
 ## `organize`
 
 Curate a library with Fourier Samples.

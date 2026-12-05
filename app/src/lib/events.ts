@@ -48,6 +48,15 @@ export type ListingRow = Event<'row'> & { kind: 'listing'; path: string; size: n
 // device info: one storage's capacity, in bytes (each rounded by the device).
 export type StorageRow = Event<'row'> & { kind: 'storage'; name: string; size: number; used: number; free: number };
 
+// ingest: a source file's stage, as each ends (dry run: one per file, its first stage to do).
+export type IngestRow = Event<'row'> & {
+  kind: 'ingest';
+  path: string;
+  stage: 'identify' | 'analyze' | 'split' | 'slice' | 'file';
+  status: 'pending' | 'done' | 'skipped' | 'flagged' | 'failed';
+  detail: string;
+};
+
 export type ProgressEvent = Event<'progress'> & { done: number; total: number; bytes: number; eta_s: number | null };
 export type WarnEvent = Event<'warn'> & { msg: string };
 // `summary` differs per command; each screen types the one it reads.
@@ -59,7 +68,7 @@ export type ErrorEvent = Event<'error'> & {
 };
 
 export type CliEvent =
-  | StartEvent | ToolRow | PlanRow | IssueRow | SampleRow | ListingRow | StorageRow | ProgressEvent | WarnEvent | ResultEvent | ErrorEvent;
+  | StartEvent | ToolRow | PlanRow | IssueRow | SampleRow | ListingRow | StorageRow | IngestRow | ProgressEvent | WarnEvent | ResultEvent | ErrorEvent;
 
 // shortcut: trusts each line to match the schema, as the CLI is our own program; validate here if the app ever reads output from elsewhere.
 export function parseEvents(text: string): CliEvent[] {

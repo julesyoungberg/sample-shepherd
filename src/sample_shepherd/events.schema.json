@@ -108,17 +108,30 @@
             },
             "required": ["name", "size", "used", "free"]
           }
+        },
+        {
+          "if": {"properties": {"kind": {"const": "ingest"}}},
+          "then": {
+            "description": "ingest: a source file's stage, sent as each stage ends (with --dry-run: one per file, its first stage to do)",
+            "properties": {
+              "path": {"type": "string", "description": "the source file"},
+              "stage": {"enum": ["identify", "analyze", "split", "slice", "file"]},
+              "status": {"enum": ["pending", "done", "skipped", "flagged", "failed"], "description": "flagged: finished, but a person should check it (see the track's meta.json)"},
+              "detail": {"type": "string"}
+            },
+            "required": ["path", "stage", "status", "detail"]
+          }
         }
       ]
     },
     {
-      "description": "sync: sent after each upload; stop it with a {\"type\": \"stop\"} line on stdin. library index: sent after each file read. device listing: sent after each folder read",
+      "description": "sync: sent after each upload; stop it with a {\"type\": \"stop\"} line on stdin. library index: sent after each file read. ingest: sent after each source file. device listing: sent after each folder read",
       "properties": {
         "type": {"const": "progress"},
-        "done": {"type": "integer", "description": "sync: uploads finished this run (sent, skipped or failed). library index: files read. device listing: folders read"},
-        "total": {"type": "integer", "description": "sync: uploads to do this run, not counting ones the log has as done. library index: new or changed files to read. device listing: folders found so far, read or still to read, so it grows during the walk"},
-        "bytes": {"type": "integer", "description": "bytes sent (sync), read (library index), or of the files listed so far (device listing)"},
-        "eta_s": {"type": ["integer", "null"], "description": "estimated seconds left; null until something is sent or read, and always null for device listing"}
+        "done": {"type": "integer", "description": "sync: uploads finished this run (sent, skipped or failed). library index: files read. ingest: source files finished or failed. device listing: folders read"},
+        "total": {"type": "integer", "description": "sync: uploads to do this run, not counting ones the log has as done. library index: new or changed files to read. ingest: source files given. device listing: folders found so far, read or still to read, so it grows during the walk"},
+        "bytes": {"type": "integer", "description": "bytes sent (sync), read (library index), of source files finished (ingest), or of the files listed so far (device listing)"},
+        "eta_s": {"type": ["integer", "null"], "description": "estimated seconds left; null until something is sent or read, and always null for device listing and ingest"}
       },
       "required": ["done", "total", "bytes", "eta_s"]
     },

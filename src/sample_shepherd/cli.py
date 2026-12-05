@@ -1,5 +1,6 @@
 """The sample-shepherd command line.
 
+  sample-shepherd ingest     purchased tracks -> stems and loops for a Fourier build of their own
   sample-shepherd organize   doctor | build | patches | install-fourier
   sample-shepherd export     profiles | render | check
   sample-shepherd library    index
@@ -63,6 +64,11 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"profile dirs:    {[str(p) for p in cfg.profile_dirs] or '(bundled only)'}")
     _out(f"protected paths: {cfg.protected}")
     _out(f"transfer:        {cfg.transfer.bytes_per_second:.0f} B/s + {cfg.transfer.seconds_per_call} s per call")
+    ing = cfg.ingest
+    _out(f"ingest:          inbox {ing.inbox or '(none)'}, stems_dir {ing.stems_dir or '(none)'}")
+    _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
+    _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
+         f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
     return 0
 
 
@@ -132,6 +138,72 @@ def cmd_tools(cfg, a) -> int:
         _out("See the Prerequisites section of the README for how to install them.")
     a.events.summary["missing"] = missing
     return 0
+
+
+# ----------------------------------------------------------------------------- ingest
+
+def _inside(a: Path, b: Path) -> bool:
+    a, b = a.resolve(), b.resolve()
+    return a == b or b in a.parents
+
+
+def cmd_ingest(cfg, a) -> int:
+    from sample_shepherd.ingest import pipeline
+    ing = cfg.ingest
+    if ing.stems_dir is None:
+        raise UserError("set [ingest] stems_dir in the config: where stems and loops are written")
+    stems_dir = ing.stems_dir
+    paths = [Path(p).expanduser() for p in a.paths] or ([ing.inbox] if ing.inbox else [])
+    if not paths:
+        raise UserError("give files or folders to ingest, or set [ingest] inbox in the config")
+    for p in paths:
+        if _inside(stems_dir, p) or _inside(p, stems_dir):
+            # sources are read-only: never write into one, and never read our own output as one
+            raise UserError(f"stems_dir {stems_dir} and the source {p} must not contain each other")
+    sources = pipeline.find_sources(paths)
+    _out(f"{len(sources)} files to ingest into {stems_dir} ({ing.model}, {ing.runner})")
+    a.events.summary.update(files=len(sources), stems_dir=str(stems_dir))
+
+    if a.dry_run:
+        secs = size = 0
+        for src in sources:
+            pending = pipeline.state_for(stems_dir, src).pending()
+            s, b = pipeline.estimate(src, ing.model, ing.runner) if pending else (0, 0)
+            secs, size = secs + s, size + b
+            _out(f"  {src}: {'to do: ' + ', '.join(pending) if pending else 'done'}")
+            a.events.emit("row", kind="ingest", path=str(src), stage=pending[0] if pending else "file",
+                          status="pending" if pending else "skipped", detail=", ".join(pending))
+        _out(f"about {fmt_duration(secs)} and {fmt_bytes(size)} written (rough: depends on the "
+             f"computer and track lengths)")
+        _out("(dry run: nothing written)")
+        return 0
+
+    try:
+        tools = pipeline.real_tools(cfg)
+    except ImportError as e:
+        raise UserError(str(e)) from None
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+
+    def report(src, stage, status, detail):
+        _out(f"  {stage:8} {status:8} {detail}")
+        a.events.emit("row", kind="ingest", path=str(src), stage=stage, status=status, detail=detail)
+
+    failed = done = read = 0
+    for i, src in enumerate(sources, 1):
+        if stop():        # between files; finished stages are kept either way
+            raise StopRequested
+        _out(f"[{i}/{len(sources)}] {src}")
+        try:
+            pipeline.ingest_one(src, stems_dir, tools, ing.model, ing.drop_below_db, report)
+            done += 1
+        except Exception as e:  # one bad file mustn't stop the batch; its finished stages are kept
+            failed += 1
+            report(src, "file", "failed", f"{type(e).__name__}: {e}")
+        read += src.stat().st_size
+        a.events.emit("progress", done=i, total=len(sources), bytes=read, eta_s=None)
+    a.events.summary.update(done=done, failed=failed)
+    _out(f"done: {done} ingested, {failed} failed. Rerun to retry; finished stages are kept.")
+    return 1 if failed else 0
 
 
 # ----------------------------------------------------------------------------- organize
@@ -647,6 +719,10 @@ def build_parser() -> argparse.ArgumentParser:
     add(c, "show", cmd_config_show, "print the settings in effect")
     p = add(c, "init", cmd_config_init, "write a starter config file to edit", dry=True)
     p.add_argument("--path", help="where to write it (default: ~/.config/sample-shepherd/config.toml)")
+
+    p = add(sub, "ingest", cmd_ingest,
+            "purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable)", dry=True)
+    p.add_argument("paths", nargs="*", help="files or folders to ingest, only read (default: [ingest] inbox)")
 
     o = sub.add_parser("organize", help="curate a library with Fourier Samples").add_subparsers(dest="sub", required=True)
     add(o, "doctor", cmd_organize_doctor, "check that Fourier is installed and configured")
