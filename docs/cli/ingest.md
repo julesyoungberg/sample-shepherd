@@ -78,6 +78,11 @@ same command after a crash or Ctrl-C: finished stages are skipped, and finished 
 reported as skipped. One failing file doesn't stop the others; the command exits 1 at the
 end if any failed.
 
+To redo a track from the start (say, after adding `ACOUSTID_API_KEY` or `DISCOGS_TOKEN`, or
+after fixing its tags), move its folder out of `stems_dir` and delete its progress file,
+`<stems_dir>/.ingest/<sha256>.json` (the hash is in the track's `meta.json`). Changing
+`[ingest] model` redoes split and slice by itself for tracks not yet filed.
+
 ## What you get
 
 ```
@@ -139,6 +144,8 @@ so no single genre fills more than 40% of a category.
 
 - Loops start on the first detected beat, taken as the start of a bar. Most dance music
   starts on a downbeat; a track that doesn't gets loops that start mid-bar.
+- When the tagged tempo and the detected one disagree, the tag wins and the track is
+  flagged: check that its loops start on the beat.
 - Time estimates in `--dry-run` are rough guesses until measured on real runs.
 - On Modal, the stems come back in the function's return value. Very long tracks may need
   a change to go through a Modal volume instead.

@@ -45,6 +45,10 @@ def identify(source: Path, tags: dict, hint: dict | None, *, fpcalc: str, min_co
             ident["confidence"] = best["score"]
             flagged.append(f"AcoustID best match \"{best['artist']} - {best['title']}\" scored "
                            f"{best['score']:.2f}, below min_confidence {min_confidence}; not used")
+        elif best["others"]:
+            ident["confidence"] = best["score"]
+            flagged.append(f"AcoustID's best match names more than one record (\"{best['artist']} - "
+                           f"{best['title']}\", {', '.join(best['others'])}); not used")
         else:
             ident.update(artist=best["artist"], title=best["title"], source="acoustid",
                          confidence=best["score"], acoustid=best["acoustid"],
@@ -88,7 +92,8 @@ def fingerprint(source: Path, fpcalc: str, run=subprocess.run) -> tuple[str, flo
 
 def best_acoustid_match(response: dict) -> dict | None:
     """The highest-scoring recording with a title and artists in an AcoustID lookup response
-    (meta=recordings), as {score, acoustid, recording, artist, title}."""
+    (meta=recordings), as {score, acoustid, recording, artist, title, others}. `others` lists
+    the other names the same fingerprint carries: one fingerprint can match several records."""
     if response.get("status") != "ok":
         err = response.get("error") or {}
         raise RuntimeError(f"AcoustID lookup failed: {err.get('message') or response.get('status')}")
@@ -102,6 +107,12 @@ def best_acoustid_match(response: dict) -> dict | None:
                 best = {"score": float(result["score"]), "acoustid": result.get("id"), "recording": rec.get("id"),
                         "artist": "".join(a["name"] + a.get("joinphrase", "") for a in artists),
                         "title": rec["title"]}
+    if best:
+        top = next(r for r in response["results"] if r.get("id") == best["acoustid"])
+        names = {f"{''.join(a['name'] + a.get('joinphrase', '') for a in rec['artists'])} - {rec['title']}"
+                 for rec in top.get("recordings") or [] if rec.get("title") and rec.get("artists")}
+        mine = norm(f"{best['artist']} - {best['title']}")
+        best["others"] = sorted(n for n in names if norm(n) != mine)
     return best
 
 

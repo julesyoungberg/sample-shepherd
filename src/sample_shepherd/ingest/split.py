@@ -42,7 +42,8 @@ def split(source: Path, out_dir: Path, *, model: str, runner: str, run: Runner =
     if runner not in ("local", "modal"):
         raise ValueError(f"unknown split runner {runner!r} (local or modal)")
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".split-", dir=out_dir.parent) as tmp:
+    # Inside out_dir: a rerun clears out_dir, so a temp folder a hard kill left behind goes too.
+    with tempfile.TemporaryDirectory(prefix=".split-", dir=out_dir) as tmp:
         tmp = Path(tmp)
         if runner == "local":
             stems_dir = _split_local(source, tmp, model, run)

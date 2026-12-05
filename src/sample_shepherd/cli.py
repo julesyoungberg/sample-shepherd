@@ -198,7 +198,7 @@ def cmd_ingest(cfg, a) -> int:
             done += 1
         except Exception as e:  # one bad file mustn't stop the batch; its finished stages are kept
             failed += 1
-            report(src, "file", "failed", f"{type(e).__name__}: {e}")
+            report(src, getattr(e, "stage", "identify"), "failed", f"{type(e).__name__}: {e}")
         read += src.stat().st_size
         a.events.emit("progress", done=i, total=len(sources), bytes=read, eta_s=None)
     a.events.summary.update(done=done, failed=failed)

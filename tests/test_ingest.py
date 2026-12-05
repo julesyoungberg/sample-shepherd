@@ -155,6 +155,37 @@ def test_no_tempo_means_no_loops_and_a_flag(tmp_path, source):
     assert "analysis: no tempo, so no loops" in json.loads((folder / "meta.json").read_text())["flagged"]
 
 
+def test_a_tagged_tempo_the_audio_disagrees_with_is_flagged(tmp_path, source):
+    a = {"bpm": 120.0, "bpm_source": "tags", "bpm_detected": 97.0, "key": "Am", "key_source": "tags",
+         "lufs": -8.0, "grid_start_s": 0.0, "duration_s": 32.0}
+    folder = pipeline.ingest_one(source, tmp_path / "stems", FakeTools(analysis=a).tools(), "htdemucs_ft", -50,
+                                 noop_report)
+    assert "tagged tempo 120 but the audio sounds like 97" in json.loads((folder / "meta.json").read_text())["flagged"][0]
+
+
+def test_a_model_change_redoes_split_and_slice_only(tmp_path, source):
+    stems_dir = tmp_path / "stems"
+    first = FakeTools()
+    first.to_wav = lambda src, dest: (_ for _ in ()).throw(RuntimeError("ffmpeg crashed"))
+    with pytest.raises(RuntimeError) as e:
+        pipeline.ingest_one(source, stems_dir, first.tools(), "htdemucs_6s", -50, noop_report)
+    assert e.value.stage == "file"
+    again = FakeTools()
+    folder = pipeline.ingest_one(source, stems_dir, again.tools(), "htdemucs_ft", -50, noop_report)
+    assert again.calls == ["split", "to_wav"]
+    assert json.loads((folder / "meta.json").read_text())["split"]["model"] == "htdemucs_ft"
+
+
+def test_a_crash_after_filing_but_before_saving_is_not_filed_twice(tmp_path, source):
+    stems_dir = tmp_path / "stems"
+    folder = pipeline.ingest_one(source, stems_dir, FakeTools().tools(), "htdemucs_ft", -50, noop_report)
+    st = pipeline.state_for(stems_dir, source)
+    st.data.pop("file")
+    st.save()
+    assert pipeline.ingest_one(source, stems_dir, FakeTools().tools(), "htdemucs_ft", -50, noop_report) == folder
+    assert [p.name for p in folder.parent.iterdir()] == [folder.name]
+
+
 def test_names_are_safe_on_every_filesystem():
     assert pipeline.safe('AC/DC: "Live"? ') == "AC DC Live"
     assert pipeline.folder_name({"artist": "A", "title": "B"}, {"bpm": 123.96, "key": "F#m"}, None) == "A - B [124 F#m]"

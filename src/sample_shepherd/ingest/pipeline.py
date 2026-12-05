@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from sample_shepherd.ingest import slicing
+from sample_shepherd.ingest.analyze import same_tempo
 from sample_shepherd.sync.projects import sha256
 from sample_shepherd.util import wav_info
 
@@ -58,6 +59,15 @@ def real_tools(cfg) -> Tools:
         raise ImportError(f"ingest needs the [ingest] extra ({e.name} is missing): "
                           f"pip install 'sample-shepherd[ingest]'") from e
     ing = cfg.ingest
+    # Our modules import their libraries lazily; check them here so a missing extra fails
+    # once, up front, not once per file.
+    import importlib
+    for lib in ("mutagen", "essentia", "acoustid", "discogs_client", *(["modal"] if ing.runner == "modal" else [])):
+        try:
+            importlib.import_module(lib)
+        except ImportError as e:
+            raise ImportError(f"ingest needs the [ingest] extra ({lib} is missing): "
+                              f"pip install 'sample-shepherd[ingest]'") from e
     return Tools(
         read_tags=tags.read_tags,
         identify=partial(identify.identify, fpcalc=ing.fpcalc, min_confidence=ing.min_confidence),
@@ -154,8 +164,9 @@ class State:
     def pending(self) -> list[str]:
         return [s for s in STAGES if s not in self.data]
 
-    def save(self, stage: str, value) -> None:
-        self.data[stage] = value
+    def save(self, stage: str | None = None, value=None) -> None:
+        if stage:
+            self.data[stage] = value
         self.dir.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".part")
         tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
@@ -211,9 +222,18 @@ Report = Callable[[Path, str, str, str], None]   # (source, stage, status, detai
 
 def ingest_one(source: Path, stems_dir: Path, tools: Tools, model: str, drop_below_db: float,
                report: Report) -> Path:
-    """Ingest one source; returns its track folder. Raises on a failed stage (its state is kept)."""
+    """Ingest one source; returns its track folder. A failed stage raises with its name in the
+    exception's `stage`; the stages before it are kept."""
     st = state_for(stems_dir, source)
+    try:
+        return _run_stages(source, st, stems_dir, tools, model, drop_below_db, report)
+    except Exception as e:
+        e.stage = st.pending()[0] if st.pending() else "file"
+        raise
 
+
+def _run_stages(source: Path, st: State, stems_dir: Path, tools: Tools, model: str, drop_below_db: float,
+                report: Report) -> Path:
     if st.done("file"):
         report(source, "file", "skipped", f"already filed in {st.data['file']['folder']}")
         return stems_dir / st.data["file"]["folder"]
@@ -235,8 +255,12 @@ def ingest_one(source: Path, stems_dir: Path, tools: Tools, model: str, drop_bel
 
     stems_work = st.work / "stems"
     if st.done("split") and st.data["split"]["model"] != model:
+        # Start the work folder over and record that before splitting, so neither a failed
+        # split nor stems of the old model can be filed under the new one.
+        shutil.rmtree(st.work, ignore_errors=True)
         for stage in ("split", "slice"):
             st.data.pop(stage, None)
+        st.save()
     if not st.done("split"):
         shutil.rmtree(stems_work, ignore_errors=True)
         stems = tools.split(source, stems_work)
@@ -309,6 +333,11 @@ def file_track(source: Path, st: State, tools: Tools, stems_dir: Path) -> str:
         tools.write_tags(f, file_tags)
 
     flagged = list(identity.get("flagged") or [])
+    detected = analysis.get("bpm_detected")
+    if analysis.get("bpm_source") == "tags" and detected and analysis.get("bpm") \
+            and not same_tempo(analysis["bpm"], detected):
+        flagged.append(f"analysis: tagged tempo {fmt_bpm(analysis['bpm'])} but the audio sounds like "
+                       f"{fmt_bpm(detected)}; check the loops start on the beat")
     if not analysis.get("bpm"):
         flagged.append("analysis: no tempo, so no loops")
     meta = {

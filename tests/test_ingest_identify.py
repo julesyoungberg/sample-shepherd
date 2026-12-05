@@ -73,6 +73,13 @@ def test_weak_acoustid_match_is_flagged_not_used(tmp_path):
     assert [c[0] for c in fakes.calls] == ["acoustid"]      # no Discogs search on a guess
 
 
+def test_acoustid_match_naming_two_records_is_flagged_not_used(tmp_path):
+    resp = acoustid_response(0.95)
+    resp["results"][0]["recordings"].append({"id": "mbid-2", "title": "Other Song", "artists": [{"name": "Someone"}]})
+    ident = run_identify(tmp_path, {}, Lookups(acoustid=resp, discogs=[RELEASE]))
+    assert ident["artist"] is None and "Someone - Other Song" in ident["flagged"][0]
+
+
 def test_discogs_release_that_does_not_match_is_flagged(tmp_path):
     other = {**RELEASE, "artists": ["Someone Else"]}
     ident = run_identify(tmp_path, {"artist": "Floorplan", "title": "Never Grow Old"}, Lookups(discogs=[other]))

@@ -43,6 +43,7 @@ the folder you run the command in.
 | `[export] profile_dirs` | none | Extra folders of device profiles, searched before the bundled ones. See [adding a profile](../adding-a-profile.md). |
 | `[sync] protected` | `["/factory"]` | Device paths `plan` never deletes from. Add your own recordings and anything that lives only on the device. |
 | `[transfer] bytes_per_second` | `77000` | Transfer speed, for time estimates only. |
+| `[transfer] seconds_per_call` | `1.6` | Fixed cost per `elektroid-cli` call, for estimates only. `sync` prints your measured speed; put it here. |
 | `[ingest] inbox` | none | Folder of purchased tracks for [`ingest`](ingest.md). Only read. |
 | `[ingest] stems_dir` | none | Where `ingest` writes genre and track folders. The library for `organize build --stems`. |
 | `[ingest] master` | `<work_dir>/stems-master` | Fourier's curated output for ingested loops (`organize build --stems`). |
@@ -52,7 +53,6 @@ the folder you run the command in.
 | `[ingest] drop_below_db` | `-50` | A stem or loop whose peak is under this (dBFS) counts as silent and is dropped. |
 | `[ingest] min_confidence` | `0.8` | An AcoustID match scoring under this is flagged, not used. |
 | `[ingest] fpcalc` | `"fpcalc"` | Chromaprint's fingerprint tool: a name on `PATH`, or a path. |
-| `[transfer] seconds_per_call` | `1.6` | Fixed cost per `elektroid-cli` call, for estimates only. `sync` prints your measured speed; put it here. |
 
 ## Flags override the file
 
