@@ -34,6 +34,20 @@ profile_dirs = []
 # recordings and anything else you keep only on the device.
 protected = ["/factory"]
 
+[ingest]
+# `sample-shepherd ingest`: purchased tracks to stems and loops (docs/cli/ingest.md). Needs
+# pip install 'sample-shepherd[ingest]', plus ffmpeg and Chromaprint's fpcalc
+# (macOS: brew install ffmpeg chromaprint). Keep both folders on a local disk.
+# inbox = "~/Music/Purchased"            # only read
+# stems_dir = "~/sample-shepherd/stems"  # <genre>/<Artist - Title [BPM Key]>/
+# master = "~/sample-shepherd/stems-master"           # default: <work_dir>/stems-master
+# fourier_home = "~/sample-shepherd/fourier-home-stems"  # default: <work_dir>/fourier-home-stems
+model = "htdemucs_ft"      # or htdemucs_6s (adds guitar and piano)
+runner = "local"           # or modal (a GPU on Modal; run `modal setup` once)
+drop_below_db = -50        # stems and loops quieter than this are dropped
+min_confidence = 0.8       # AcoustID matches under this are flagged, not used
+fpcalc = "fpcalc"
+
 [transfer]
 # Used for time estimates only. Measured on a Digitakt II over USB (2026-11-06); `sync`
 # prints your measured speed as it goes, so put your own numbers here.

@@ -43,6 +43,15 @@ the folder you run the command in.
 | `[export] profile_dirs` | none | Extra folders of device profiles, searched before the bundled ones. See [adding a profile](../adding-a-profile.md). |
 | `[sync] protected` | `["/factory"]` | Device paths `plan` never deletes from. Add your own recordings and anything that lives only on the device. |
 | `[transfer] bytes_per_second` | `77000` | Transfer speed, for time estimates only. |
+| `[ingest] inbox` | none | Folder of purchased tracks for [`ingest`](ingest.md). Only read. |
+| `[ingest] stems_dir` | none | Where `ingest` writes genre and track folders. The library for `organize build --stems`. |
+| `[ingest] master` | `<work_dir>/stems-master` | Fourier's curated output for ingested loops (`organize build --stems`). |
+| `[ingest] fourier_home` | `<work_dir>/fourier-home-stems` | `FOURIER_HOME` for the stems build, kept apart from the main build's. |
+| `[ingest] model` | `"htdemucs_ft"` | Demucs model: `htdemucs_ft` (4 stems) or `htdemucs_6s` (adds guitar and piano). |
+| `[ingest] runner` | `"local"` | Where Demucs runs: `local` (this computer's CPU) or `modal` (a GPU on Modal). |
+| `[ingest] drop_below_db` | `-50` | A stem or loop whose peak is under this (dBFS) counts as silent and is dropped. |
+| `[ingest] min_confidence` | `0.8` | An AcoustID match scoring under this is flagged, not used. |
+| `[ingest] fpcalc` | `"fpcalc"` | Chromaprint's fingerprint tool: a name on `PATH`, or a path. |
 | `[transfer] seconds_per_call` | `1.6` | Fixed cost per `elektroid-cli` call, for estimates only. `sync` prints your measured speed; put it here. |
 
 ## Flags override the file
@@ -59,6 +68,8 @@ sample-shepherd --device 2 device info
 | Variable | Effect |
 |---|---|
 | `SAMPLE_SHEPHERD_CONFIG` | The config file (step 2 above). |
+| `ACOUSTID_API_KEY` | `ingest`: an AcoustID application key (free, from acoustid.org). Without it, fingerprint lookups are skipped and flagged. |
+| `DISCOGS_TOKEN` | `ingest`: a personal access token from your Discogs settings. Without it, release, label and genre lookups are skipped and flagged. |
 | `SAMPLE_SHEPHERD_LOCK_DIR` | Where the per-device lock file goes. Default `$XDG_RUNTIME_DIR`, else the system temp folder. Every sample-shepherd process that shares a device must use the same folder. |
 
 A fuller real-world example: [examples/original-build.toml](../../examples/original-build.toml),

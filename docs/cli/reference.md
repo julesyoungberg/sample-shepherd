@@ -64,6 +64,7 @@ Run `fourier build` (with --dry-run: Fourier's own dry run).
 | Argument | Description |
 |---|---|
 | `--dry-run` | show what would happen; change nothing |
+| `--stems` | build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master) |
 | `args ...` | more arguments for fourier build, after -- |
 
 ### `organize patches`
@@ -101,6 +102,7 @@ Render a master for a profile (runs `fourier render`).
 | `--dry-run` | show what would happen; change nothing |
 | `profile` | profile name (see `export profiles`) |
 | `--from MASTER` | the master to render (default: Fourier's config) |
+| `--stems` | render the ingested loops' master ([ingest] master) with their own Fourier home |
 | `--out OUT` | output folder (default: Fourier's config) |
 | `args ...` | more arguments for fourier render, after -- |
 

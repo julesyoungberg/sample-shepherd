@@ -223,9 +223,22 @@ def cmd_organize_doctor(cfg, a) -> int:
     return fourier.run(cfg, "--version")
 
 
+def _use_stems_build(cfg) -> None:
+    """Point Fourier at the ingested loops alone: their own library, home and master, so the
+    main build never sees them and their history stays apart from the main build's."""
+    if cfg.ingest.stems_dir is None:
+        raise UserError("--stems needs [ingest] stems_dir in the config")
+    cfg.fourier_env.update(FOURIER_LIBRARY=str(cfg.ingest.stems_dir), FOURIER_HOME=str(cfg.stems_fourier_home))
+
+
 def cmd_organize_build(cfg, a) -> int:
     from sample_shepherd.organize import fourier
-    args = ["build", *(["--dry-run"] if a.dry_run else []), *a.args]
+    extra = []
+    if a.stems:
+        _use_stems_build(cfg)
+        if "--out" not in a.args:
+            extra = ["--out", str(cfg.stems_master)]
+    args = ["build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
     # Fourier's own --dry-run reports what a build would do and writes nothing, so run it.
     return fourier.run(cfg, *args)
 
@@ -279,8 +292,11 @@ def cmd_export_render(cfg, a) -> int:
         raise UserError(f"unknown profile {a.profile!r}; see `sample-shepherd export profiles`")
     cfg.fourier_env.setdefault("FOURIER_DEVICES", str(dirs[0]))
     args = ["render", a.profile]
-    if a.master:
-        args += ["--from", a.master]
+    if a.stems:
+        _use_stems_build(cfg)
+    master = a.master or (str(cfg.stems_master) if a.stems else None)
+    if master:
+        args += ["--from", master]
     if a.out:
         args += ["--out", a.out]
     return fourier.run(cfg, *args, *a.args, dry_run=a.dry_run)
@@ -727,6 +743,8 @@ def build_parser() -> argparse.ArgumentParser:
     o = sub.add_parser("organize", help="curate a library with Fourier Samples").add_subparsers(dest="sub", required=True)
     add(o, "doctor", cmd_organize_doctor, "check that Fourier is installed and configured")
     p = add(o, "build", cmd_organize_build, "run `fourier build` (with --dry-run: Fourier's own dry run)", dry=True)
+    p.add_argument("--stems", action="store_true",
+                   help="build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master)")
     p.add_argument("args", nargs="*", help="more arguments for fourier build, after --")
     add(o, "patches", cmd_organize_patches, "list our patches to Fourier")
     p = add(o, "install-fourier", cmd_organize_install, "build the patched Fourier our profiles need", dry=True)
@@ -738,6 +756,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(e, "render", cmd_export_render, "render a master for a profile (runs `fourier render`)", dry=True)
     p.add_argument("profile", help="profile name (see `export profiles`)")
     p.add_argument("--from", dest="master", help="the master to render (default: Fourier's config)")
+    p.add_argument("--stems", action="store_true",
+                   help="render the ingested loops' master ([ingest] master) with their own Fourier home")
     p.add_argument("--out", help="output folder (default: Fourier's config)")
     p.add_argument("args", nargs="*", help="more arguments for fourier render, after --")
     p = add(e, "check", cmd_export_check, "check a render against its profile's limits (reads only)")
