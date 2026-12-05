@@ -194,12 +194,14 @@ def folder_name(identity: dict, analysis: dict, source: Path) -> str:
 
 
 def genre(identity: dict, tags: dict) -> str:
-    """The first Discogs style, else the file's genre tag, else Unsorted. A flagged identity
-    gets Unsorted: its styles may belong to another record."""
-    if identity.get("flagged"):
-        return UNSORTED
+    """The first Discogs style (set only from a confirmed match), else the file's genre tag
+    when the track is identified, else Unsorted: an unidentified file's tags may be wrong."""
     styles = identity.get("styles") or []
-    return safe(styles[0] if styles else (tags.get("genre") or UNSORTED))
+    if styles:
+        return safe(styles[0])
+    if identity.get("artist") and identity.get("title") and tags.get("genre"):
+        return safe(tags["genre"])
+    return UNSORTED
 
 
 # ----------------------------------------------------------------------------- the run
