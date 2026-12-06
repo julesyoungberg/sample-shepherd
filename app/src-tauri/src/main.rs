@@ -150,6 +150,29 @@ async fn device_listing(app: tauri::AppHandle, on_event: Channel<String>) -> Res
     run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some(on_event)).await
 }
 
+/// `plan`'s arguments: the listing `device_listing` wrote, the export the user picked, and the
+/// `projects used` CSV if they gave one (without it the CLI plans no deletes). The plan CSV
+/// goes next to the listing, in the app's data folder.
+fn plan_args(data: &Path, export: &str, used: Option<&str>) -> Result<Vec<String>, String> {
+    if export.trim().is_empty() {
+        return Err("pick the export folder to sync".into());
+    }
+    let path = |name: &str| data.join(name).to_string_lossy().into_owned();
+    let mut args = vec!["plan".into(), "--listing".into(), path("device-listing.csv"), "--export".into(), export.into()];
+    if let Some(used) = used.filter(|u| !u.trim().is_empty()) {
+        args.extend(["--used".into(), used.into()]);
+    }
+    args.extend(["--out".into(), path("plan.csv")]);
+    Ok(args)
+}
+
+// Reads the listing, the export and the used CSV; writes only the plan CSV. Nothing touches the device.
+#[tauri::command]
+async fn plan(app: tauri::AppHandle, export: String, used: Option<String>) -> Result<String, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    run_cli(&app, plan_args(&data, &export, used.as_deref())?, None).await
+}
+
 #[tauri::command]
 async fn device_info(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["device".into(), "info".into()], None).await
@@ -174,14 +197,14 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, device_info, tools, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, tools, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{cli, run, stop};
+    use super::{cli, plan_args, run, stop};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use std::path::{Path, PathBuf};
@@ -245,6 +268,18 @@ mod tests {
     fn a_crash_with_no_events_is_an_error_with_stderr() {
         let err = run(Path::new("sh"), &["-c", "echo boom >&2; exit 1"], |_| {}, |_| {}).unwrap_err();
         assert!(err.contains("boom"), "{err}");
+    }
+
+    #[test]
+    fn plan_reads_the_listing_and_writes_the_plan_in_the_data_folder() {
+        let data = Path::new("/data");
+        let args = plan_args(data, "/exp", Some("/used.csv")).unwrap();
+        let listing = data.join("device-listing.csv").to_string_lossy().into_owned();
+        let out = data.join("plan.csv").to_string_lossy().into_owned();
+        assert_eq!(args, ["plan", "--listing", &listing, "--export", "/exp", "--used", "/used.csv", "--out", &out]);
+        // No used CSV, so the CLI plans no deletes.
+        assert!(!plan_args(data, "/exp", Some(" ")).unwrap().contains(&"--used".to_string()));
+        assert!(plan_args(data, " ", None).is_err());
     }
 
     #[test]

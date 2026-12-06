@@ -445,3 +445,20 @@ triggers share this file). Newest last.
   delete count and Stop. A sync Stop needs a grace period longer than one file's transfer.
 - Open questions for Jules: none new.
 - Budget: 35, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-06 (Sunday, weekend run)
+
+- Minutes used: about 25 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Make the sync plan from the Plan screen". `/plan` has an export folder and
+  an optional used samples CSV (kept between visits) and a Make plan button. In the desktop
+  window it runs `plan --json` through a new read-only shell command against the listing
+  the Device screen wrote; the plan CSV goes next to it in the app's data folder.
+- Skipped: a file picker (Tauri's dialog plugin is a new dependency, so typed paths for
+  now), `--prune`, `--folders` and `--replace`, and the Device screen's marks still come
+  from the recorded plan. No real-window check under Xvfb (cargo test pins the arguments).
+- State found: tests green on main. PR #53 (ingest) is another thread's; left alone.
+- Next: the Device screen marks from the app's own plan; `sync` through the shell with the
+  typed delete count and Stop (grace period longer than one file's transfer).
+- Open questions for Jules: OK to add Tauri's dialog plugin (`tauri-plugin-dialog` and its
+  JS package) for real folder and file pickers?
+- Budget: 30, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
