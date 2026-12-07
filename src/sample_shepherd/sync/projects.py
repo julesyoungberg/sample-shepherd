@@ -67,7 +67,8 @@ def read_manifest(project_file: Path) -> list[UsedSample]:
             if not names:
                 raise ValueError(f"{project_file}: no manifest.json in the project zip")
             doc = json.loads(z.read(min(names, key=len)).decode("utf-8-sig"))
-            has_sample_files = any(n.lower().startswith("samples/") for n in z.namelist())
+            # anywhere, as the manifest lookup above accepts a folder-wrapped package too
+            has_sample_files = any("/samples/" in "/" + n.lower() for n in z.namelist())
     except zipfile.BadZipFile:
         raise ValueError(f"{project_file}: not a zip (is it a project backup?)") from None
     samples = _get(doc, "Samples") if isinstance(doc, dict) else None
