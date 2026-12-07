@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { filterSamples, folderTree, formatSize, icicle, paletteFor, parseSamples, type Filters } from '$lib/library';
+  import Waveform from '$lib/Waveform.svelte';
+  import type { SampleRow } from '$lib/events';
+  import { filterSamples, folderTree, formatSize, icicle, libraryRoot, paletteFor, parseSamples, type Filters } from '$lib/library';
+  import { inDesktopApp, readPeaks } from '$lib/sidecar';
 
   // shortcut: renders at most this many rows; add TanStack Virtual (in the plan) when real libraries make this cap bite.
   const MAX_ROWS = 500;
@@ -14,12 +17,24 @@
 
   let filters: Required<Filters> = $state({ text: '', folder: '', category: '', channels: '', rating: '' });
   let shown = $derived(filterSamples(samples, filters));
+
+  let root = $derived(libraryRoot(data.text));
+  let selected: SampleRow | null = $state(null);
+  let wave: { peaks: number[][] | null; error: string | null } = $state({ peaks: null, error: null });
+  $effect(() => {
+    const s = selected;
+    wave = { peaks: null, error: null };
+    if (!s || !root) return;
+    readPeaks(`${root}/${s.path}`).then((w) => {
+      if (selected === s) wave = w; // a quicker later pick already replaced it
+    });
+  });
 </script>
 
 <svelte:head><title>Library · sample-shepherd</title></svelte:head>
 
-<div class="grid h-screen grid-cols-[14rem_1fr] grid-rows-[auto_1fr]">
-  <header class="col-span-2 flex flex-wrap items-center gap-4 border-b border-rule px-6 py-3">
+<div class="grid h-screen grid-cols-[14rem_1fr_18rem] grid-rows-[auto_1fr]">
+  <header class="col-span-3 flex flex-wrap items-center gap-4 border-b border-rule px-6 py-3">
     <h1 class="text-lg font-semibold">Library</h1>
     <input class="field" type="search" placeholder="Filter by name or path" aria-label="Filter" bind:value={filters.text} />
     <select class="field" aria-label="Category" bind:value={filters.category}>
@@ -77,8 +92,8 @@
       </thead>
       <tbody>
         {#each shown.slice(0, MAX_ROWS) as s (s.path)}
-          <tr class="h-7 border-b border-rule hover:bg-panel" title={s.path}>
-            <td>{s.path.split('/').at(-1)}</td>
+          <tr class="h-7 border-b border-rule hover:bg-panel" class:bg-panel={selected === s} title={s.path} aria-selected={selected === s}>
+            <td><button class="w-full text-left" onclick={() => (selected = s)}>{s.path.split('/').at(-1)}</button></td>
             <td>
               {#if paletteFor(s.category)}<span class="mr-2 inline-block h-2 w-2" style:background="var(--color-cat-{paletteFor(s.category)})"></span>{/if}{s.category ?? '-'}
             </td>
@@ -96,4 +111,28 @@
       <p class="mt-4 text-sm">No samples match these filters.</p>
     {/if}
   </main>
+
+  <aside class="overflow-auto border-l border-rule px-4 py-3 text-sm" aria-label="Inspector">
+    {#if selected}
+      <h2 class="font-mono font-semibold break-all">{selected.path.split('/').at(-1)}</h2>
+      <p class="label mb-3 break-all">{selected.folder || '(top folder)'}</p>
+      {#if wave.peaks}
+        <Waveform peaks={wave.peaks} category={paletteFor(selected.category)} />
+      {:else if wave.error}
+        <p class="text-signal" role="alert">{wave.error}</p>
+      {:else if !inDesktopApp()}
+        <p class="label">The waveform shows in the desktop app.</p>
+      {/if}
+      <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
+        <dt class="label">Category</dt><dd>{selected.category ?? '-'}</dd>
+        <dt class="label">Seconds</dt><dd>{selected.duration?.toFixed(2) ?? '-'}</dd>
+        <dt class="label">Sample rate</dt><dd>{selected.sample_rate ? `${selected.sample_rate} Hz` : '-'}</dd>
+        <dt class="label">Channels</dt><dd>{selected.channels ?? '-'}</dd>
+        <dt class="label">Rating</dt><dd>{selected.rating ?? '-'}</dd>
+        <dt class="label">Size</dt><dd>{formatSize(selected.size)}</dd>
+      </dl>
+    {:else}
+      <p class="label">Pick a sample to see it here.</p>
+    {/if}
+  </aside>
 </div>

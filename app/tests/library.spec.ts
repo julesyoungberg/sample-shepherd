@@ -80,6 +80,43 @@ test('the terrain sizes each folder by its samples and filters on click', async 
   await expect(rows(page)).toHaveCount(24);
 });
 
+test('picking a sample shows it in the inspector', async ({ page }) => {
+  await page.goto('/library');
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await expect(inspector).toContainText('Pick a sample');
+  await page.getByRole('button', { name: 'SUB_808_F.wav' }).click();
+  await expect(inspector.getByRole('heading')).toHaveText('SUB_808_F.wav');
+  await expect(inspector).toContainText('8000 Hz');
+  await expect(inspector).toContainText('misfiled');
+  // A plain browser can't read files, so it says where the waveform is instead.
+  await expect(inspector).toContainText('The waveform shows in the desktop app.');
+});
+
+test("in the desktop window the inspector draws the file's waveform, or says why not", async ({ page }) => {
+  const rowFor = (path: string) => ({ v: 1, type: 'row', kind: 'sample', path, folder: 'KICKS', category: 'KICKS',
+    duration: 0.5, sample_rate: 44100, channels: 1, size: 44144, sha256: 'x', rating: null });
+  const result = { v: 1, type: 'result', ok: true, exit: 0, summary: { samples: 2, root: '/lib' } };
+  const stream = [rowFor('KICKS/A.wav'), rowFor('KICKS/B.wav'), result].map((e) => JSON.stringify(e)).join('\n');
+  await page.addInitScript((stream) => {
+    const w = window as any;
+    w.peakPaths = [];
+    w.__TAURI__ = { core: { invoke: async (cmd: string, args: { path: string }) => {
+      if (cmd !== 'peaks') return stream;
+      w.peakPaths.push(args.path);
+      return args.path.endsWith('A.wav') ? [[0.2, 1, 0.5]] : Promise.reject("can't draw this WAV (format 2, 4 bit)");
+    } } };
+  }, stream);
+  await page.goto('/library');
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByRole('button', { name: 'A.wav' }).click();
+  await expect(inspector.locator('canvas')).toBeVisible();
+  await page.getByRole('button', { name: 'B.wav' }).click();
+  await expect(inspector.getByRole('alert')).toHaveText("can't draw this WAV (format 2, 4 bit)");
+  await expect(inspector.locator('canvas')).toHaveCount(0);
+  // Each path is the index's root joined with the sample's path.
+  expect(await page.evaluate(() => (window as any).peakPaths)).toEqual(['/lib/KICKS/A.wav', '/lib/KICKS/B.wav']);
+});
+
 // In the desktop window the screen asks the Tauri shell to run `library ls`. Stand in for the shell's invoke.
 const shell = (page: Page, answer: { stream?: string; reject?: string }) =>
   page.addInitScript((a) => {

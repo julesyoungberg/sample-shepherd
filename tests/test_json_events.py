@@ -244,7 +244,7 @@ def test_library_index_reports_progress_for_each_file_it_reads(run_json, tmp_pat
 
 
 def test_library_ls_streams_each_indexed_sample(run_json, tmp_path):
-    """The library browser loads its table from this."""
+    """The library browser loads its table from this, and finds each file under `root`."""
     master = tmp_path / "master"
     make_wav(master / "KICKS" / "K.wav")
     make_wav(master / "loose.wav", channels=2)
@@ -256,7 +256,7 @@ def test_library_ls_streams_each_indexed_sample(run_json, tmp_path):
     assert list(rows) == ["KICKS/K.wav", "loose.wav"]
     assert rows["KICKS/K.wav"]["category"] == "KICKS" and rows["loose.wav"]["category"] is None
     assert rows["loose.wav"]["channels"] == 2 and rows["loose.wav"]["folder"] == ""
-    assert evs[-1]["summary"] == {"samples": 2}
+    assert evs[-1]["summary"] == {"samples": 2, "root": str(master.resolve())}
 
     code, evs, _ = run_json("library", "ls", "--db", str(tmp_path / "none.sqlite"))
     assert code == 2 and "library index" in evs[-1]["msg"]

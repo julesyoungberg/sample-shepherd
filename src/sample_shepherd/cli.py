@@ -679,7 +679,7 @@ def cmd_library_ls(cfg, a) -> int:
             dur = f"{r['duration']:.2f}s" if r["duration"] is not None else "-"
             _out(f"{r['path']}\t{r['category'] or '-'}\t{dur}\t{str(r['channels']) + 'ch' if r['channels'] else '-'}\t"
                  f"{r['rating'] or '-'}\t{fmt_bytes(r['size'])}")
-    a.events.summary.update(samples=n)
+    a.events.summary.update(samples=n, root=library.root(db))
     _err(f"{n} samples in {db}")
     return 0
 
