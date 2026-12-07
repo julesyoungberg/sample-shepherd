@@ -83,7 +83,7 @@ def test_upload_end_to_end(tmp_path, monkeypatch, capsys, volca, fake_device):
 
     code, out = r("volca", "upload", str(kit), str(picks), "--dry-run")
     assert code == 0 and "slot 1 <- BD 01" in out and "slot 3 <- HH 01" in out and "estimated" in out
-    assert not any(" ul " in c for c in calls(fake_device))
+    assert not any(":ul " in c for c in calls(fake_device))
 
     code, out = r("volca", "upload", str(kit), str(picks))
     assert code == 0, out
@@ -95,7 +95,7 @@ def test_upload_end_to_end(tmp_path, monkeypatch, capsys, volca, fake_device):
     n = len(calls(fake_device))
     code, out = r("volca", "upload", str(kit), str(picks))
     assert code == 0 and "3 already on the Volca" in out
-    assert not any(" ul " in c for c in calls(fake_device)[n:])
+    assert not any(":ul " in c for c in calls(fake_device)[n:])
 
     code, out = r("volca", "ls")
     assert code == 0 and "  2  SD 01" in out and "196 empty" in out
