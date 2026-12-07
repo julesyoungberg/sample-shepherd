@@ -27,6 +27,8 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `plan ... --out CSV` | Works out what to upload and delete | `CSV` |
 | `plan-edit CSV --exclude ID...` | Turns plan rows off or back on by id | `CSV` |
 | `sync --plan CSV` | Carries out a plan, logging each step | **the device** |
+| `volca ls` | A Volca Sample 2's filled slots and free memory | reads the Volca |
+| `volca upload INPUT...` | Uploads WAVs into the Volca's empty slots | **the Volca** |
 | `eval categories` | Scores category sorting (baselines, a Fourier master) against hand labels | nothing, or the `--json` file |
 | `eval import-ratings RATINGS --labels CSV` | Adds your Fourier Keep/Misfiled ratings to a label file | the label file |
 | `eval sample MASTER --out CSV` | A blank labeling sheet to audition | `CSV` (never overwrites) |
@@ -199,6 +201,29 @@ Carries out a plan on the device.
   done. After 20 failed steps it stops; fix the cause and rerun.
 
 `sync --dry-run` prints the summary and time estimate and sends nothing.
+
+## volca
+
+For the Korg Volca Sample 2 over USB, through `elektroid-cli`. The Volca has no folders: 200
+numbered slots, one mono sample each, sharing a fixed memory. Elektroid converts
+each sample to the Volca's format (16-bit mono at 31250 Hz) as it uploads. The original
+Volca Sample, which loads over an audio cable, isn't supported.
+
+- **Finds the Volca itself.** It's the device `elektroid-cli ld` names "volca sample";
+  `--device N` picks another.
+- **What to upload:** WAV files, folders of them (searched recursively, in sorted order), or
+  CSVs with a `path` column, in the order given. They fill the empty slots, lowest first.
+- **Never replaces a filled slot.** A sample whose name (cut to the Volca's 24 characters) is
+  already in a slot with the same size is skipped. One with the same name and another size
+  is left alone and reported: clear that slot on the Volca, or rename the file.
+- **Checks it all fits first.** Too few empty slots, too little free memory, or two files
+  with the same name on the Volca stop it before anything is sent.
+- **Resumable.** Stop it any time and run the same command again: what's on the Volca is
+  skipped.
+
+`volca upload --dry-run` reads the Volca's slots and prints which file goes in which slot,
+the size and a time estimate, and sends nothing. The estimate uses `[transfer]`, measured on
+the Digitakt II; the Volca's own speed isn't measured yet.
 
 ## eval
 

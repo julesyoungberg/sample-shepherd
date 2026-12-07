@@ -8,6 +8,7 @@
   sample-shepherd plan       listing + used + export -> plan CSV
   sample-shepherd plan-edit  turn plan rows off or back on by id
   sample-shepherd sync       carry out a plan (resumable)
+  sample-shepherd volca      ls | upload   (Korg Volca Sample 2: numbered slots, no folders)
   sample-shepherd config     show | init
   sample-shepherd eval       categories | import-ratings | sample
   sample-shepherd tools      which helper tools are installed
@@ -485,6 +486,67 @@ def cmd_sync(cfg, a) -> int:
     return 1 if stats["failed"] else 0
 
 
+# ----------------------------------------------------------------------------- volca
+
+def _volca(cfg, a):
+    from sample_shepherd.sync import volca
+    from sample_shepherd.sync.elektron import ElektronDevice
+    if a.device:
+        return volca.VolcaSample2(cfg.elektroid_cli, a.device)
+    found = volca.find_volca(ElektronDevice(cli=cfg.elektroid_cli).list_devices())
+    if not found:
+        raise UserError("no Volca Sample found by `elektroid-cli ld`: connect the Volca Sample 2 "
+                        "over USB, or pass --device")
+    return volca.VolcaSample2(cfg.elektroid_cli, found.number)
+
+
+def cmd_volca_ls(cfg, a) -> int:
+    with device_lock(cfg.lock_file):
+        dev = _volca(cfg, a)
+        slots, storage = dev.slots(), dev.storage()
+    for s in slots:
+        if not s.empty:
+            _out(f"{s.number:>3}  {s.name:24}  {fmt_bytes(s.size) if s.size is not None else '?'}")
+    _out(f"{sum(s.empty for s in slots)} empty slots, {fmt_bytes(sum(x.free for x in storage))} free")
+    return 0
+
+
+def cmd_volca_upload(cfg, a) -> int:
+    from sample_shepherd.sync import volca
+    files = volca.collect_files([Path(p).expanduser() for p in a.inputs])
+    if not files:
+        raise UserError("no WAV files in what you gave")
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+    with device_lock(cfg.lock_file):
+        dev = _volca(cfg, a)
+        free = sum(s.free for s in dev.storage())
+        plan = volca.plan_uploads(files, dev.slots(), free)
+        for f, n in plan.conflicts:
+            _out(f"left alone: slot {n} has another sample named {volca.volca_name(f)!r} ({f}); "
+                 f"clear that slot on the Volca or rename the file to upload it")
+        if plan.already:
+            _out(f"{len(plan.already)} already on the Volca, skipped")
+        for u in plan.uploads:
+            _out(f"slot {u.slot} <- {u.name}  ({fmt_bytes(u.bytes)}, {u.path})")
+        total = sum(u.bytes for u in plan.uploads)
+        secs = estimate_seconds(total, len(plan.uploads), cfg.transfer.bytes_per_second, cfg.transfer.seconds_per_call)
+        _out(f"{len(plan.uploads)} to upload, {fmt_bytes(total)} of {fmt_bytes(free)} free, "
+             f"estimated {fmt_duration(secs)}")
+        if a.dry_run:
+            _out("(dry run: nothing sent to the Volca)")
+            return 0
+        sent = 0
+        for i, u in enumerate(plan.uploads, 1):
+            if stop():      # between uploads; a rerun skips what's already there
+                raise StopRequested
+            dev.upload(u.path, u.slot)
+            sent += u.bytes
+            a.events.emit("progress", done=i, total=len(plan.uploads), bytes=sent, eta_s=None)
+    a.events.summary.update(uploaded=len(plan.uploads), already=len(plan.already), left_alone=len(plan.conflicts))
+    _out(f"done: {len(plan.uploads)} uploaded")
+    return 0
+
+
 # ----------------------------------------------------------------------------- eval
 
 def _labels_path(a) -> Path:
@@ -720,6 +782,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--log", help="log CSV (default: <plan>-log.csv); a rerun skips what it lists as done")
     p.add_argument("--yes", action="store_true", help="go ahead with the plan's deletes")
     p.add_argument("--no-delete", action="store_true", help="only upload")
+
+    vo = sub.add_parser("volca", help="Korg Volca Sample 2: numbered slots, no folders").add_subparsers(dest="sub", required=True)
+    add(vo, "ls", cmd_volca_ls, "list the Volca's filled slots and free memory")
+    p = add(vo, "upload", cmd_volca_upload,
+            "upload WAVs into the Volca's empty slots, lowest first; never replaces a filled slot", dry=True)
+    p.add_argument("inputs", nargs="+", metavar="INPUT",
+                   help="WAV files, folders of them (searched recursively), or CSVs with a 'path' column")
 
     add(sub, "tools", cmd_tools, "show which helper tools (elektroid-cli, fourier) are installed")
 
