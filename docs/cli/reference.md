@@ -232,6 +232,25 @@ Carry out a plan on the device (resumable).
 | `--yes` | go ahead with the plan's deletes |
 | `--no-delete` | only upload |
 
+## `volca`
+
+Korg Volca Sample 2: numbered slots, no folders.
+
+### `volca ls`
+
+List the Volca's filled slots and free memory.
+
+No options.
+
+### `volca upload`
+
+Upload WAVs into the Volca's empty slots, lowest first; never replaces a filled slot.
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `INPUT ...` | WAV files, folders of them (searched recursively), or CSVs with a 'path' column |
+
 ## `tools`
 
 Show which helper tools (elektroid-cli, fourier) are installed.
