@@ -49,7 +49,7 @@ the folder you run the command in.
 | `[ingest] master` | `<work_dir>/stems-master` | Fourier's curated output for ingested loops (`organize build --stems`). |
 | `[ingest] fourier_home` | `<work_dir>/fourier-home-stems` | `FOURIER_HOME` for the stems build, kept apart from the main build's. |
 | `[ingest] model` | `"htdemucs_ft"` | Demucs model: `htdemucs_ft` (4 stems) or `htdemucs_6s` (adds guitar and piano). |
-| `[ingest] runner` | `"local"` | Where Demucs runs: `local` (this computer's CPU) or `modal` (a GPU on Modal). |
+| `[ingest] runner` | `"local"` | Where Demucs runs: `local` (this computer: its GPU when PyTorch can use one, an Apple M-series or NVIDIA, else the CPU) or `modal` (a GPU on Modal). |
 | `[ingest] drop_below_db` | `-50` | A stem or loop whose peak is under this (dBFS) counts as silent and is dropped. |
 | `[ingest] min_confidence` | `0.8` | An AcoustID match scoring under this is flagged, not used. |
 | `[ingest] fpcalc` | `"fpcalc"` | Chromaprint's fingerprint tool: a name on `PATH`, or a path. |

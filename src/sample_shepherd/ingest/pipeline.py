@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from sample_shepherd.ingest import slicing
+from sample_shepherd.ingest import slicing, split
 from sample_shepherd.ingest.analyze import same_tempo
 from sample_shepherd.sync.projects import sha256
 from sample_shepherd.util import wav_info
@@ -119,9 +119,12 @@ def read_hint(source: Path) -> dict | None:
 
 # ----------------------------------------------------------------------------- estimates
 
-#: Demucs seconds per second of audio; rough figures, for --dry-run only.
-#: shortcut: guessed from published benchmarks, not measured here; replace with timings from real runs.
-SPLIT_SPEED = {("htdemucs_ft", "local"): 1.5, ("htdemucs_6s", "local"): 0.5,
+#: Demucs seconds per second of audio, by where it runs (a local device, or modal); for --dry-run only.
+#: htdemucs_ft on mps was measured on an M5 Pro (24 s for a 146 s track, startup included).
+#: shortcut: the rest are guessed from published benchmarks; replace with timings from real runs.
+SPLIT_SPEED = {("htdemucs_ft", "cpu"): 1.5, ("htdemucs_6s", "cpu"): 0.5,
+               ("htdemucs_ft", "mps"): 0.17, ("htdemucs_6s", "mps"): 0.06,
+               ("htdemucs_ft", "cuda"): 0.15, ("htdemucs_6s", "cuda"): 0.08,
                ("htdemucs_ft", "modal"): 0.15, ("htdemucs_6s", "modal"): 0.08}
 STEM_COUNT = {"htdemucs_ft": 4, "htdemucs_6s": 6}
 OUT_RATE, OUT_BYTES, OUT_CHANNELS = 44100, 3, 2
@@ -143,7 +146,8 @@ def estimate(source: Path, model: str, runner: str) -> tuple[float, int]:
     stems = STEM_COUNT[model]
     per_file = dur * OUT_RATE * OUT_BYTES * OUT_CHANNELS
     files = 1 + stems + stems * len(slicing.BARS)
-    return dur * SPLIT_SPEED[(model, runner)] + 20, round(per_file * files)
+    where = split.local_device() if runner == "local" else runner
+    return dur * SPLIT_SPEED[(model, where)] + 20, round(per_file * files)
 
 
 # ----------------------------------------------------------------------------- state

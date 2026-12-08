@@ -37,8 +37,10 @@ Finding and buying tracks (Samplette, stores) is up to you; ingest starts from t
    Both should be on a local disk: Demucs and Fourier read every file, and a cloud-synced
    folder downloads on demand. Keep `stems_dir` outside every folder in your main Fourier
    config's `library` list, or the main build picks up the loops too. Each track takes about 0.8 to 1.2 GB once loops are cut.
-4. Optional: `runner = "modal"` splits on a [Modal](https://modal.com) GPU instead of your
-   CPU. Run `modal setup` once to sign in. Model weights are cached in a Modal volume.
+4. Splitting runs on your computer's GPU when PyTorch can use one (an Apple M-series Mac
+   or an NVIDIA card), else on the CPU, which is about 10 times slower. Optional:
+   `runner = "modal"` splits on a [Modal](https://modal.com) GPU instead. Run `modal setup`
+   once to sign in. Model weights are cached in a Modal volume.
 
 ## Running it
 
