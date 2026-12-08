@@ -107,7 +107,8 @@ separate program with the environment from `[fourier] env`.
 - `library ls` prints every indexed sample, one per line, sorted by path: path, category,
   duration, channels, rating and size. It only reads the index (`--db`, same default).
   With `--json`, each sample is a `row` event with every column but the modification
-  time; the app's library browser loads its table from these.
+  time; the app's library browser loads its table from these. The `result` summary has
+  `samples` (the count) and `root`, the indexed folder each `path` is relative to.
 
 ## device
 

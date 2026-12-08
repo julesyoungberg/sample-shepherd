@@ -2,9 +2,9 @@
   import type { Category } from './categories';
 
   // Draws peaks as mirrored bars, one lane per channel, in the category's color.
-  // Peaks will come from Rust; the style sheet passes made-up ones.
+  // Peaks come from Rust (`readPeaks`); the style sheet passes made-up ones. No category draws in ink.
   // `peaks` holds one array per channel, each value 0 to 1.
-  let { peaks, category, height = 64 }: { peaks: number[][]; category: Category; height?: number } = $props();
+  let { peaks, category, height = 64 }: { peaks: number[][]; category: Category | null; height?: number } = $props();
   let canvas: HTMLCanvasElement;
 
   $effect(() => {
@@ -17,7 +17,7 @@
     canvas.height = height * dpr;
     ctx.scale(dpr, dpr);
     // Canvas can't read CSS variables, so resolve the token first.
-    ctx.fillStyle = getComputedStyle(canvas).getPropertyValue(`--color-cat-${category}`);
+    ctx.fillStyle = getComputedStyle(canvas).getPropertyValue(category ? `--color-cat-${category}` : '--color-ink-soft');
     const lane = height / peaks.length;
     peaks.forEach((channel, i) => {
       const mid = lane * i + lane / 2;
