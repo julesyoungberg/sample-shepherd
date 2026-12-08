@@ -1,0 +1,7 @@
+{
+  "name": "sample-shepherd",
+  "owner": { "name": "Jules Youngberg" },
+  "plugins": [
+    { "name": "sample-shepherd", "source": "./" }
+  ]
+}

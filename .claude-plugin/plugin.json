@@ -1,0 +1,6 @@
+{
+  "name": "sample-shepherd",
+  "description": "Teaches Claude to use the sample-shepherd CLI safely: dry runs first, deletes only with your OK, device projects left alone.",
+  "author": { "name": "Jules Youngberg" },
+  "homepage": "https://github.com/julesyoungberg/sample-shepherd"
+}
