@@ -10,21 +10,22 @@ export type CliRun = { text: string; error: string | null };
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
 // `onEvent` gets each event as the CLI writes it; only commands the shell streams (device_listing) send any.
+// `args` are the shell command's own arguments (plan's export and used CSV).
 export async function runCli(
-  command: 'library_ls' | 'device_listing' | 'device_info' | 'tools',
+  command: 'library_ls' | 'device_listing' | 'plan' | 'device_info' | 'tools',
   recorded: string,
   onEvent?: (e: CliEvent) => void,
+  args?: Record<string, unknown>,
 ): Promise<CliRun> {
   const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
   if (!tauri) return { text: recorded, error: null };
   try {
-    let args: Record<string, unknown> | undefined;
     if (onEvent) {
       const channel = new tauri.core.Channel();
       channel.onmessage = (line) => {
         if (line.trim()) onEvent(JSON.parse(line) as CliEvent); // blank lines skipped, as parseEvents does
       };
-      args = { onEvent: channel };
+      args = { ...args, onEvent: channel };
     }
     const text = await tauri.core.invoke<string>(command, args);
     const events = parseEvents(text);

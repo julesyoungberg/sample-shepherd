@@ -25,8 +25,11 @@ What exists:
   by path, with the file and folder counts. It reads a recorded run until the sidecar exists.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
   what's on the device to its fate) with each action as wide as its bytes, and every row
-  and its reason. Clicking a band filters the rows. It reads a recorded run until the
-  sidecar exists, so rows can't be excluded from here yet.
+  and its reason. Clicking a band filters the rows. You type the export folder and,
+  optionally, the `projects used` CSV (without it nothing is deleted); the screen keeps
+  them for next time. In the desktop window Make plan runs `plan --json` against the
+  Device screen's last listing; in a browser it shows a recorded run. Rows can't be
+  excluded from here yet.
 - `/device`, the Device screen: the +Drive's space strip and map, one cell per sample. In
   the desktop window it runs `device listing --json`, then `device info --json` (one at a
   time, since the CLI locks the device); in a browser it reads recorded runs. While the
@@ -43,7 +46,8 @@ What exists:
   page (`src/lib/sidecar.ts`). `device_listing` also streams each event to the page as
   it arrives, through a Tauri channel. Commands are named one by one, so the webview can only
   run read-only ones: `library_ls`, `device_listing` (which writes its CSV to the app's
-  data folder, as `device listing --out` requires), `device_info` and `tools`. `peaks`
+  data folder, as `device listing --out` requires), `plan` (which reads that CSV and
+  writes the plan CSV next to it), `device_info` and `tools`. `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
 

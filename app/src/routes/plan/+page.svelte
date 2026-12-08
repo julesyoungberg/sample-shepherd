@@ -1,12 +1,28 @@
 <script lang="ts">
   import { formatSize } from '$lib/library';
   import { flows, formatDuration, parsePlan } from '$lib/plan';
+  import { runCli } from '$lib/sidecar';
   import type { PlanRow } from '$lib/events';
-  // shortcut: a recorded `plan-edit --json` run stands in for the CLI; run it from the sidecar once the Tauri shell exists.
-  import fixture from '$lib/fixtures/plan.jsonl?raw';
+  import recorded from '$lib/fixtures/plan.jsonl?raw';
 
-  const { rows, summary } = parsePlan(fixture);
-  const drawn = flows(rows);
+  // Kept between visits, since the same export and backups get synced again and again.
+  // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
+  let exportDir = $state(localStorage.getItem('plan.export') ?? '');
+  let used = $state(localStorage.getItem('plan.used') ?? '');
+  let run = $state<{ text: string; error: string | null } | null>(null);
+  let making = $state(false);
+
+  async function make(e: SubmitEvent) {
+    e.preventDefault();
+    localStorage.setItem('plan.export', exportDir);
+    localStorage.setItem('plan.used', used);
+    making = true;
+    run = await runCli('plan', recorded, undefined, { export: exportDir, used: used || null });
+    making = false;
+  }
+
+  let { rows, summary } = $derived(parsePlan(run?.text ?? ''));
+  let drawn = $derived(flows(rows));
 
   let action: PlanRow['action'] | '' = $state('');
   let shown = $derived(action ? rows.filter((r) => r.action === action) : rows);
@@ -28,7 +44,17 @@
     {/if}
   </header>
 
-  {#if rows.length === 0}
+  <!-- The listing comes from the Device screen's last run; without a used CSV nothing is deleted. -->
+  <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={make}>
+    <label class="flex flex-col gap-1">Export folder <input class="field w-72" bind:value={exportDir} placeholder="~/sample-work/export/digitakt" /></label>
+    <label class="flex flex-col gap-1">Used samples CSV <input class="field w-72" bind:value={used} placeholder="optional: from projects used" /></label>
+    <button class="btn" disabled={!exportDir.trim() || making}>{making ? 'Planning…' : 'Make plan'}</button>
+  </form>
+  {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}
+
+  {#if !run}
+    <p class="mt-4 text-sm">Pick the export to sync, then make a plan against the Device screen's last listing.</p>
+  {:else if rows.length === 0}
     <p class="mt-4 text-sm">{summary ? 'Nothing to do: the device already matches the export.' : "The plan didn't finish, so there's nothing to show."}</p>
   {:else}
     <!-- The flow: each action's width is its bytes. Clicking one filters the rows. -->

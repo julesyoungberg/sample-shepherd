@@ -490,10 +490,10 @@ def cmd_projects_used(cfg, a) -> int:
 
 def cmd_plan(cfg, a) -> int:
     from sample_shepherd.sync import listing, plan, projects
-    used = projects.load_used(Path(a.used)) if a.used else None
+    used = projects.load_used(Path(a.used).expanduser()) if a.used else None
     replace = plan.load_replace(Path(a.replace)) if a.replace else None
     try:
-        rows = plan.make_plan(listing.load(Path(a.listing)), used, Path(a.export) if a.export else None,
+        rows = plan.make_plan(listing.load(Path(a.listing)), used, Path(a.export).expanduser() if a.export else None,
                               a.folders, a.dest, a.prune, replace, cfg.protected)
     except plan.PlanError as e:
         raise UserError(str(e)) from None
