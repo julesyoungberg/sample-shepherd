@@ -31,6 +31,8 @@ env = { FOURIER_HOME = "~/fh" }
 protected = ["/factory", "/!!!RECORDINGS!!!"]
 [transfer]
 bytes_per_second = 100000
+[ep]
+command = ["python3", "../ep/tools/sound_tool.py"]
 ''')
     monkeypatch.setenv(config.ENV_VAR, str(f))
     cfg = config.load()
@@ -41,6 +43,7 @@ bytes_per_second = 100000
     assert not cfg.fourier_env["FOURIER_HOME"].startswith("~")
     assert cfg.protected[1] == "/!!!RECORDINGS!!!"
     assert cfg.transfer.bytes_per_second == 100000 and cfg.transfer.seconds_per_call == 1.6
+    assert cfg.ep_command == ["python3", str(tmp_path / "conf" / ".." / "ep" / "tools" / "sound_tool.py")]
 
 
 def test_unknown_setting_is_an_error(tmp_path):
@@ -53,6 +56,7 @@ def test_unknown_setting_is_an_error(tmp_path):
 @pytest.mark.parametrize("toml, message", [
     ('[sync]\nprotect = ["/factory"]\n', r"unknown setting \[sync\] protect.*did you mean 'protected'"),
     ('sync = ["/factory"]\n', r"\[sync\] must be a table"),
+    ('[ep]\ncommand = "python3 sound_tool.py"\n', r"\[ep\] command must be a list of strings"),
 ])
 def test_bad_setting_inside_a_section_is_an_error(tmp_path, toml, message):
     # A silently ignored typo in [sync] would drop protected paths.

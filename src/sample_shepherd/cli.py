@@ -10,6 +10,7 @@
   sample-shepherd plan-edit  turn plan rows off or back on by id
   sample-shepherd sync       carry out a plan (resumable)
   sample-shepherd volca      ls | upload   (Korg Volca Sample 2: numbered slots, no folders)
+  sample-shepherd ep         ls | upload   (TE EP-40 riddim: numbered slots, no folders)
   sample-shepherd config     show | init
   sample-shepherd eval       categories | import-ratings | sample
   sample-shepherd tools      which helper tools are installed
@@ -639,6 +640,75 @@ def cmd_volca_upload(cfg, a) -> int:
     return 0
 
 
+# ----------------------------------------------------------------------------- ep
+
+def _riddim(cfg):
+    from sample_shepherd.sync import ep
+    if not cfg.ep_command:
+        raise UserError("set [ep] command in your config to run ep-series-sysex's sound_tool.py, e.g. "
+                        '["~/ep-series-sysex/.venv/bin/python", "~/ep-series-sysex/tools/sound_tool.py"]')
+    return ep.Riddim(cfg.ep_command)
+
+
+def cmd_ep_ls(cfg, a) -> int:
+    from sample_shepherd.sync import ep
+    with device_lock(cfg.lock_file):
+        sounds = _riddim(cfg).sounds()
+    for s in sorted(sounds, key=lambda s: s.slot):
+        _out(f"{s.slot:>3}  {s.name:20}  {fmt_bytes(s.size)}")
+    used = sum(s.size for s in sounds)
+    _out(f"{ep.SLOTS - len(sounds)} empty slots, {fmt_bytes(max(0, ep.MEMORY - used))} free")
+    return 0
+
+
+def cmd_ep_upload(cfg, a) -> int:
+    import tempfile
+    from sample_shepherd.sync import ep
+    render = Path(a.render).expanduser()
+    if not render.is_dir():
+        raise UserError(f"{render}: not a folder (give a render from `export render ep_40_riddim`)")
+    files = ep.pick(render)
+    if not files:
+        raise UserError(f"no WAV files in {render}")
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+    with device_lock(cfg.lock_file):
+        dev = _riddim(cfg)
+        sounds = dev.sounds()
+        free = max(0, ep.MEMORY - sum(s.size for s in sounds))
+        budget = min(free, int(a.max_mb * 1024 * 1024))
+        plan = ep.plan_uploads(render, files, sounds, budget)
+        for f, n in plan.conflicts:
+            _out(f"left alone: slot {n} has another sample named {ep.riddim_names(files)[f]!r} ({f})")
+        if plan.already:
+            _out(f"{len(plan.already)} already on the riddim, skipped")
+        for u in plan.uploads:
+            _out(f"slot {u.slot} <- {u.name}  ({fmt_bytes(u.bytes)}, {u.path.relative_to(render)})")
+        if plan.left_out:
+            _out(f"{len(plan.left_out)} left out: no empty slot or memory left (raise --max-mb, "
+                 f"or clear slots on the riddim)")
+        total = sum(u.bytes for u in plan.uploads)
+        secs = estimate_seconds(total, len(plan.uploads), cfg.transfer.bytes_per_second, cfg.transfer.seconds_per_call)
+        _out(f"{len(plan.uploads)} to upload, {fmt_bytes(total)} of {fmt_bytes(budget)} allowed "
+             f"({fmt_bytes(free)} free), estimated {fmt_duration(secs)} (rough: not measured on the riddim)")
+        if a.dry_run:
+            _out("(dry run: nothing sent to the riddim)")
+            return 0
+        sent = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            pcm = Path(tmp) / "sample.pcm"
+            for i, u in enumerate(plan.uploads, 1):
+                if stop():      # between uploads; a rerun skips what's already there
+                    raise StopRequested
+                ep.write_pcm(u.path, pcm)
+                dev.upload(pcm, u.slot, u.name)
+                sent += u.bytes
+                a.events.emit("progress", done=i, total=len(plan.uploads), bytes=sent, eta_s=None)
+    a.events.summary.update(uploaded=len(plan.uploads), already=len(plan.already),
+                            left_alone=len(plan.conflicts), left_out=len(plan.left_out))
+    _out(f"done: {len(plan.uploads)} uploaded")
+    return 0
+
+
 # ----------------------------------------------------------------------------- eval
 
 def _labels_path(a) -> Path:
@@ -889,6 +959,15 @@ def build_parser() -> argparse.ArgumentParser:
             "upload WAVs into the Volca's empty slots, lowest first; never replaces a filled slot", dry=True)
     p.add_argument("inputs", nargs="+", metavar="INPUT",
                    help="WAV files, folders of them (searched recursively), or CSVs with a 'path' column")
+
+    ep_ = sub.add_parser("ep", help="Teenage Engineering EP-40 riddim: numbered slots, no folders").add_subparsers(dest="sub", required=True)
+    add(ep_, "ls", cmd_ep_ls, "list the riddim's filled slots and free memory")
+    p = add(ep_, "upload", cmd_ep_upload,
+            "upload a riddim render into empty slots, each category in turn until slots or memory run out; "
+            "never replaces a filled slot", dry=True)
+    p.add_argument("render", metavar="RENDER", help="a render from `export render ep_40_riddim`")
+    p.add_argument("--max-mb", type=float, default=64,
+                   help="upload at most this much (default 64, half the memory); never more than is free")
 
     add(sub, "tools", cmd_tools, "show which helper tools (elektroid-cli, fourier) are installed")
 

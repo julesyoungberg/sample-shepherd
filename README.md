@@ -167,6 +167,8 @@ Elektron, through `elektroid-cli`. What works depends on the device's filesystem
 
 The Korg Volca Sample 2 has numbered slots instead of folders, so it has its own commands:
 `volca ls` and `volca upload` ([docs/cli/commands.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/commands.md#volca)).
+So does the Teenage Engineering EP-40 riddim: `ep ls` and `ep upload`, through the community
+tool ep-series-sysex ([docs/cli/commands.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/commands.md#ep)).
 
 Only the Digitakt II has been used with real hardware so far. `projects used` stops with an
 error for a project whose package has no sample list but holds sample files, rather than
@@ -187,8 +189,8 @@ Profiles are YAML in Fourier's format. Bundled ones (from [config/devices](https
   Not yet tried on the Digitakt itself.
 - `ep_40_riddim`: Teenage Engineering EP-40 riddim (EP-133 hardware), 46,875 Hz/16-bit
   mono, one `CATEGORY` level. The riddim holds 999 samples in 128 MB with its factory sounds,
-  so it fits only part of a render (Fourier warns past 64 MB): pick what to load with TE's
-  EP Sample Tool. Not yet tried on the device.
+  so it fits only part of a render (Fourier warns past 64 MB): `ep upload` picks from each
+  category in turn, or pick by hand in TE's EP Sample Tool. Not yet tried on the device.
 
 Fourier's own profiles (`digitakt_2`, `generic_folder`, `m8`, ...) work too. To write your
 own, see [docs/adding-a-profile.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/adding-a-profile.md).

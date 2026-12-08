@@ -27,7 +27,7 @@ TE's own guides weren't read.
 |---|---|---|
 | Elektroid (+Drive, USB) | Digitakt I/II, Analog Rytm, Model:Samples, Volca Sample 2 | Already built (Digitakt sync, `volca upload`). Rytm and Model:Samples need only a profile. |
 | Card or USB disk with folders | Akai MPC (One, Live, Key), Octatrack (CF card, `AUDIO/`), Polyend Tracker (FAT32 SD, 44.1 kHz/16-bit, splits folders over 100 files), Synthstrom Deluge, 1010music Blackbox, Dirtywave M8, TE OP-1 field and OP-XY (USB disk, 20 s per sample) | A Fourier profile YAML each, then copy the render folder. Fourier already ships `m8_tracker` and `generic_sd_card`. |
-| Slots over MIDI SysEx | **EP-40 riddim**, EP-133 K.O. II | New: a profile for the render, plus an upload command that fills empty slots (the Volca pattern). |
+| Slots over MIDI SysEx | **EP-40 riddim**, EP-133 K.O. II | `ep_40_riddim` profile, and `ep upload`, which fills empty slots (the Volca pattern). |
 | Vendor app only | Roland SP-404MKII (SD import or its app), Ableton Move (Move Manager, 800 MB of samples per Set) | Export a ready folder; the user imports it with the vendor's app. |
 
 ## Picking samples for a small device
@@ -37,11 +37,10 @@ TE's own guides weren't read.
 - The `ep_40_riddim` profile: 46,875 Hz, 16-bit, mono, `storage_mb` 64 (leaving the factory
   sounds and room to sample).
 - `fourier render --max-mb` cuts the render in path order, so it fills the first categories
-  and drops the last ones. A small device needs its own pick instead: for example, take
-  samples from each category in turn until the free slots or memory run out.
-- One sample per slot means no folders. The EP groups slots by kind (kicks, snares, hats, ...)
-  in its factory layout (*unverified* ranges), so the upload could place each category in its
-  slot range.
+  and drops the last ones. `ep upload` picks instead: one sample from each category in turn
+  until the free slots or memory run out, then fills the slots one category after another.
+- The EP groups factory slots by kind (kicks, snares, hats, ...; *unverified* ranges). Placing
+  each category in its range is left for later.
 
 ## Sources
 

@@ -1,7 +1,7 @@
 # Teenage Engineering EP-40 riddim (EP-133 K.O. II hardware). Samples live in 999 numbered
 # slots in 128 MB of memory shared with the factory sounds, so the render is mono and the
 # riddim fits only part of it.
-# Load the render with TE's EP Sample Tool.
+# Load the render with `sample-shepherd ep upload` or TE's EP Sample Tool.
 id: ep_40_riddim
 extends: generic_folder
 name: Teenage Engineering EP-40 riddim

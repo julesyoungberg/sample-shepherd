@@ -38,6 +38,7 @@ the folder you run the command in.
 | `[device] backend` | `"elektron"` | The device family. Elektron (through `elektroid-cli`) is the only one so far. |
 | `[device] id` | `1` | The device number from `sample-shepherd device ls`. `0` is the computer itself. |
 | `[elektroid] cli` | `"elektroid-cli"` | A name on `PATH`, or the path to the one you built. |
+| `[ep] command` | none | How to run ep-series-sysex's `tools/sound_tool.py` for [`ep`](commands.md#ep): a list, the program and its arguments. |
 | `[fourier] command` | `"fourier"` | A name on `PATH`, or the patched build from `organize install-fourier` (`<dir>/.venv/bin/fourier`). |
 | `[fourier] env` | none | Environment for every Fourier run, usually `FOURIER_HOME` (its database and state) and `FOURIER_CONFIG` (your Fourier config). |
 | `[export] profile_dirs` | none | Extra folders of device profiles, searched before the bundled ones. See [adding a profile](../adding-a-profile.md). |

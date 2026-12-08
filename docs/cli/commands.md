@@ -30,6 +30,8 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `sync --plan CSV` | Carries out a plan, logging each step | **the device** |
 | `volca ls` | A Volca Sample 2's filled slots and free memory | reads the Volca |
 | `volca upload INPUT...` | Uploads WAVs into the Volca's empty slots | **the Volca** |
+| `ep ls` | An EP-40 riddim's filled slots and free memory | reads the riddim |
+| `ep upload RENDER` | Picks from a riddim render and uploads into the empty slots | **the riddim** |
 | `eval categories` | Scores category sorting (baselines, a Fourier master) against hand labels | nothing, or the `--json` file |
 | `eval import-ratings RATINGS --labels CSV` | Adds your Fourier Keep/Misfiled ratings to a label file | the label file |
 | `eval sample MASTER --out CSV` | A blank labeling sheet to audition | `CSV` (never overwrites) |
@@ -231,6 +233,38 @@ Volca Sample, which loads over an audio cable, isn't supported.
 `volca upload --dry-run` reads the Volca's slots and prints which file goes in which slot,
 the size and a time estimate, and sends nothing. The estimate uses `[transfer]`, measured on
 the Digitakt II; the Volca's own speed isn't measured yet.
+
+## ep
+
+For the Teenage Engineering EP-40 riddim over USB, through `tools/sound_tool.py` from
+[ep-series-sysex](https://github.com/kmorrill/ep-series-sysex) (MIT, unofficial,
+reverse-engineered). The riddim has no folders: 999 numbered slots sharing 128 MB with its
+factory sounds.
+
+- **Set up once:** clone ep-series-sysex, `pip install -e ".[device]"` in a virtualenv
+  there, and tell sample-shepherd how to run the tool:
+
+  ```toml
+  [ep]
+  command = ["~/ep-series-sysex/.venv/bin/python", "~/ep-series-sysex/tools/sound_tool.py"]
+  ```
+
+- **What to upload:** a render from `export render ep_40_riddim` (46,875 Hz 16-bit mono;
+  other files stop it before anything is sent). It holds far more than fits, so `ep upload`
+  takes one sample from each category folder in turn (each folder in name order) until the
+  empty slots or `--max-mb` (default 64, never more than is free) run out, and says how
+  many it left out.
+- **Grouped by category.** The chosen samples go into the empty slots lowest first, one
+  category after another, so a category's sounds sit together.
+- **Names** are cut to the riddim's 20 characters; two that end up the same get `~2`, `~3`.
+- **Never replaces a filled slot.** A sample whose name is already in a slot with the same
+  size is skipped. One with the same name and another size is left alone and reported.
+- **Resumable.** Stop it any time and run the same command again: what's on the riddim is
+  skipped.
+
+`ep upload --dry-run` reads the riddim's slots and prints which file goes in which slot,
+the sizes and a time estimate, and sends nothing. The estimate uses `[transfer]`, measured on
+the Digitakt II; the riddim's speed isn't measured yet.
 
 ## eval
 

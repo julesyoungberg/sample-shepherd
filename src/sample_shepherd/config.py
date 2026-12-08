@@ -50,6 +50,7 @@ class Config:
     device_backend: str = "elektron"
     device_id: str = "1"                  # elektroid-cli device number (`sample-shepherd device ls`)
     elektroid_cli: str = "elektroid-cli"  # a path, or a name on PATH
+    ep_command: list[str] = field(default_factory=list)   # runs ep-series-sysex's sound_tool.py
     fourier_command: str = "fourier"
     fourier_env: dict[str, str] = field(default_factory=dict)
     profile_dirs: list[Path] = field(default_factory=list)
@@ -113,6 +114,7 @@ def example_config() -> Path:
 SECTIONS = {
     "device": {"backend", "id"},
     "elektroid": {"cli"},
+    "ep": {"command"},
     "fourier": {"command", "env"},
     "export": {"profile_dirs"},
     "sync": {"protected"},
@@ -167,6 +169,10 @@ def load(explicit: str | None = None) -> Config:
     if "cli" in el:
         cli = el["cli"]
         cfg.elektroid_cli = str(_path(base, cli)) if ("/" in cli or cli.startswith("~")) else cli
+    ep = data.get("ep", {}).get("command", [])
+    if not isinstance(ep, list) or not all(isinstance(x, str) for x in ep):
+        raise ValueError(f"{path}: [ep] command must be a list of strings, e.g. [\"python3\", \"sound_tool.py\"]")
+    cfg.ep_command = [str(_path(base, x)) if ("/" in x or x.startswith("~")) else x for x in ep]
     fo = data.get("fourier", {})
     cfg.fourier_command = fo.get("command", cfg.fourier_command)
     if "/" in cfg.fourier_command or cfg.fourier_command.startswith("~"):
