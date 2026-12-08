@@ -123,3 +123,10 @@ def test_case_only_twins_on_the_device_are_both_deletable(render):
     twins = [Listed("/01_KICKS/Old", 100, "000000a1"), Listed("/01_KICKS/old", 100, "000000a2")]
     rows = make_plan(twins, USED, render, prune=True)
     assert sorted(by_action(rows)["delete"]) == ["/01_KICKS/Old", "/01_KICKS/old"]
+
+
+def test_case_only_twin_a_project_uses_is_kept_by_its_own_hash():
+    # each twin is checked with its own hash: the used one stays, the other goes
+    twins = [Listed("/WALTON/Kick A", 100, "00000004"), Listed("/WALTON/kick a", 100, "000000a2")]
+    a = by_action(make_plan(twins, USED, None, replace=["/WALTON/Kick A", "/WALTON/kick a"]))
+    assert a == {"keep-used": ["/WALTON/Kick A"], "delete": ["/WALTON/kick a"]}
