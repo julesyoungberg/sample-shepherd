@@ -50,3 +50,19 @@ def test_long_and_clashing_names(tmp_path):
     probs = sorted(i.problem for i in issues)
     assert probs == [f"name is 36 characters; the device keeps 32", "name is 36 characters; the device keeps 32",
                      f"same first 32 characters as {long}-one.wav"]
+
+
+def test_riddim_profile_wants_mono_and_fits_the_slots(tmp_path):
+    from sample_shepherd.export.check import slot_limit
+    prof = profiles.resolve("ep_40_riddim", profiles.search_dirs())
+    assert (prof.folder_depth, prof.sample_rate, prof.bit_depth, prof.channels) == (1, 46875, 16, "mono")
+    assert slot_limit(prof) == 999
+    assert slot_limit(profiles.resolve("generic_folder_3", profiles.search_dirs())) is None
+    r = tmp_path / "r"
+    make_wav(r / "KICKS" / "k.wav", rate=46875)
+    make_wav(r / "PADS" / "p.wav", rate=46875, channels=2)
+    _, issues = check_render(r, prof)
+    assert [i.problem for i in issues] == ["stereo, profile wants mono"]
+    prof.channels = None
+    _, issues = check_render(r, prof, max_files=1)
+    assert [(i.path, i.problem) for i in issues] == [(".", "2 files, the device holds 1")]

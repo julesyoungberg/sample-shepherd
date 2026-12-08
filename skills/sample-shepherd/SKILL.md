@@ -123,6 +123,9 @@ library for Ableton Live or XO.
 - **Korg Volca Sample 2** has numbered slots, not folders: `volca ls`, then
   `volca upload --dry-run` with WAV files or folders. It fills empty slots only and never
   replaces a filled one.
+- **TE EP-40 riddim** has 999 numbered slots: `export render ep_40_riddim`, then
+  `ep upload RENDER --dry-run`. It picks from each category in turn until slots or
+  `--max-mb` run out, fills empty slots only, and needs `[ep] command` set.
 
 ## For programs
 

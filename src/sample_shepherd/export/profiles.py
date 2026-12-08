@@ -81,6 +81,7 @@ class Profile:
     files_per_folder: int | None = None
     sample_rate: int | None = None
     bit_depth: int | None = None
+    channels: str | None = None      # "mono" or "stereo" (Fourier's audio.channels)
 
 
 def resolve(profile_id: str, dirs: list[Path]) -> Profile:
@@ -109,7 +110,7 @@ def resolve(profile_id: str, dirs: list[Path]) -> Profile:
         for k in ("folder_depth", "files_per_folder"):
             if k in paths:
                 setattr(prof, k, _value(paths[k]))
-        for k in ("sample_rate", "bit_depth"):
+        for k in ("sample_rate", "bit_depth", "channels"):
             if k in audio:
                 setattr(prof, k, _value(audio[k]))
     return prof

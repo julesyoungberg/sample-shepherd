@@ -1,5 +1,5 @@
-"""Check a rendered folder against its profile: files per folder, folder depth, and each
-WAV's sample rate and bit depth. Reads only."""
+"""Check a rendered folder against its profile: files per folder, folder depth, total files
+on a slot device, and each WAV's sample rate, bit depth and channels. Reads only."""
 from __future__ import annotations
 
 import os
@@ -24,7 +24,16 @@ def default_name_limit(prof: Profile) -> int | None:
     return ELEKTRON_NAME_MAX if any(p.startswith(("digitakt", "rytm", "model_samples")) for p in prof.chain) else None
 
 
-def check_render(root: Path, prof: Profile, max_issues: int = 10_000, max_name_length: int | None = None) -> tuple[dict[str, int], list[Issue]]:
+# TE's EP-133 K.O. II and EP-40 riddim keep one sample per numbered slot, 999 of them.
+EP_SLOTS = 999
+
+
+def slot_limit(prof: Profile) -> int | None:
+    return EP_SLOTS if any(p.startswith(("ep_133", "ep_40")) for p in prof.chain) else None
+
+
+def check_render(root: Path, prof: Profile, max_issues: int = 10_000, max_name_length: int | None = None,
+                 max_files: int | None = None) -> tuple[dict[str, int], list[Issue]]:
     root = Path(root)
     issues: list[Issue] = []
     stats = {"files": 0, "folders": 0, "wav_checked": 0}
@@ -65,6 +74,10 @@ def check_render(root: Path, prof: Profile, max_issues: int = 10_000, max_name_l
                 issues.append(Issue(p, f"{rate} Hz, profile wants {prof.sample_rate}"))
             if prof.bit_depth and bits != prof.bit_depth:
                 issues.append(Issue(p, f"{bits}-bit, profile wants {prof.bit_depth}"))
+            if prof.channels == "mono" and info.channels != 1:
+                issues.append(Issue(p, "stereo, profile wants mono"))
         if len(issues) >= max_issues:
             break
+    if max_files and stats["files"] > max_files:
+        issues.append(Issue(".", f"{stats['files']} files, the device holds {max_files}"))
     return stats, issues

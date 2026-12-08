@@ -262,6 +262,26 @@ Upload WAVs into the Volca's empty slots, lowest first; never replaces a filled 
 | `--dry-run` | show what would happen; change nothing |
 | `INPUT ...` | WAV files, folders of them (searched recursively), or CSVs with a 'path' column |
 
+## `ep`
+
+Teenage Engineering EP-40 riddim: numbered slots, no folders.
+
+### `ep ls`
+
+List the riddim's filled slots and free memory.
+
+No options.
+
+### `ep upload`
+
+Upload a riddim render into empty slots, each category in turn until slots or memory run out; never replaces a filled slot.
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `RENDER` | a render from `export render ep_40_riddim` |
+| `--max-mb MAX_MB` | upload at most this much (default 64, half the memory); never more than is free |
+
 ## `tools`
 
 Show which helper tools (elektroid-cli, fourier) are installed.
