@@ -147,6 +147,19 @@ def test_plan_refuses_prune_without_used(run, world, fake_device, tmp_path):
     assert code == 2 and "--used" in out and not (w / "plan.csv").exists()
 
 
+def test_plan_expands_home_in_export_and_used(run, world, fake_device, tmp_path, monkeypatch):
+    # The app runs the CLI with no shell in between, so a typed ~ reaches the CLI as is.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    w = tmp_path / "work"
+    run("device", "listing", "--out", str(w / "listing.csv"))
+    run("projects", "backup", "--out", str(w / "backups"))
+    run("projects", "used", "--backups", str(w / "backups"), "--out", str(w / "used.csv"))
+    code, out = run("plan", "--listing", str(w / "listing.csv"), "--export", "~/render",
+                    "--used", "~/work/used.csv", "--out", str(w / "plan.csv"))
+    assert code == 0, out
+    assert any(r["action"] == "upload" for r in read_csv(w / "plan.csv"))
+
+
 def test_missing_elektroid_is_a_clear_error(run, monkeypatch, tmp_path):
     code = main(["--elektroid-cli", str(tmp_path / "nope"), "--work-dir", str(tmp_path), "device", "ls"])
     assert code == 3

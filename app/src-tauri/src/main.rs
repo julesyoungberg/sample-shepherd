@@ -157,6 +157,9 @@ fn plan_args(data: &Path, export: &str, used: Option<&str>) -> Result<Vec<String
     if export.trim().is_empty() {
         return Err("pick the export folder to sync".into());
     }
+    if !data.join("device-listing.csv").is_file() {
+        return Err("open the Device screen first, to read the device's listing".into());
+    }
     let path = |name: &str| data.join(name).to_string_lossy().into_owned();
     let mut args = vec!["plan".into(), "--listing".into(), path("device-listing.csv"), "--export".into(), export.into()];
     if let Some(used) = used.filter(|u| !u.trim().is_empty()) {
@@ -272,7 +275,11 @@ mod tests {
 
     #[test]
     fn plan_reads_the_listing_and_writes_the_plan_in_the_data_folder() {
-        let data = Path::new("/data");
+        let dir = std::env::temp_dir().join(format!("plan-args-test-{}", std::process::id()));
+        let data = dir.as_path();
+        std::fs::create_dir_all(data).unwrap();
+        assert!(plan_args(data, "/exp", None).unwrap_err().contains("Device screen"));
+        std::fs::write(data.join("device-listing.csv"), "").unwrap();
         let args = plan_args(data, "/exp", Some("/used.csv")).unwrap();
         let listing = data.join("device-listing.csv").to_string_lossy().into_owned();
         let out = data.join("plan.csv").to_string_lossy().into_owned();
@@ -280,6 +287,7 @@ mod tests {
         // No used CSV, so the CLI plans no deletes.
         assert!(!plan_args(data, "/exp", Some(" ")).unwrap().contains(&"--used".to_string()));
         assert!(plan_args(data, " ", None).is_err());
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
