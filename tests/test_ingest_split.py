@@ -84,8 +84,19 @@ def test_local_device_prefers_a_gpu(monkeypatch, mps, cuda, want):
                                       cuda=types.SimpleNamespace(is_available=lambda: cuda))
         monkeypatch.setitem(sys.modules, "torch", torch)
     split.local_device.cache_clear()
-    assert split.local_device() == want
-    split.local_device.cache_clear()
+    try:
+        assert split.local_device() == want
+    finally:
+        split.local_device.cache_clear()   # never leave a fake device cached for later tests
+
+
+def test_estimate_uses_the_local_device_speed(tmp_path, monkeypatch):
+    from sample_shepherd.ingest import pipeline
+    src = make_wav(tmp_path / "t.wav")
+    monkeypatch.setattr(split, "local_device", lambda: "mps")
+    secs, _ = pipeline.estimate(src, "htdemucs_ft", "local")
+    dur = pipeline.duration_guess(src)
+    assert secs == dur * pipeline.SPLIT_SPEED[("htdemucs_ft", "mps")] + 20
 
 
 def test_split_fails_without_moving_anything_when_a_stem_is_missing(tmp_path):
