@@ -153,8 +153,8 @@ The Korg Volca Sample 2 has numbered slots instead of folders, so it has its own
 `volca ls` and `volca upload` ([docs/cli/commands.md](docs/cli/commands.md#volca)).
 
 Only the Digitakt II has been used with real hardware so far. `projects used` stops with an
-error for a project whose package has no sample list, rather than treating it as "uses
-nothing". Adding another device family: [docs/adding-a-device.md](docs/adding-a-device.md).
+error for a project whose package has no sample list but holds sample files, rather than
+treating it as "uses nothing". Adding another device family: [docs/adding-a-device.md](docs/adding-a-device.md).
 
 ## Device profiles
 

@@ -67,9 +67,15 @@ def read_manifest(project_file: Path) -> list[UsedSample]:
             if not names:
                 raise ValueError(f"{project_file}: no manifest.json in the project zip")
             doc = json.loads(z.read(min(names, key=len)).decode("utf-8-sig"))
+            # anywhere, as the manifest lookup above accepts a folder-wrapped package too
+            has_sample_files = any("/samples/" in "/" + n.lower() for n in z.namelist())
     except zipfile.BadZipFile:
         raise ValueError(f"{project_file}: not a zip (is it a project backup?)") from None
     samples = _get(doc, "Samples") if isinstance(doc, dict) else None
+    if samples is None and not has_sample_files and isinstance(doc, dict):
+        # The Digitakt II leaves the list out of a project that uses no samples; the zip
+        # then holds no Samples/ folder either, so this one really uses nothing.
+        return []
     if samples is None:
         # Never read a missing list as "uses nothing": that would make every sample look
         # deletable. Only some devices' packages list samples (see README, Supported devices).

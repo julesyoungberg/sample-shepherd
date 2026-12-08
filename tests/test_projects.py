@@ -1,3 +1,5 @@
+import zipfile
+
 import pytest
 
 from conftest import make_project
@@ -28,10 +30,19 @@ def test_read_manifest(tmp_path):
                    projects.UsedSample("/mine/vox", 2000, "00000001")]
 
 
-def test_missing_samples_list_is_an_error_not_empty(tmp_path):
+@pytest.mark.parametrize("sample", ["Samples/kit/BD.wav", "Wrapped/Samples/kit/BD.wav"])
+def test_missing_samples_list_with_samples_in_the_zip_is_an_error(tmp_path, sample):
     f = make_project(tmp_path / "a.dt2prj", None)
+    with zipfile.ZipFile(f, "a") as z:
+        z.writestr(sample, b"")
     with pytest.raises(ValueError, match="no Samples list"):
         projects.read_manifest(f)
+
+
+def test_project_without_samples_uses_none(tmp_path):
+    # A Digitakt II project that uses no samples leaves the Samples key out (OS 1.15).
+    f = make_project(tmp_path / "a.dt2prj", None)
+    assert projects.read_manifest(f) == []
 
 
 def test_not_a_zip(tmp_path):

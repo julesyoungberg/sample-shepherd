@@ -136,8 +136,9 @@ All read-only.
   every sample the projects use, by path and content hash. It **refuses a backup that
   can't be shown to hold every slot**, because samples only a missing project uses would
   look deletable. `--allow-partial` overrides that; use it only if you're sure. It also
-  stops on a project whose package has no sample list, rather than treating it as "uses
-  nothing".
+  stops on a project whose package has no sample list but does hold sample files, rather
+  than treating it as "uses nothing". A package with neither (the Digitakt II's way of
+  saving a project that uses no samples) counts as using none.
 
 ## plan
 
