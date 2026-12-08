@@ -45,5 +45,6 @@ How the first library was built, and the research behind the design. Useful for 
 not needed to use the tool.
 
 - [Fourier and Elektroid research](research-fourier-elektroid.md)
+- [Research on other samplers](research-samplers.md): the EP-40 riddim, MPC, Octatrack and more
 - [history/](history/): working notes, phase reports and plans from the first library
   build. Start with [the working notes](history/working-notes.md).

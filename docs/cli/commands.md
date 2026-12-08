@@ -80,7 +80,8 @@ separate program with the environment from `[fourier] env`.
   unknown profile name. `--from` and `--out` default to Fourier's config.
 - `export check RENDER --profile P` reads the render and reports what the device would
   refuse or hide: too many files in a folder, folders too deep, the wrong sample rate or
-  bit depth, and (for Elektron profiles) names over 32 characters. It exits 1 if it finds
+  bit depth, stereo files for a mono profile, (for Elektron profiles) names over 32
+  characters, and (for EP-133 and EP-40 profiles) more files than the device's 999 slots. It exits 1 if it finds
   anything, so it works in scripts. With `--json`, each issue is a `row` event (kind
   `issue`, with `path` and `problem`), all of them whatever `--show` says; the app's Export
   screen lists these.

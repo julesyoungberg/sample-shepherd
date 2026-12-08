@@ -1,0 +1,14 @@
+# Teenage Engineering EP-40 riddim (EP-133 K.O. II hardware). Samples live in 999 numbered
+# slots in 128 MB of memory shared with the factory sounds, so the render is small and mono.
+# Load the render with TE's EP Sample Tool.
+id: ep_40_riddim
+extends: generic_folder
+name: Teenage Engineering EP-40 riddim
+paths:
+  folder_depth: {value: 1, status: convention}        # CATEGORY folders; the device has no folders
+  files_per_folder: {value: null, status: convention}
+audio:
+  sample_rate: {value: 46875, status: unverified}     # native rate per community tools (ep133-krate)
+  bit_depth: {value: 16, status: unverified}
+  channels: {value: mono, status: convention}         # stereo takes twice the memory
+storage_mb: {value: 64, status: convention}           # half the memory; the rest for factory sounds and sampling
