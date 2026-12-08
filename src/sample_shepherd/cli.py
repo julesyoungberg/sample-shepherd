@@ -234,12 +234,15 @@ def _use_stems_build(cfg) -> None:
 
 def cmd_organize_build(cfg, a) -> int:
     from sample_shepherd.organize import fourier
-    extra = []
+    first, extra = [], []
     if a.stems:
         _use_stems_build(cfg)
-        if "--out" not in a.args:
+        # Fourier's `vendors = auto` can read genre folders as sound types or an umbrella and
+        # drop the caps; first-folder always makes the genre the vendor and genre/track the pack.
+        first = ["--set", "curate_config.VENDORS=first-folder"]
+        if not any(x == "--out" or x.startswith("--out=") for x in a.args):
             extra = ["--out", str(cfg.stems_master)]
-    args = ["build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
+    args = [*first, "build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
     # Fourier's own --dry-run reports what a build would do and writes nothing, so run it.
     return fourier.run(cfg, *args)
 

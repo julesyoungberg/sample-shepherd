@@ -155,7 +155,10 @@ class State:
         self.dir = stems_dir / ".ingest"
         self.path = self.dir / f"{digest}.json"
         self.work = self.dir / digest
-        self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        try:
+            self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        except ValueError:
+            raise ValueError(f"{self.path} is damaged: delete it to redo this track from the start") from None
         self.data.update(source=str(source), sha256=digest)
 
     def done(self, stage: str) -> bool:

@@ -248,7 +248,8 @@ def test_stems_build_uses_its_own_library_home_and_master(cli, tmp_path, monkeyp
     settings = (f'work_dir = "work"\n[fourier]\ncommand = "{fourier}"\n'
                 '[ingest]\nstems_dir = "stems"\n')
     assert cli("organize", "build", "--stems", settings=settings)[0] == 0
-    assert seen["cmd"][1:] == ["build", "--out", str(tmp_path / "work" / "stems-master")]
+    assert seen["cmd"][1:] == ["--set", "curate_config.VENDORS=first-folder",
+                               "build", "--out", str(tmp_path / "work" / "stems-master")]
     assert seen["env"]["FOURIER_LIBRARY"] == str(tmp_path / "stems")
     assert seen["env"]["FOURIER_HOME"] == str(tmp_path / "work" / "fourier-home-stems")
 
@@ -256,3 +257,11 @@ def test_stems_build_uses_its_own_library_home_and_master(cli, tmp_path, monkeyp
 def test_bad_ingest_settings_are_errors(cli):
     code, out = cli("config", "show", settings='[ingest]\nmodel = "htdemucs_9s"\n')
     assert code == 2 and "model must be one of" in out
+
+
+def test_a_damaged_progress_file_is_named_not_a_traceback(cli, tmp_path, source):
+    st = pipeline.state_for(tmp_path / "stems", source)
+    st.dir.mkdir(parents=True)
+    st.path.write_text("{not json")
+    code, out = cli("ingest", "--dry-run")
+    assert code == 2 and f"{st.path} is damaged" in out
