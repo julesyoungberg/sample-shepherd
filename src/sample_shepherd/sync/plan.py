@@ -108,6 +108,7 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
               replace: list[str] | None = None, protected: list[str] = ()) -> list[PlanRow]:
     on_device = {norm(r.path): r for r in listing}
+    exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
     export_paths: set[str] = set()
     tops: list[str] = []
@@ -129,11 +130,14 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
         if render is None:
             raise PlanError("--prune needs an export folder to compare with")
         roots = [norm(join(dest, t)) + "/" for t in tops]
-        for key, r in on_device.items():
+        for r in listing:
+            key = norm(r.path)
             if any(key.startswith(root) for root in roots) and key not in export_paths:
                 candidates.setdefault(r.path, "in a synced folder but not in the export")
     for p in replace or []:
-        candidates.setdefault(on_device[norm(p)].path if norm(p) in on_device else p, "in the replace list")
+        if p not in exact and norm(p) in on_device:
+            p = on_device[norm(p)].path
+        candidates.setdefault(p, "in the replace list")
 
     if candidates:
         if used is None:
@@ -144,7 +148,7 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
                             "deletable, so it's refused. Check the backups it was made from")
         guard = Guard(used, protected)
         for path, why in sorted(candidates.items()):
-            r = on_device.get(norm(path))
+            r = exact.get(path)
             size, h = (r.size, r.hash or "") if r else (None, "")
             no = guard.refusal(path, h)
             if no == "protected path":
