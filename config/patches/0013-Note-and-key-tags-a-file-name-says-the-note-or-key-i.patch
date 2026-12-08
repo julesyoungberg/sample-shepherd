@@ -1,0 +1,312 @@
+From 3078ceb551eaf64869932c4768083f741676876b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 08:20:33 +0000
+Subject: [PATCH] Note and key tags: a file name says the note or key it plays
+
+In NAME_NOTE_CATS (empty by default), a file whose name names no note, chord or key
+gets one at its end: a one-shot's played note (root plus retune, else a steady pYIN
+pitch), a loop's pack-stated key. Nothing when the reading isn't clear.
+---
+ config/tunables.yaml               |  1 +
+ docs/curation.md                   | 14 +++++
+ src/fourier/packs/curate.py        | 65 ++++++++++++++++++++---
+ src/fourier/packs/curate_config.py |  7 +++
+ tests/data/tunables_snapshot.json  |  6 +++
+ tests/test_name_tags.py            | 85 ++++++++++++++++++++++++++++++
+ 6 files changed, 170 insertions(+), 8 deletions(-)
+ create mode 100644 tests/test_name_tags.py
+
+diff --git a/config/tunables.yaml b/config/tunables.yaml
+index 7078329..ef59950 100644
+--- a/config/tunables.yaml
++++ b/config/tunables.yaml
+@@ -247,6 +247,7 @@ curate_config:
+   PITCH_VOICED_MIN: correctness
+   PITCH_SPREAD_MAX: correctness
+   RETUNE_MAX_SEMIS: knob:retune
++  NAME_NOTE_CATS: taste
+   MONO_CATS: knob:stereo
+   NEAR_MONO_SIDE_DB: knob:stereo
+   VOX_CHOIR_EXTRA: library
+diff --git a/docs/curation.md b/docs/curation.md
+index 7480044..d260311 100644
+--- a/docs/curation.md
++++ b/docs/curation.md
+@@ -1228,6 +1228,20 @@ Then:
+   retuned; judged on the files the folder holds (`_folder_played_note`; a pYIN retune comes
+   after naming and isn't counted).
+ 
++### Note and key tags
++
++- **What**: in `NAME_NOTE_CATS` (empty by default) a file whose name names no note, chord or
++  key gets one at its end, after the separator the name uses: "Kick_Deep_03_F#",
++  "Bass_Loop_124_Dm". The end survives a middle cut to the name limit, and a clash's counter
++  goes before it ("Kick_Deep_03_2_F#": "_F#_2" would read as F#2).
++- **One-shots**: a retuned file's note (its root plus its retune: C), else a steady pYIN pitch
++  (`_detect_pitch`: `PITCH_VOICED_MIN` of the frames voiced, spread under `PITCH_SPREAD_MAX`)
++  that agrees with any root the file has. A root alone (Sononym's, a smpl chunk's, often a
++  default 60) never tags, nor does one pYIN contradicted (`pitch_conflict`). A sound with no
++  clear pitch (most snares, noise) gets none.
++- **Loops**: only the key the pack states (`packs/keys.py`), as "Dm" or "D"; never a key
++  read from the audio (section 13).
++
+ ### Rotation
+ 
+ - **When**: a DRUMLOOPS loop, at the folder tempo, not named fill / roll / intro / outro /
+diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
+index 58033aa..65e99d4 100644
+--- a/src/fourier/packs/curate.py
++++ b/src/fourier/packs/curate.py
+@@ -61,7 +61,7 @@ from .curate_config import NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL,
+ from .curate_config import INSTRUMENT_ROOTS, FX_FOLDER_NOT
+ from .curate_config import VOX_CHOIR_RE, VOX_CHOIR_SHARE
+ from .curate_config import SET_TOGETHER_SKIP, LEVEL_CATS, DRUM_LEVEL_CATS, DRUM_LEVEL_OVER_DB, LOOP_LIMIT_DB
+-from .curate_config import RETUNE_CATS, RETUNE_DETECT_CATS, RETUNE_MAX_SEMIS, NOTE_LEAD_CATS
++from .curate_config import RETUNE_CATS, RETUNE_DETECT_CATS, RETUNE_MAX_SEMIS, NOTE_LEAD_CATS, NAME_NOTE_CATS
+ from .curate_config import MONO_CATS, NEAR_MONO_SIDE_DB, FOLD_ANYWAY_RE, TEMPO_FOLD_RANGE, TEMPO_FOLDING
+ from .curate_config import (FX_BAND_PHRASES, TOPS_PHRASES)
+ from .curate_config import (GENERIC_ACOUSTIC_TAGS, ACOUSTIC_NAME_RE, ORCH_PACKS, ACOUSTIC_ABLETON_TAGS, WIND_NAME_RE, STRING_NAME_RE)
+@@ -3831,11 +3831,15 @@ def _namer(bpm=None):
+     return canonical_stem
+ 
+ 
+-def _own_names(stem, limit, namer=canonical_stem, alt=None):
++def _own_names(stem, limit, namer=canonical_stem, alt=None, tail=""):
+     """The names a file of this stem may carry: its stem as named, or it with _2, _3 ...
+     alt (a note name, lowercase, "as" for A#): a retuned file whose name now ends in the
+     note it plays, where "808_C_2" would read as C2: _from-as, then _from-as_2, _from-as_3 ...
+-    (lowercase, so no name rule reads it as a note)."""
++    (lowercase, so no name rule reads it as a note). tail (_tag_tail) ends every one of them,
++    after the counter, and the stem is cut to leave it room."""
++    if tail:
++        cut = limit - len(tail)
++        return f"{namer(stem, cut)}{tail}", lambda k: f"{namer(stem, cut - len(str(k)) - 1)}_{k}{tail}"
+     base = namer(stem, limit)
+     if alt:
+         sfx = f"_from-{alt}"
+@@ -3859,16 +3863,16 @@ def _naming_order(picks, rec, prev_names, fallback=False):
+     return sorted(picks, key=key)
+ 
+ 
+-def _choose_outname(stem, taken, prev_name=None, limit=None, namer=canonical_stem, alt=None):
++def _choose_outname(stem, taken, prev_name=None, limit=None, namer=canonical_stem, alt=None, tail=""):
+     """A file's name in its folder (`taken`: the names already there, lowercased; APFS and
+     FAT32 cards fold case). Its previous build's name when that is still one of its own names
+     and free, else the canonical stem, else stem_2, stem_3 ... (alt: stem_from-<note>, ...).
+     So a name is never given to a different sample while its owner is still in the folder."""
+     limit = limit or STEM_MAX
+-    base, kth = _own_names(stem, limit, namer, alt)
++    base, kth = _own_names(stem, limit, namer, alt, tail)
+     if prev_name and prev_name.lower() not in taken:
+         pstem = os.path.splitext(prev_name)[0]
+-        if alt:
++        if alt or tail:
+             if pstem == base or any(pstem == kth(k) for k in range(2, 12)):
+                 return prev_name
+         else:
+@@ -6098,6 +6102,49 @@ def _retuned_stem(stem, retune, bare=False):
+     return stem
+ 
+ 
++_PC_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
++
++
++def _name_tag(category, kind, r):
++    """The note ("F#") or key ("Dm", "D" when the mode isn't stated) a file's name gets in
++    NAME_NOTE_CATS (_tag_tail), or None. A loop's: the key its pack states. A one-shot's: the
++    note it plays once retuned, else a steady pYIN pitch that agrees with any root it has; none
++    for a file whose root pYIN contradicted (pitch_conflict). A root alone (Sononym's, a smpl
++    chunk's default 60) is never enough."""
++    if category not in NAME_NOTE_CATS or not r.get("path"):
++        return None
++    if kind == "loop":
++        from .keys import stated_key
++        key, _where = stated_key(r["path"], library_rel(r["path"]))
++        return None if key is None else _PC_NAMES[key[0]] + ("m" if key[1] == "minor" else "")
++    if r.get("pitch_conflict") is not None:
++        return None
++    if r.get("retune") is not None:
++        midi = _played_note(r)
++    else:
++        if os.environ.get("FOURIER_NO_PITCH_CHECK"):
++            return None
++        midi = _detect_pitch(r["path"])
++        root = r.get("root_midi") if r.get("root_midi") is not None else r.get("tune")
++        if root is not None and not _pitches_agree(midi, root):
++            return None
++    return None if midi is None else _PC_NAMES[int(round(midi)) % 12]
++
++
++def _tag_tail(stem, tag):
++    """What a name ends with to say its note or key ("_F#"; "-F#" for a name that uses only
++    dashes; " F#" with NAMES = "keep" and a spaced name), or "" when there's no tag or the
++    name already names a note, chord or key. It goes after any _2 counter (_own_names), so
++    "..._2_F#" never reads as F#2."""
++    from .keys import name_key
++    if not tag or not stem or _note_word(stem, bare=True) is not None or name_key(stem):
++        return ""
++    sep = next((c for c in (" ", "_", "-") if c in stem), "_")
++    if sep == " " and NAMES != "keep":
++        sep = "_"
++    return f"{sep}{tag}"
++
++
+ def _renoted_stem(stem, midi):
+     """A name whose note the audio contradicts (_check_name_pitches) says the note the file
+     plays: its last note token becomes `midi`'s ("Pad_G3" playing a G#: "Pad_G#3")."""
+@@ -6919,7 +6966,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+     _fb = _fallback(session)                    # without Sononym: names read with bare notes
+ 
+     def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
+-                   bpm=None, renote=None, cap=None):
++                   bpm=None, renote=None, cap=None, tag=None):
+         b = os.path.basename(src); stem, ext = os.path.splitext(b)
+         _was = _note_word(stem, bare=_fb) if (_fb and root_src is not None and retune is not None) else None
+         if renote is not None:
+@@ -6932,7 +6979,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+         # retuned file whose name now says C, beside another C, says the note it was: "_from-as",
+         # not a number that reads as an octave)
+         taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
+-        out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm), alt=_was)
++        out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm), alt=_was,
++                                     tail=_tag_tail(stem, tag))    # the note or key it plays (NAME_NOTE_CATS)
+ 
+         try:
+             _wide = sf.info(src).channels > 2      # folded to stereo (exporter.fold_to_stereo)
+@@ -7042,6 +7090,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+                                   else rec[i].get("tune"),
+                                   bpm=rec[i].get("bpm") if cfg["kind"] == "loop" else None,
+                                   renote=rec[i].get("renote"),
++                                  tag=_name_tag(category, cfg["kind"], rec[i]),
+                                   # a sustained note past the instrument's length cap: cut to it
+                                   cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
+                                   and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
+diff --git a/src/fourier/packs/curate_config.py b/src/fourier/packs/curate_config.py
+index 501af6f..da34c7c 100644
+--- a/src/fourier/packs/curate_config.py
++++ b/src/fourier/packs/curate_config.py
+@@ -1351,6 +1351,13 @@ RETUNE_DETECT_CATS = _tunable("RETUNE_DETECT_CATS", {"SYNTH", "PIANO", "VOX"})
+ PITCH_VOICED_MIN = _tunable("PITCH_VOICED_MIN", 0.5)      # a named note is checked against pYIN when half the frames are voiced
+ PITCH_SPREAD_MAX = _tunable("PITCH_SPREAD_MAX", 0.5)      # ...and their pitch sits within this many semitones (interquartile)
+ RETUNE_MAX_SEMIS = _tunable("RETUNE_MAX_SEMIS", {"VOX": 3.0, "PIANO": 3.0, "ACOUSTIC": 3.0})
++# A file name that says what note or key it plays, for auditioning it against other sounds:
++# in these categories a file whose name names no note, chord or key gets one at its end
++# ("Kick Punchy 03 F#", "Pad Warm C", "Bass Loop 124 Dm"). A one-shot's is the note it plays
++# once exported (its root plus its retune), else a clear pYIN pitch (_detect_pitch: steady
++# and voiced, so a noisy snare gets none); a loop's is only the key its pack states
++# (packs/keys.py), never one read from the audio (docs/curation.md, section 13). Off by default.
++NAME_NOTE_CATS = _tunable("NAME_NOTE_CATS", set())
+ # Stereo only where it's real: kicks and bass are mono (stereo lows are
+ # mud), and a stereo file whose sides are under NEAR_MONO_SIDE_DB of its middle is mono in
+ # all but name. Everything else keeps its width.
+diff --git a/tests/data/tunables_snapshot.json b/tests/data/tunables_snapshot.json
+index 61f1b42..7c8f650 100644
+--- a/tests/data/tunables_snapshot.json
++++ b/tests/data/tunables_snapshot.json
+@@ -5162,6 +5162,12 @@
+    ]
+   }
+  },
++ "curate_config.NAME_NOTE_CATS": {
++  "type": "set",
++  "value": {
++   "$set": []
++  }
++ },
+  "curate_config.NAME_OVERRIDES": {
+   "type": "list",
+   "value": [
+diff --git a/tests/test_name_tags.py b/tests/test_name_tags.py
+new file mode 100644
+index 0000000..dfd834c
+--- /dev/null
++++ b/tests/test_name_tags.py
+@@ -0,0 +1,85 @@
++"""Note and key tags in file names (NAME_NOTE_CATS): a name that names no note, chord or key
++ends in the note its one-shot plays (once retuned, else a steady pYIN pitch that agrees with
++any root it has) or the key its loop's pack states, after any _2 counter; nothing when unsure,
++nothing outside the categories. Invented names only."""
++import os
++
++import pytest
++
++from fourier.packs import curate as C
++from fourier.packs import keys as K
++
++PACK = "/x/Acme/Qxvwz Drums"
++PITCHES = {"Kick Deep 03.wav": 29.2, "Lead Saw 02.wav": 62.1, "Lead Saw 03.wav": 64.0}
++
++
++@pytest.fixture(autouse=True)
++def _tagged(monkeypatch):
++    monkeypatch.delenv("FOURIER_NO_PITCH_CHECK", raising=False)
++    monkeypatch.setattr(C, "NAME_NOTE_CATS", {"KICKS", "SNARES", "SYNTH", "PHRASES"})
++    monkeypatch.setattr(C, "_detect_pitch", lambda p: PITCHES.get(os.path.basename(p)))
++    K.forget()
++
++
++def _r(name, **kw):
++    return dict(path=os.path.join(PACK, name), **kw)
++
++
++def _name(stem, tag, taken=(), limit=None):
++    return C._choose_outname(stem, set(taken), limit=limit, tail=C._tag_tail(stem, tag))
++
++
++def test_a_tag_ends_the_name_after_its_own_separator():
++    assert _name("Kick Deep 03", "F") == "Kick_Deep_03_F.wav"
++    assert _name("qx-kick-03", "D") == "qx-kick-03-D.wav"
++    assert _name("Kick", "A#") == "Kick_A#.wav"
++
++
++def test_a_name_that_already_names_a_note_chord_or_key_keeps_it():
++    for stem in ("Pad_C3", "Stab Dbmaj7", "Bass Loop 124 Am", "Sub F# 02", "808_F"):
++        assert C._tag_tail(stem, "E") == ""
++    assert C._tag_tail("Kick Deep 03", None) == ""
++
++
++def test_a_counter_goes_before_the_tag():
++    # "..._F#_2" would read as F#2
++    assert _name("Kick Deep 03", "F#", {"kick_deep_03_f#.wav"}) == "Kick_Deep_03_2_F#.wav"
++    # ...and the next build gives it the same name back
++    assert C._choose_outname("Kick Deep 03", set(), prev_name="Kick_Deep_03_2_F#.wav",
++                             tail="_F#") == "Kick_Deep_03_2_F#.wav"
++
++
++def test_shortening_a_long_name_keeps_its_tag():
++    got = _name("Qxvwz Heavy Analog Kick With Long Tail And Room 03", "F#", limit=30)
++    assert got.endswith("_03_F#.wav") and len(got) - len(".wav") <= 30
++
++
++def test_a_one_shot_gets_the_note_it_plays():
++    assert C._name_tag("SYNTH", "oneshot", _r("Lead Saw 01.wav", root_midi=57.0, retune=3.0)) == "C"
++    assert C._name_tag("KICKS", "oneshot", _r("Kick Deep 03.wav")) == "F"       # pYIN, 29.2: F
++    assert C._name_tag("SYNTH", "oneshot", _r("Lead Saw 02.wav", tune=61.9)) == "D"   # pYIN agrees
++
++
++def test_an_unchecked_or_contradicted_root_gives_no_tag():
++    assert C._name_tag("KICKS", "oneshot", _r("Kick Noisy 01.wav", tune=60.0)) is None  # a smpl default
++    assert C._name_tag("SYNTH", "oneshot", _r("Lead Saw 03.wav", tune=57.0)) is None    # pYIN says E
++    assert C._name_tag("SYNTH", "oneshot", _r("Lead Saw 02.wav", tune=62.0, pitch_conflict=64.0)) is None
++    assert C._name_tag("SNARES", "oneshot", _r("Snare Noisy 01.wav")) is None    # no clear pitch
++
++
++def test_no_pitch_check_reads_no_pitch(monkeypatch):
++    monkeypatch.setenv("FOURIER_NO_PITCH_CHECK", "1")
++    assert C._name_tag("KICKS", "oneshot", _r("Kick Deep 03.wav")) is None
++
++
++def test_outside_the_categories_nothing_is_tagged():
++    assert C._name_tag("HATS", "oneshot", _r("Kick Deep 03.wav")) is None
++
++
++def test_a_loop_gets_only_the_key_its_pack_states(tmp_path):
++    d = tmp_path / "Acme" / "Bass Loops F#m"
++    d.mkdir(parents=True)
++    assert C._name_tag("PHRASES", "loop", dict(path=str(d / "Bass Loop 124 03.wav"))) == "F#m"
++    plain = tmp_path / "Acme" / "Loops"
++    plain.mkdir()
++    assert C._name_tag("PHRASES", "loop", dict(path=str(plain / "Bass Loop 124 03.wav"))) is None
+-- 
+2.43.0
+
