@@ -12,3 +12,7 @@ advanced:
             PERC: 100000, SUB: 100000, TOMS: 100000, CLAPS: 100000, CYMBALS: 100000, FX: 100000,
             SYNTH: 100000, PADS: 100000, STABS: 100000, BLIPS: 100000, VOX: 100000,
             PIANO: 100000, WAVES: 100000, ACOUSTIC: 100000}
+  # file names end in the note or key they play ("Kick_Deep_03_F#"; patch 0013). Hats,
+  # cymbals, FX, drum loops and waves left out: their pitch doesn't help pick a sound.
+  NAME_NOTE_CATS: [KICKS, SNARES, TOMS, CLAPS, PERC, SUB, SYNTH, STABS, PADS, BLIPS, PIANO,
+                   ACOUSTIC, VOX, PHRASES]
