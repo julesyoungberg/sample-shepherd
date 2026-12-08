@@ -1,0 +1,197 @@
+From a62acaf88bb0cbfd136b297485d195e45b68650d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 05:11:37 +0000
+Subject: [PATCH] Ordered favor: an earlier favor pattern nudges its files
+ harder
+
+sources.favor with several patterns sets FAVORED_ORDER: a file gets the
+nudge of the first pattern it matches, full for the first and 1/n less
+for each place after. One pattern, or FAVORED_SOURCES set directly,
+works as before.
+---
+ config/tunables.yaml               |  1 +
+ docs/curation.md                   |  3 ++-
+ src/fourier/knobs.py               | 14 ++++++++------
+ src/fourier/packs/curate.py        | 13 +++++++++++--
+ src/fourier/packs/curate_config.py |  3 +++
+ tests/data/tunables_snapshot.json  |  6 ++++++
+ tests/test_curate.py               | 11 +++++++++++
+ tests/test_knobs.py                |  3 +++
+ 8 files changed, 45 insertions(+), 9 deletions(-)
+
+diff --git a/config/tunables.yaml b/config/tunables.yaml
+index c4fd409..7078329 100644
+--- a/config/tunables.yaml
++++ b/config/tunables.yaml
+@@ -29,6 +29,7 @@ curate_config:
+   VENDOR_MAX_SHARE: knob:sources
+   VENDORS: knob:vendors
+   FAVORED_SOURCES: library
++  FAVORED_ORDER: knob:sources
+   PIANO_PACKS: library
+   ORCH_PACKS: library
+   ACOUSTIC_MALLET_PACKS: library
+diff --git a/docs/curation.md b/docs/curation.md
+index 4c77e9d..7480044 100644
+--- a/docs/curation.md
++++ b/docs/curation.md
+@@ -811,7 +811,8 @@ and weight its budgets with `categories`; the `categories`, `files` and `size` k
+ **Medoid pick**: KMeans with k = the folder's allocation; from each sub-cluster, the file
+ closest to its center, less 0.03 per extra classifier vote, less 0.06 x quality
+ (`QUAL_WEIGHT`), less 0.10 from a favored source (`FAVOR_WEIGHT`, `FAVORED_SOURCES`, set by the
+-library overlay). Clipped files only when nothing else is left. Pins are taken first.
++library overlay; with several `favor` patterns, `FAVORED_ORDER`, the first gets all of it and each
++later one 1/n less). Clipped files only when nothing else is left. Pins are taken first.
+ 
+ **Stable picks**: files the latest archived build kept in the category (incumbents) come next
+ while still in the pool, so a rule change moves only the files it touches.
+diff --git a/src/fourier/knobs.py b/src/fourier/knobs.py
+index f5ecb49..8946d0c 100644
+--- a/src/fourier/knobs.py
++++ b/src/fourier/knobs.py
+@@ -19,7 +19,7 @@ into the tunables it stands for (docs/design-history.md, "How it became configur
+     stereo = "fold-near-mono"                   # keep | fold-near-mono | mono
+     names = "canonical"                         # canonical | keep
+     [sources]
+-    favor = ["classic breaks", "(?:^|/)my kits/"]   # regexes on the file path
++    favor = ["classic breaks", "(?:^|/)my kits/"]   # regexes on the file path, strongest first
+     home = { "one-shot drums" = "KICKS" }           # pack -> its only category
+     vendor_max = 0.4
+ 
+@@ -472,9 +472,9 @@ def sets(value, known) -> dict:
+ 
+ @knob("sources")
+ def sources(value, known) -> dict:
+-    """favor: regexes on the file path (their files are nudged toward selection); home:
+-    {pack: CATEGORY}, a pack whose every file has one home; vendor_max: the most of a
+-    category one vendor may supply (0 to 1)."""
++    """favor: regexes on the file path (their files are nudged toward selection, an earlier
++    pattern's more); home: {pack: CATEGORY}, a pack whose every file has one home;
++    vendor_max: the most of a category one vendor may supply (0 to 1)."""
+     if not isinstance(value, dict):
+         raise ConfigError("sources: a table with favor, home and vendor_max")
+     extra = set(value) - {"favor", "home", "vendor_max"}
+@@ -489,6 +489,8 @@ def sources(value, known) -> dict:
+             except re.error as e:
+                 raise ConfigError(f"sources.favor: {p!r}: {e}") from None
+         out["curate_config.FAVORED_SOURCES"] = re.compile("|".join(f"(?:{p})" for p in pats), re.I)
++        if len(pats) > 1:
++            out["curate_config.FAVORED_ORDER"] = tuple(re.compile(p, re.I) for p in pats)
+     if value.get("home"):
+         order = known["curate_config.CATEGORY_ORDER"]
+         bad = {k: v for k, v in value["home"].items() if str(v).upper() not in order}
+@@ -554,7 +556,7 @@ PLAIN_HELP = {
+               'words = { KICKS = ["bombo"], PADS = ["nappe"] }'),
+     "sets": ('Whether a build also makes 00_KITS (ready drum kits) and 00_SLICE (loops ready to '
+              'slice).', 'sets = "off"'),
+-    "sources": ("Favor some packs, send a whole pack to one category, or change how much of a "
+-                "category one maker may supply (0 to 1).",
++    "sources": ("Favor some packs (earlier ones more), send a whole pack to one "
++                "category, or change how much of a category one maker may supply (0 to 1).",
+                 'sources = { favor = ["Acme"], home = { "Acme Pads" = "PADS" }, vendor_max = 0.5 }'),
+ }
+diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
+index 888781d..58033aa 100644
+--- a/src/fourier/packs/curate.py
++++ b/src/fourier/packs/curate.py
+@@ -95,7 +95,7 @@ from .curate_config import DEMO_PATH, INST_ROUTED_PACKS, CURATION_SEED, SAMPLE_C
+ from . import why_log
+ from . import identity as _id                   # what counts as the same sound (four tiers)
+ from . import vendors as _vendors
+-from .curate_config import POOL_SURPLUS, VENDOR_MAX_SHARE, BUDGETS, FAVORED_SOURCES, NAME_OVERRIDES, NAME_OVERRIDE_SKIP, NAME_OVERRIDE_VETO, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE, TEMPO_BAND_MIN
++from .curate_config import POOL_SURPLUS, VENDOR_MAX_SHARE, BUDGETS, FAVORED_SOURCES, FAVORED_ORDER, NAME_OVERRIDES, NAME_OVERRIDE_SKIP, NAME_OVERRIDE_VETO, OVERRIDE_MAX_SHARE, INSTRUMENT_PACK_MAX_SHARE, ORCH_PACK_EXCLUDE, TEMPO_BAND_MIN
+ from .rules import (  # noqa: F401  (re-exported: verify, why, tests and callers use the curate names)
+     _has_any_tag, _pack_of, _is_nameable_vendor, _as_list, _labels_for, _canonical_of,
+     _classifier_votes, _is_wave, _is_long_wavetable, _is_fx_transition, _wave_source, _wave_band, _cymbal_band,
+@@ -4513,6 +4513,15 @@ def _on_grid(r, rel):
+     return "class.loop" in shape_labels(rel) or any(PHRASE_LOOP_DIR_RE.search(f) for f in rel.split("/")[:-1])
+ 
+ 
++def _favor(path):
++    """1 for a favored source, less for each place its pattern comes later in the `favor`
++    list (FAVORED_ORDER), 0 for any other."""
++    for k, p in enumerate(FAVORED_ORDER):
++        if p.search(path):
++            return 1 - k / len(FAVORED_ORDER)
++    return 1 if FAVORED_SOURCES.search(path) else 0
++
++
+ def _mkrec(r, pack, rel, category, support, id2row, fallback=False):
+     # the root note, tempo and their sources come from the resolver (metadata/resolve.py):
+     # Sononym's base note when sure; without Sononym, a WAV's own root note (its ACID or smpl
+@@ -4553,7 +4562,7 @@ def _mkrec(r, pack, rel, category, support, id2row, fallback=False):
+         sup=(support.get((r.id, category), 1) if support else 1),
+         ab=_as_list(r.ableton_tags),
+         labels=sorted(_canonical_of(r)),
+-        fav=(1 if FAVORED_SOURCES.search(r.path or "") else 0),
++        fav=_favor(r.path or ""),
+         row=id2row[r.id],
+     )
+     if category in RETUNE_CATS:
+diff --git a/src/fourier/packs/curate_config.py b/src/fourier/packs/curate_config.py
+index e3eeb09..501af6f 100644
+--- a/src/fourier/packs/curate_config.py
++++ b/src/fourier/packs/curate_config.py
+@@ -65,6 +65,9 @@ VENDOR_MAX_SHARE = _tunable("VENDOR_MAX_SHARE", 0.40)  # per-vendor cap per cate
+ VENDORS = _tunable("VENDORS", "auto")
+ # Favored sources get a selection nudge (curate.py FAVOR_WEIGHT); matched on the path.
+ FAVORED_SOURCES = _tunable("FAVORED_SOURCES", _re.compile(_NEVER, _re.I))   # library
++# The `favor` patterns in the order given: a file gets the nudge of the first one it matches,
++# full for the first and 1/n less for each place after (empty: FAVORED_SOURCES, all alike).
++FAVORED_ORDER = _tunable("FAVORED_ORDER", ())   # library
+ 
+ # Instrument multisample libraries routed into their own PIANO / ACOUSTIC
+ # categories and OUT of the general categories, so the two never mix.
+diff --git a/tests/data/tunables_snapshot.json b/tests/data/tunables_snapshot.json
+index 6ffd80e..61f1b42 100644
+--- a/tests/data/tunables_snapshot.json
++++ b/tests/data/tunables_snapshot.json
+@@ -3780,6 +3780,12 @@
+    "flags": 34
+   }
+  },
++ "curate_config.FAVORED_ORDER": {
++  "type": "tuple",
++  "value": {
++   "$tuple": []
++  }
++ },
+  "curate_config.FOLDER_MAX": {
+   "type": "int",
+   "value": 12
+diff --git a/tests/test_curate.py b/tests/test_curate.py
+index 8a2ec4a..2f8fa47 100644
+--- a/tests/test_curate.py
++++ b/tests/test_curate.py
+@@ -556,3 +556,14 @@ def test_near_duplicate_loops_must_play_the_same_groove(tmp_path):
+     assert [r["id"] for r in kept] == [0, 1] and pruned == 1
+     kept, _ = C._prune_near_dups(rec, E, 0.99, apart=C._loops_apart(True))
+     assert [r["id"] for r in kept] == [0, 1]
++
++
++def test_favor_order_picks_the_earlier_patterns_file_of_near_twins(monkeypatch):
++    import re
++    monkeypatch.setattr(C, "FAVORED_ORDER", (re.compile("acme", re.I), re.compile("northwind", re.I)))
++    monkeypatch.setattr(C, "FAVORED_SOURCES", re.compile("acme|northwind", re.I))
++    assert [C._favor(p) for p in ("Acme/k.wav", "Northwind/k.wav", "Other/k.wav")] == [1, 0.5, 0]
++    P = np.array([[0.0, 0.0], [0.02, 0.0]])        # the second sits a hair off the centre
++    base = dict(clip=0, sup=1, qual=0.5)
++    rec = [dict(base, fav=C._favor("Northwind/k.wav")), dict(base, fav=C._favor("Acme/k.wav"))]
++    assert C._medoids([0, 1], 1, rec, P) == [1]
+diff --git a/tests/test_knobs.py b/tests/test_knobs.py
+index 2292c4d..8bf5c0d 100644
+--- a/tests/test_knobs.py
++++ b/tests/test_knobs.py
+@@ -58,6 +58,9 @@ def test_sources(known):
+         {"sources": {"favor": ["classic breaks", "my kits/"], "home": {"one-shot drums": "kicks"},
+                      "vendor_max": 0.3}}, known))
+     assert got["curate_config.FAVORED_SOURCES"].search("Packs/Classic Breaks/amen.wav")
++    assert [p.pattern for p in got["curate_config.FAVORED_ORDER"]] == ["classic breaks", "my kits/"]
++    one = dict((k, v) for _, k, v in knobs.apply({"sources": {"favor": "acme"}}, known))
++    assert "curate_config.FAVORED_ORDER" not in one      # one pattern: nothing to order
+     assert got["curate_config.PACK_HOME"] == {"one-shot drums": "KICKS"}
+     assert got["curate_config.VENDOR_MAX_SHARE"] == 0.3
+     with pytest.raises(ConfigError, match="unknown keys"):
+-- 
+2.43.0
+

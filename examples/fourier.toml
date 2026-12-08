@@ -21,6 +21,15 @@ retune = "off"        # keep every pitch and name
 # sample-shepherd repository next to this file, or remove this line for stock Fourier.
 overlay = "overlay.yaml"
 
+# To fit a smaller card, cap the whole set: size = "4GB" (default "auto": half the smallest
+# device's storage).
+# size = "auto"
+
+# Folders whose sounds win when two are much alike, strongest first (patch 0012). Paths
+# matching none get no nudge. FAVOR_WEIGHT under [advanced] sets how hard (default 0.1).
+# [sources]
+# favor = ["/Sample Packs/2026/", "/Sample Packs/2025/", "/Splice/"]
+
 [output]
 master = "~/sample-shepherd/master"     # the curated library
 renders = "~/sample-shepherd/renders"   # one folder per device profile
