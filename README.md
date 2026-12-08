@@ -186,8 +186,9 @@ Profiles are YAML in Fourier's format. Bundled ones (from [config/devices](https
   (`DRUMS/01_KICKS/electronic/punchy/...`, patches 0010 and 0011); the rest stays at four.
   Not yet tried on the Digitakt itself.
 - `ep_40_riddim`: Teenage Engineering EP-40 riddim (EP-133 hardware), 46,875 Hz/16-bit
-  mono, one `CATEGORY` level, about 64 MB so the factory sounds still fit. Load the folder
-  with TE's EP Sample Tool. Not yet tried on the device.
+  mono, one `CATEGORY` level. The riddim holds 999 samples in 128 MB with its factory sounds,
+  so it fits only part of a render (Fourier warns past 64 MB): pick what to load with TE's
+  EP Sample Tool. Not yet tried on the device.
 
 Fourier's own profiles (`digitakt_2`, `generic_folder`, `m8`, ...) work too. To write your
 own, see [docs/adding-a-profile.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/adding-a-profile.md).

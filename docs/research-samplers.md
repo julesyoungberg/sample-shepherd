@@ -32,12 +32,13 @@ TE's own guides weren't read.
 
 ## Picking samples for a small device
 
-- Fourier already renders to a budget: a profile sets `audio.sample_rate`, `channels: mono`,
-  `storage_mb` and `max_duration_s`, and Fourier picks the best samples that fit.
-- The `ep_40_riddim` profile: 46,875 Hz, 16-bit, mono, `storage_mb` 64
-  (leaving the factory sounds and room to sample).
-- Fourier has no file-count cap, so the upload step stops at the free slots (as `volca
-  upload` does) and reports what didn't fit.
+- A Fourier profile sets the format: `audio.sample_rate`, `channels: mono`,
+  `max_duration_s`. Its `storage_mb` only makes the render warn when it's bigger.
+- The `ep_40_riddim` profile: 46,875 Hz, 16-bit, mono, `storage_mb` 64 (leaving the factory
+  sounds and room to sample).
+- `fourier render --max-mb` cuts the render in path order, so it fills the first categories
+  and drops the last ones. A small device needs its own pick instead: for example, take
+  samples from each category in turn until the free slots or memory run out.
 - One sample per slot means no folders. The EP groups slots by kind (kicks, snares, hats, ...)
   in its factory layout (*unverified* ranges), so the upload could place each category in its
   slot range.
