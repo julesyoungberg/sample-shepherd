@@ -57,17 +57,46 @@ def run_ok(write=()):
     return run, calls
 
 
-def test_local_split_runs_demucs_on_cpu_and_moves_stems_in(tmp_path):
+def test_local_split_runs_demucs_on_the_local_device_and_moves_stems_in(tmp_path, monkeypatch):
+    monkeypatch.setattr(split, "local_device", lambda: "mps")
     src = make_wav(tmp_path / "in" / "My.Track.wav")
     run, calls = run_ok(write=split.STEMS["htdemucs_6s"])
     out = tmp_path / "work" / "stems"
     stems = split.split(src, out, model="htdemucs_6s", runner="local", run=run)
     cmd = calls[0]
     assert cmd[1:3] == ["-m", "demucs"] and cmd[-1] == str(src)
-    assert {"-n", "htdemucs_6s", "--int24", "cpu", "{stem}.{ext}"} <= set(cmd)
+    assert {"-n", "htdemucs_6s", "--int24", "mps", "{stem}.{ext}"} <= set(cmd)
     assert stems == {s: out / f"{s}.wav" for s in split.STEMS["htdemucs_6s"]}
     assert all(p.is_file() for p in stems.values())
     assert [p.name for p in (tmp_path / "work").iterdir()] == ["stems"]   # temp folder gone
+
+
+@pytest.mark.parametrize("mps, cuda, want", [(True, False, "mps"), (False, True, "cuda"),
+                                             (False, False, "cpu"), (None, None, "cpu")])
+def test_local_device_prefers_a_gpu(monkeypatch, mps, cuda, want):
+    """None: torch isn't installed."""
+    import sys
+    import types
+    if mps is None:
+        monkeypatch.setitem(sys.modules, "torch", None)
+    else:
+        torch = types.SimpleNamespace(backends=types.SimpleNamespace(mps=types.SimpleNamespace(is_available=lambda: mps)),
+                                      cuda=types.SimpleNamespace(is_available=lambda: cuda))
+        monkeypatch.setitem(sys.modules, "torch", torch)
+    split.local_device.cache_clear()
+    try:
+        assert split.local_device() == want
+    finally:
+        split.local_device.cache_clear()   # never leave a fake device cached for later tests
+
+
+def test_estimate_uses_the_local_device_speed(tmp_path, monkeypatch):
+    from sample_shepherd.ingest import pipeline
+    src = make_wav(tmp_path / "t.wav")
+    monkeypatch.setattr(split, "local_device", lambda: "mps")
+    secs, _ = pipeline.estimate(src, "htdemucs_ft", "local")
+    dur = pipeline.duration_guess(src)
+    assert secs == dur * pipeline.SPLIT_SPEED[("htdemucs_ft", "mps")] + 20
 
 
 def test_split_fails_without_moving_anything_when_a_stem_is_missing(tmp_path):

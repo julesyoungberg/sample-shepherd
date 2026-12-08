@@ -1,10 +1,11 @@
-"""Stems with Demucs (MIT), here on the CPU or on a Modal GPU, and the full mix as WAV with ffmpeg.
+"""Stems with Demucs (MIT), here (on the GPU when there is one) or on a Modal GPU, and the full mix as WAV with ffmpeg.
 
 Everything comes out as PCM WAV, 44.1 kHz, 24-bit, stereo: what slicing.py reads. Sources are
 read-only input; Demucs and ffmpeg only read them.
 """
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 import sys
@@ -24,6 +25,19 @@ INSTALL = "pip install 'sample-shepherd[ingest]'"
 
 def _run(args: Sequence[str]) -> "subprocess.CompletedProcess[bytes]":
     return subprocess.run(list(args), capture_output=True, stdin=subprocess.DEVNULL)
+
+
+@functools.cache
+def local_device() -> str:
+    """Where Demucs runs on this computer: an Apple GPU (mps), an NVIDIA GPU (cuda), else the CPU.
+    Demucs picks cuda or cpu by itself but never mps; on an M-series Mac that's about 10x slower."""
+    try:
+        import torch
+    except ImportError:
+        return "cpu"   # Demucs then fails with the install hint
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def demucs_command(source: Path, out: Path, model: str, device: str, python: str = sys.executable) -> list[str]:
@@ -61,7 +75,7 @@ def split(source: Path, out_dir: Path, *, model: str, runner: str, run: Runner =
 
 def _split_local(source: Path, tmp: Path, model: str, run: Runner) -> Path:
     # A subprocess per track, so torch's memory is freed when each track is done.
-    r = run(demucs_command(source, tmp, model, "cpu"))
+    r = run(demucs_command(source, tmp, model, local_device()))
     if r.returncode != 0:
         err = (r.stderr or b"").decode(errors="replace").strip()
         if "No module named demucs" in err:
