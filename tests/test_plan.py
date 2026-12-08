@@ -113,3 +113,13 @@ def test_edit_can_only_turn_off_or_back_on_what_plan_chose():
     with pytest.raises(PlanError, match="no row 3"):
         set_excluded(rows, [3], True)
     assert [r.action for r in rows] == ["upload", "keep-used"]
+
+
+def test_case_only_twins_on_the_device_are_both_deletable(render):
+    # the +Drive can hold two names that differ only by case; neither may be lost from the plan
+    twins = [Listed("/WALTON/Kick A", 100, "000000a1"), Listed("/WALTON/kick a", 100, "000000a2")]
+    rows = make_plan(twins, USED, None, replace=["/WALTON/Kick A", "/WALTON/kick a"])
+    assert sorted(by_action(rows)["delete"]) == ["/WALTON/Kick A", "/WALTON/kick a"]
+    twins = [Listed("/01_KICKS/Old", 100, "000000a1"), Listed("/01_KICKS/old", 100, "000000a2")]
+    rows = make_plan(twins, USED, render, prune=True)
+    assert sorted(by_action(rows)["delete"]) == ["/01_KICKS/Old", "/01_KICKS/old"]
