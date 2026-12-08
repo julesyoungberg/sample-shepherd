@@ -54,6 +54,9 @@ Read this before pointing it at a device you care about.
   our patched build (`sample-shepherd organize install-fourier`, below). Fourier is
   Apache-2.0. If you use its CLAP model, note that the model's training data is marked
   research-use only; see Fourier's README.
+- **For ingest (optional):** `pip install 'sample-shepherd[ingest]'` (Demucs, Essentia,
+  Modal and more), plus ffmpeg and Chromaprint's `fpcalc`. See [ingest](docs/cli/ingest.md);
+  this extra brings GPL and AGPL code, so it stays out of the desktop app.
 - `export check`, `plan` and `projects used` need neither: they read files only.
 
 ### Elektroid (`elektroid-cli`) on macOS

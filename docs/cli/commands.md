@@ -10,8 +10,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 |---|---|---|
 | `config show` / `config init` | Settings in effect / write a starter config | `init`: the config file (never overwrites) |
 | `tools` | Which helper tools (`elektroid-cli`, `fourier`) are installed, and what each is needed for | nothing |
+| `ingest [PATH...]` | Purchased tracks to tagged stems and loops ([guide](ingest.md)) | `[ingest] stems_dir`; never the sources |
 | `organize doctor` | Is Fourier installed and configured? | nothing |
-| `organize build` | Runs `fourier build` | Fourier's outputs |
+| `organize build` | Runs `fourier build` (`--stems`: the ingested loops, into their own master) | Fourier's outputs |
 | `organize patches` | Lists our patches to Fourier | nothing |
 | `organize install-fourier --dir D` | Clones Fourier at the base commit, applies the patches, `uv sync` | `D` (must not exist) |
 | `export profiles` | Lists device profiles | nothing |
@@ -66,6 +67,9 @@ separate program with the environment from `[fourier] env`.
   then runs them. `D` must not exist. With `--dry-run` it only prints the steps.
 - `organize build` runs `fourier build`; with `--dry-run`, Fourier's own dry run, which
   writes nothing. Extra Fourier arguments go after `--`.
+- `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
+  `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
+  `FOURIER_HOME`. `export render PROFILE --stems` renders that master.
 - `organize patches` lists [our patches](../fourier-patches.md) to Fourier.
 
 ## export

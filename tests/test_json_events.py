@@ -263,3 +263,11 @@ def test_library_ls_streams_each_indexed_sample(run_json, tmp_path):
     (tmp_path / "notes.txt").write_text("not a database")
     code, evs, _ = run_json("library", "ls", "--db", str(tmp_path / "notes.txt"))
     assert code == 2 and "isn't a library index" in evs[-1]["msg"]
+
+
+def test_ingest_dry_run_sends_a_row_per_file(run_json, tmp_path):
+    make_wav(tmp_path / "inbox" / "a.wav")
+    (tmp_path / "sample-shepherd.toml").write_text('[ingest]\nstems_dir = "stems"\n')
+    code, evs, _ = run_json("ingest", "--dry-run", str(tmp_path / "inbox"))
+    rows = [e for e in evs if e["type"] == "row"]
+    assert code == 0 and [(r["kind"], r["stage"], r["status"]) for r in rows] == [("ingest", "identify", "pending")]
