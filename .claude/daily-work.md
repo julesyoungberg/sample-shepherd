@@ -480,3 +480,20 @@ triggers share this file). Newest last.
   on #54.
 - Open questions for Jules: none new.
 - Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-08 (Tuesday, weekday run)
+
+- Minutes used: about 30 of 45 (active work, ten of it Fourier's own suite; review wait not
+  counted). Subagents: 0.
+- Shipped: PR "Fourier patch 0013: adaptive folders split and trim by the budget" for issue
+  #66. A group splits by the files the budget gives it, not by its pool, and the largest
+  folders give way whenever folders are adaptive. All 13 patches apply to the base and
+  Fourier's suite passes (2071 passed).
+- Skipped: a real build on Jules's library with `size = "6GB"` (needs the Mac); folding the
+  fix into patch 0004 (would mean rebasing 0005 to 0012).
+- State found: tests green on main. Open PRs from other threads, left alone: #67, #68, #69.
+- Next: audition in the Library inspector needs native playback (`symphonia` and `rodio`
+  crates per docs/desktop-app-plan.md), which is a new dependency for Jules to OK.
+- Open questions for Jules: OK to add the `symphonia` and `rodio` Rust crates for audition?
+  Still open: Tauri's dialog plugin for folder and file pickers.
+- Budget: 20, 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
