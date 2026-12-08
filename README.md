@@ -211,7 +211,7 @@ your ratings or a random sample.
 src/sample_shepherd/   the package: cli.py, config.py, organize/, export/, sync/, evaluate/
 eval/labels/           hand-labeled categories for `eval` (paths only)
 tests/                 pytest; tests/fake/elektroid-cli stands in for a device
-config/                Fourier config, device profiles, patches, curation decisions
+config/                device profiles, Fourier patches and overlay, curation decisions
 examples/              starter configs for sample-shepherd and Fourier
 docs/                  user guides (start at docs/README.md) and how-tos; docs/history/ has notes from the first build
 scripts/               the original one-off scripts (still in use; see below)
