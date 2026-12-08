@@ -35,7 +35,8 @@ Finding and buying tracks (Samplette, stores) is up to you; ingest starts from t
    ```
 
    Both should be on a local disk: Demucs and Fourier read every file, and a cloud-synced
-   folder downloads on demand. Each track takes about 0.8 to 1.2 GB once loops are cut.
+   folder downloads on demand. Keep `stems_dir` outside every folder in your main Fourier
+   config's `library` list, or the main build picks up the loops too. Each track takes about 0.8 to 1.2 GB once loops are cut.
 4. Optional: `runner = "modal"` splits on a [Modal](https://modal.com) GPU instead of your
    CPU. Run `modal setup` once to sign in. Model weights are cached in a Modal volume.
 
@@ -137,8 +138,11 @@ sample-shepherd sync --plan stems-plan.csv
 `--stems` sets `FOURIER_LIBRARY` to `stems_dir` and `FOURIER_HOME` to `[ingest]
 fourier_home` for that run. Your Fourier config (preset, overlay, devices) is still used and
 never written. Fourier skips the whole stems and the mix (they're over 60 seconds) and sorts
-the loops by kind. Each track folder is a pack, and each genre folder counts as a vendor,
-so no single genre fills more than 40% of a category.
+the loops by kind. It also runs Fourier with `--set curate_config.VENDORS=first-folder`, so
+each genre folder is a vendor and each track folder (`genre/track`) a pack, whatever layout
+Fourier would detect on its own. So no genre fills more than 40% of a category, and no track
+more than 20% of an instrument category. Fourier's pack-based naming rules see the genre as
+the pack.
 
 ## Limits
 
