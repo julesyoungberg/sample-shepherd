@@ -224,6 +224,12 @@ tree runs them by path. The package replaces the device parts (`drive_listing.py
 source-library matching (`drive_match.py`, `delete_list.py`) and reports read Fourier's
 database and stay scripts for now. Its output can feed `plan --replace`.
 
+## License
+
+[GPL-3.0-or-later](https://github.com/julesyoungberg/sample-shepherd/blob/main/LICENSE). The patches in `config/patches/` change Fourier Samples and
+stay under Fourier's Apache-2.0 license. Elektroid (GPLv3) and Fourier run as separate
+programs and aren't included.
+
 ## What's next
 
 See the [roadmap](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/roadmap.md).

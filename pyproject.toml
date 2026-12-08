@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Organize a sample library, export it per device, and sync it to hardware samplers safely"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Jules Youngberg" }]
 dependencies = ["pyyaml>=6"]
 keywords = ["samples", "sampler", "elektron", "digitakt", "volca", "music-production"]
@@ -61,7 +63,7 @@ packages = ["src/sample_shepherd"]
 "eval/labels" = "sample_shepherd/eval-labels"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src/", "/tests/", "/config/devices/", "/config/patches/", "/docs/", "/eval/", "/examples/", "/README.md", "/pyproject.toml"]
+include = ["/src/", "/tests/", "/config/devices/", "/config/patches/", "/docs/", "/eval/", "/examples/", "/README.md", "/LICENSE", "/pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
