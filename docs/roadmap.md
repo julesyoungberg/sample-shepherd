@@ -21,8 +21,8 @@ A first version is in [site/](../site/README.md), not deployed. Still to do:
 ## Publishing
 
 - Publish the CLI to PyPI so `pipx install sample-shepherd` and `uv tool install
-  sample-shepherd` work. Check the name is free first. Maybe Homebrew later.
-- Choose a license, then open-source the repository.
+  sample-shepherd` work ([releasing.md](releasing.md)). Maybe Homebrew later.
+- Open-source the repository.
 
 ## Ideas
 

@@ -55,7 +55,7 @@ Read this before pointing it at a device you care about.
   Apache-2.0. If you use its CLAP model, note that the model's training data is marked
   research-use only; see Fourier's README.
 - **For ingest (optional):** `pip install 'sample-shepherd[ingest]'` (Demucs, Essentia,
-  Modal and more), plus ffmpeg and Chromaprint's `fpcalc`. See [ingest](docs/cli/ingest.md);
+  Modal and more), plus ffmpeg and Chromaprint's `fpcalc`. See [ingest](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/ingest.md);
   this extra brings GPL and AGPL code, so it stays out of the desktop app.
 - `export check`, `plan` and `projects used` need neither: they read files only.
 
@@ -105,6 +105,19 @@ uv venv && uv pip install -e '.[dev]'
 .venv/bin/pytest            # no device needed
 ```
 
+### For Claude and other agents
+
+[skills/sample-shepherd/SKILL.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/skills/sample-shepherd/SKILL.md)
+is a skill that teaches an AI agent to use the CLI safely: dry runs first, deletes only with
+your OK, device projects left alone. In Claude Code:
+
+```
+/plugin marketplace add julesyoungberg/sample-shepherd
+/plugin install sample-shepherd@sample-shepherd
+```
+
+Other agents can read the file directly.
+
 ## Configure
 
 ```bash
@@ -114,7 +127,7 @@ sample-shepherd config show        # what's in effect
 
 Edit the paths in that file: where `elektroid-cli` and `fourier` are, and `work_dir` (where
 backups, listings and plans go by default). Every setting is optional, and flags override the
-file. [Configuration](docs/cli/configuration.md) lists every setting.
+file. [Configuration](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/configuration.md) lists every setting.
 
 ## Using it
 
@@ -130,13 +143,13 @@ sample-shepherd plan --listing listing.csv --used used.csv --export renders/dt -
 sample-shepherd sync --plan plan.csv --used used.csv --dry-run    # then without --dry-run
 ```
 
-The [documentation](docs/README.md) covers it properly:
+The [documentation](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/README.md) covers it properly:
 
-- [Getting started](docs/cli/getting-started.md): the whole path, step by step.
-- [Configuration](docs/cli/configuration.md): every setting and where the file lives.
-- [Commands](docs/cli/commands.md): what each command reads and writes, how `plan` decides,
+- [Getting started](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/getting-started.md): the whole path, step by step.
+- [Configuration](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/configuration.md): every setting and where the file lives.
+- [Commands](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/commands.md): what each command reads and writes, how `plan` decides,
   and the safety checks.
-- [Command reference](docs/cli/reference.md): every flag, generated from the code.
+- [Command reference](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/reference.md): every flag, generated from the code.
 
 ## Supported devices
 
@@ -153,15 +166,15 @@ Elektron, through `elektroid-cli`. What works depends on the device's filesystem
 | Digitone I/II | no sample filesystem | yes | no |
 
 The Korg Volca Sample 2 has numbered slots instead of folders, so it has its own commands:
-`volca ls` and `volca upload` ([docs/cli/commands.md](docs/cli/commands.md#volca)).
+`volca ls` and `volca upload` ([docs/cli/commands.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/commands.md#volca)).
 
 Only the Digitakt II has been used with real hardware so far. `projects used` stops with an
 error for a project whose package has no sample list but holds sample files, rather than
-treating it as "uses nothing". Adding another device family: [docs/adding-a-device.md](docs/adding-a-device.md).
+treating it as "uses nothing". Adding another device family: [docs/adding-a-device.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/adding-a-device.md).
 
 ## Device profiles
 
-Profiles are YAML in Fourier's format. Bundled ones (from [config/devices](config/devices)):
+Profiles are YAML in Fourier's format. Bundled ones (from [config/devices](https://github.com/julesyoungberg/sample-shepherd/tree/main/config/devices)):
 
 - `digitakt_2_50`: Digitakt II, 48 kHz/16-bit, at most 50 files a folder, two levels.
 - `digitakt_2_50_3`: the same with three levels, `CATEGORY/group/family`.
@@ -174,13 +187,13 @@ Profiles are YAML in Fourier's format. Bundled ones (from [config/devices](confi
   Not yet tried on the Digitakt itself.
 
 Fourier's own profiles (`digitakt_2`, `generic_folder`, `m8`, ...) work too. To write your
-own, see [docs/adding-a-profile.md](docs/adding-a-profile.md).
+own, see [docs/adding-a-profile.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/adding-a-profile.md).
 
 ## Fourier and our patches
 
 Fourier is an external command here, found through `[fourier] command` or `PATH`, with the
 environment from `[fourier] env`. Our 11 patches to it live in
-[config/patches](config/patches); [docs/fourier-patches.md](docs/fourier-patches.md) says
+[config/patches](https://github.com/julesyoungberg/sample-shepherd/tree/main/config/patches); [docs/fourier-patches.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/fourier-patches.md) says
 what each does, whether our config needs it, and how it could go upstream.
 
 ## Evaluating the sorting
@@ -189,7 +202,7 @@ what each does, whether our config needs it, and how it could go upstream.
 a hand-labeled set (paths only, no audio), with simple baselines (majority, file-name keywords,
 folder names, hand-written rules) to compare Fourier against. The bundled seed set is a regression
 suite, not yet an accuracy estimate: nobody has listened to it. See
-[docs/evaluation.md](docs/evaluation.md) for the metrics and how to grow a real test set from
+[docs/evaluation.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/evaluation.md) for the metrics and how to grow a real test set from
 your ratings or a random sample.
 
 ## Repository layout
@@ -198,7 +211,7 @@ your ratings or a random sample.
 src/sample_shepherd/   the package: cli.py, config.py, organize/, export/, sync/, evaluate/
 eval/labels/           hand-labeled categories for `eval` (paths only)
 tests/                 pytest; tests/fake/elektroid-cli stands in for a device
-config/                Fourier config, device profiles, patches, curation decisions
+config/                device profiles, Fourier patches and overlay, curation decisions
 examples/              starter configs for sample-shepherd and Fourier
 docs/                  user guides (start at docs/README.md) and how-tos; docs/history/ has notes from the first build
 scripts/               the original one-off scripts (still in use; see below)
@@ -211,6 +224,12 @@ tree runs them by path. The package replaces the device parts (`drive_listing.py
 source-library matching (`drive_match.py`, `delete_list.py`) and reports read Fourier's
 database and stay scripts for now. Its output can feed `plan --replace`.
 
+## License
+
+[GPL-3.0-or-later](https://github.com/julesyoungberg/sample-shepherd/blob/main/LICENSE). The patches in `config/patches/` change Fourier Samples and
+stay under Fourier's Apache-2.0 license. Elektroid (GPLv3) and Fourier run as separate
+programs and aren't included.
+
 ## What's next
 
-See the [roadmap](docs/roadmap.md).
+See the [roadmap](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/roadmap.md).

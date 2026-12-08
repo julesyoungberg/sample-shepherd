@@ -8,13 +8,28 @@ version = "0.1.0"
 description = "Organize a sample library, export it per device, and sync it to hardware samplers safely"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Jules Youngberg" }]
 dependencies = ["pyyaml>=6"]
+keywords = ["samples", "sampler", "elektron", "digitakt", "volca", "music-production"]
 classifiers = [
+  "Development Status :: 3 - Alpha",
   "Environment :: Console",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Multimedia :: Sound/Audio",
 ]
+
+[project.urls]
+Homepage = "https://github.com/julesyoungberg/sample-shepherd"
+Documentation = "https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/README.md"
+Issues = "https://github.com/julesyoungberg/sample-shepherd/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "jsonschema>=4"]
@@ -48,7 +63,7 @@ packages = ["src/sample_shepherd"]
 "eval/labels" = "sample_shepherd/eval-labels"
 
 [tool.hatch.build.targets.sdist]
-include = ["src/", "tests/", "config/devices/", "config/patches/", "docs/", "eval/", "examples/", "README.md", "pyproject.toml"]
+include = ["/src/", "/tests/", "/config/devices/", "/config/patches/", "/docs/", "/eval/", "/examples/", "/README.md", "/LICENSE", "/pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

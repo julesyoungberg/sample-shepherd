@@ -26,6 +26,7 @@ above.
 
 - [Roadmap](roadmap.md): what's planned next, including the landing page in `site/`
   and publishing.
+- [Releasing to PyPI](releasing.md): build, check and publish the package.
 
 ## Extending it
 

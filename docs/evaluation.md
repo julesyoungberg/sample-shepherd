@@ -46,7 +46,7 @@ the library root (or a shorter tail of it), no audio. Every row says where its l
 
 | Provenance | Rows | What it is |
 |---|---:|---|
-| `folder-rule` | 30 | The Brad Brunazzi `SD_` files from phase 1, labeled by their pack folder (`config/ratings/brad-brunazzi-sd.csv`). |
+| `folder-rule` | 30 | The Brad Brunazzi `SD_` files from phase 1, labeled by their pack folder (`scripts/folder_ratings.py`). |
 | `documented` | 9 | Cases a phase report settles (e.g. `Cymbals & Percussion/SD_LINDRUM_Clap` is a clap; `Aluminum20a` is foley, not a loop). |
 | `synthetic` | 47 | Invented names (Acme, Northwind), 2+ per category, each pinning down one naming pattern. |
 | `listened`, `rated-keep`, `rated-misfiled` | 0 so far | A person auditioned it. **The only labels that measure real accuracy.** |
@@ -94,5 +94,4 @@ build, run `eval categories --predictions` on both masters, compare.
 - **Duplicate and +Drive matching** (`scripts/drive_match.py`) is the other rule-based decision.
   It's deterministic with tolerances; scoring it needs device listings matched by hand, which
   waits until the live sync is finished.
-- **Keep/drop curation.** The ratings so far are all Drops (38 in `config/ratings-snapshot.json`,
-  39 in `config/phase2b-drops.csv`), so there's nothing to measure precision against yet.
+- **Keep/drop curation.** The ratings so far are all Drops (39 in `config/phase2b-drops.csv`), so there's nothing to measure precision against yet.
