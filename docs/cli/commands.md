@@ -10,8 +10,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 |---|---|---|
 | `config show` / `config init` | Settings in effect / write a starter config | `init`: the config file (never overwrites) |
 | `tools` | Which helper tools (`elektroid-cli`, `fourier`) are installed, and what each is needed for | nothing |
+| `ingest [PATH...]` | Purchased tracks to tagged stems and loops ([guide](ingest.md)) | `[ingest] stems_dir`; never the sources |
 | `organize doctor` | Is Fourier installed and configured? | nothing |
-| `organize build` | Runs `fourier build` | Fourier's outputs |
+| `organize build` | Runs `fourier build` (`--stems`: the ingested loops, into their own master) | Fourier's outputs |
 | `organize patches` | Lists our patches to Fourier | nothing |
 | `organize install-fourier --dir D` | Clones Fourier at the base commit, applies the patches, `uv sync` | `D` (must not exist) |
 | `export profiles` | Lists device profiles | nothing |
@@ -27,6 +28,8 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `plan ... --out CSV` | Works out what to upload and delete | `CSV` |
 | `plan-edit CSV --exclude ID...` | Turns plan rows off or back on by id | `CSV` |
 | `sync --plan CSV` | Carries out a plan, logging each step | **the device** |
+| `volca ls` | A Volca Sample 2's filled slots and free memory | reads the Volca |
+| `volca upload INPUT...` | Uploads WAVs into the Volca's empty slots | **the Volca** |
 | `eval categories` | Scores category sorting (baselines, a Fourier master) against hand labels | nothing, or the `--json` file |
 | `eval import-ratings RATINGS --labels CSV` | Adds your Fourier Keep/Misfiled ratings to a label file | the label file |
 | `eval sample MASTER --out CSV` | A blank labeling sheet to audition | `CSV` (never overwrites) |
@@ -64,6 +67,9 @@ separate program with the environment from `[fourier] env`.
   then runs them. `D` must not exist. With `--dry-run` it only prints the steps.
 - `organize build` runs `fourier build`; with `--dry-run`, Fourier's own dry run, which
   writes nothing. Extra Fourier arguments go after `--`.
+- `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
+  `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
+  `FOURIER_HOME`. `export render PROFILE --stems` renders that master.
 - `organize patches` lists [our patches](../fourier-patches.md) to Fourier.
 
 ## export
@@ -105,7 +111,8 @@ separate program with the environment from `[fourier] env`.
 - `library ls` prints every indexed sample, one per line, sorted by path: path, category,
   duration, channels, rating and size. It only reads the index (`--db`, same default).
   With `--json`, each sample is a `row` event with every column but the modification
-  time; the app's library browser loads its table from these.
+  time; the app's library browser loads its table from these. The `result` summary has
+  `samples` (the count) and `root`, the indexed folder each `path` is relative to.
 
 ## device
 
@@ -134,8 +141,9 @@ All read-only.
   every sample the projects use, by path and content hash. It **refuses a backup that
   can't be shown to hold every slot**, because samples only a missing project uses would
   look deletable. `--allow-partial` overrides that; use it only if you're sure. It also
-  stops on a project whose package has no sample list, rather than treating it as "uses
-  nothing".
+  stops on a project whose package has no sample list but does hold sample files, rather
+  than treating it as "uses nothing". A package with neither (the Digitakt II's way of
+  saving a project that uses no samples) counts as using none.
 
 ## plan
 
@@ -199,6 +207,29 @@ Carries out a plan on the device.
   done. After 20 failed steps it stops; fix the cause and rerun.
 
 `sync --dry-run` prints the summary and time estimate and sends nothing.
+
+## volca
+
+For the Korg Volca Sample 2 over USB, through `elektroid-cli`. The Volca has no folders: 200
+numbered slots, one mono sample each, sharing a fixed memory. Elektroid converts
+each sample to the Volca's format (16-bit mono at 31250 Hz) as it uploads. The original
+Volca Sample, which loads over an audio cable, isn't supported.
+
+- **Finds the Volca itself.** It's the device `elektroid-cli ld` names "volca sample";
+  `--device N` picks another.
+- **What to upload:** WAV files, folders of them (searched recursively, in sorted order), or
+  CSVs with a `path` column, in the order given. They fill the empty slots, lowest first.
+- **Never replaces a filled slot.** A sample whose name (cut to the Volca's 24 characters) is
+  already in a slot with the same size is skipped. One with the same name and another size
+  is left alone and reported: clear that slot on the Volca, or rename the file.
+- **Checks it all fits first.** Too few empty slots, too little free memory, or two files
+  with the same name on the Volca stop it before anything is sent.
+- **Resumable.** Stop it any time and run the same command again: what's on the Volca is
+  skipped.
+
+`volca upload --dry-run` reads the Volca's slots and prints which file goes in which slot,
+the size and a time estimate, and sends nothing. The estimate uses `[transfer]`, measured on
+the Digitakt II; the Volca's own speed isn't measured yet.
 
 ## eval
 

@@ -462,3 +462,21 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add Tauri's dialog plugin (`tauri-plugin-dialog` and its
   JS package) for real folder and file pickers?
 - Budget: 30, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-07 (Monday, weekday run)
+
+- Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Show a picked sample and its waveform in the Library inspector". Clicking a
+  row shows the sample's metadata in an inspector on the right; in the desktop window the
+  shell's new `peaks` command reads the WAV in Rust (`app/src-tauri/src/peaks.rs`, 8 to
+  32-bit PCM and 32-bit float, no new crate) and the inspector draws it with `Waveform`.
+  `library ls --json` now puts the index's `root` in its result summary, so the app can
+  find each file.
+- Skipped: audition (needs an audio path through the shell), peak caching, mini strips in
+  table rows, AIFF and FLAC waveforms.
+- State found: tests green on main. Open PRs from other threads, left alone: #53 (ingest),
+  #54 (Plan screen runs `plan`, from the 2026-12-06 run, which left no log entry), #56, #57.
+- Next: audition in the inspector (Space and arrow keys). `sync` through the shell waits
+  on #54.
+- Open questions for Jules: none new.
+- Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.

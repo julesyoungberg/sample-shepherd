@@ -1,5 +1,6 @@
 """The sample-shepherd command line.
 
+  sample-shepherd ingest     purchased tracks -> stems and loops for a Fourier build of their own
   sample-shepherd organize   doctor | build | patches | install-fourier
   sample-shepherd export     profiles | render | check
   sample-shepherd library    index
@@ -8,6 +9,7 @@
   sample-shepherd plan       listing + used + export -> plan CSV
   sample-shepherd plan-edit  turn plan rows off or back on by id
   sample-shepherd sync       carry out a plan (resumable)
+  sample-shepherd volca      ls | upload   (Korg Volca Sample 2: numbered slots, no folders)
   sample-shepherd config     show | init
   sample-shepherd eval       categories | import-ratings | sample
   sample-shepherd tools      which helper tools are installed
@@ -63,6 +65,11 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"profile dirs:    {[str(p) for p in cfg.profile_dirs] or '(bundled only)'}")
     _out(f"protected paths: {cfg.protected}")
     _out(f"transfer:        {cfg.transfer.bytes_per_second:.0f} B/s + {cfg.transfer.seconds_per_call} s per call")
+    ing = cfg.ingest
+    _out(f"ingest:          inbox {ing.inbox or '(none)'}, stems_dir {ing.stems_dir or '(none)'}")
+    _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
+    _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
+         f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
     return 0
 
 
@@ -134,6 +141,72 @@ def cmd_tools(cfg, a) -> int:
     return 0
 
 
+# ----------------------------------------------------------------------------- ingest
+
+def _inside(a: Path, b: Path) -> bool:
+    a, b = a.resolve(), b.resolve()
+    return a == b or b in a.parents
+
+
+def cmd_ingest(cfg, a) -> int:
+    from sample_shepherd.ingest import pipeline
+    ing = cfg.ingest
+    if ing.stems_dir is None:
+        raise UserError("set [ingest] stems_dir in the config: where stems and loops are written")
+    stems_dir = ing.stems_dir
+    paths = [Path(p).expanduser() for p in a.paths] or ([ing.inbox] if ing.inbox else [])
+    if not paths:
+        raise UserError("give files or folders to ingest, or set [ingest] inbox in the config")
+    for p in paths:
+        if _inside(stems_dir, p) or _inside(p, stems_dir):
+            # sources are read-only: never write into one, and never read our own output as one
+            raise UserError(f"stems_dir {stems_dir} and the source {p} must not contain each other")
+    sources = pipeline.find_sources(paths)
+    _out(f"{len(sources)} files to ingest into {stems_dir} ({ing.model}, {ing.runner})")
+    a.events.summary.update(files=len(sources), stems_dir=str(stems_dir))
+
+    if a.dry_run:
+        secs = size = 0
+        for src in sources:
+            pending = pipeline.state_for(stems_dir, src).pending()
+            s, b = pipeline.estimate(src, ing.model, ing.runner) if pending else (0, 0)
+            secs, size = secs + s, size + b
+            _out(f"  {src}: {'to do: ' + ', '.join(pending) if pending else 'done'}")
+            a.events.emit("row", kind="ingest", path=str(src), stage=pending[0] if pending else "file",
+                          status="pending" if pending else "skipped", detail=", ".join(pending))
+        _out(f"about {fmt_duration(secs)} and {fmt_bytes(size)} written (rough: depends on the "
+             f"computer and track lengths)")
+        _out("(dry run: nothing written)")
+        return 0
+
+    try:
+        tools = pipeline.real_tools(cfg)
+    except ImportError as e:
+        raise UserError(str(e)) from None
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+
+    def report(src, stage, status, detail):
+        _out(f"  {stage:8} {status:8} {detail}")
+        a.events.emit("row", kind="ingest", path=str(src), stage=stage, status=status, detail=detail)
+
+    failed = done = read = 0
+    for i, src in enumerate(sources, 1):
+        if stop():        # between files; finished stages are kept either way
+            raise StopRequested
+        _out(f"[{i}/{len(sources)}] {src}")
+        try:
+            pipeline.ingest_one(src, stems_dir, tools, ing.model, ing.drop_below_db, report)
+            done += 1
+        except Exception as e:  # one bad file mustn't stop the batch; its finished stages are kept
+            failed += 1
+            report(src, getattr(e, "stage", "identify"), "failed", f"{type(e).__name__}: {e}")
+        read += src.stat().st_size
+        a.events.emit("progress", done=i, total=len(sources), bytes=read, eta_s=None)
+    a.events.summary.update(done=done, failed=failed)
+    _out(f"done: {done} ingested, {failed} failed. Rerun to retry; finished stages are kept.")
+    return 1 if failed else 0
+
+
 # ----------------------------------------------------------------------------- organize
 
 def cmd_organize_doctor(cfg, a) -> int:
@@ -151,9 +224,25 @@ def cmd_organize_doctor(cfg, a) -> int:
     return fourier.run(cfg, "--version")
 
 
+def _use_stems_build(cfg) -> None:
+    """Point Fourier at the ingested loops alone: their own library, home and master, so the
+    main build never sees them and their history stays apart from the main build's."""
+    if cfg.ingest.stems_dir is None:
+        raise UserError("--stems needs [ingest] stems_dir in the config")
+    cfg.fourier_env.update(FOURIER_LIBRARY=str(cfg.ingest.stems_dir), FOURIER_HOME=str(cfg.stems_fourier_home))
+
+
 def cmd_organize_build(cfg, a) -> int:
     from sample_shepherd.organize import fourier
-    args = ["build", *(["--dry-run"] if a.dry_run else []), *a.args]
+    first, extra = [], []
+    if a.stems:
+        _use_stems_build(cfg)
+        # Fourier's `vendors = auto` can read genre folders as sound types or an umbrella and
+        # drop the caps; first-folder always makes the genre the vendor and genre/track the pack.
+        first = ["--set", "curate_config.VENDORS=first-folder"]
+        if not any(x == "--out" or x.startswith("--out=") for x in a.args):
+            extra = ["--out", str(cfg.stems_master)]
+    args = [*first, "build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
     # Fourier's own --dry-run reports what a build would do and writes nothing, so run it.
     return fourier.run(cfg, *args)
 
@@ -207,8 +296,11 @@ def cmd_export_render(cfg, a) -> int:
         raise UserError(f"unknown profile {a.profile!r}; see `sample-shepherd export profiles`")
     cfg.fourier_env.setdefault("FOURIER_DEVICES", str(dirs[0]))
     args = ["render", a.profile]
-    if a.master:
-        args += ["--from", a.master]
+    if a.stems:
+        _use_stems_build(cfg)
+    master = a.master or (str(cfg.stems_master) if a.stems else None)
+    if master:
+        args += ["--from", master]
     if a.out:
         args += ["--out", a.out]
     return fourier.run(cfg, *args, *a.args, dry_run=a.dry_run)
@@ -485,6 +577,67 @@ def cmd_sync(cfg, a) -> int:
     return 1 if stats["failed"] else 0
 
 
+# ----------------------------------------------------------------------------- volca
+
+def _volca(cfg, a):
+    from sample_shepherd.sync import volca
+    from sample_shepherd.sync.elektron import ElektronDevice
+    if a.device:
+        return volca.VolcaSample2(cfg.elektroid_cli, a.device)
+    found = volca.find_volca(ElektronDevice(cli=cfg.elektroid_cli).list_devices())
+    if not found:
+        raise UserError("no Volca Sample found by `elektroid-cli ld`: connect the Volca Sample 2 "
+                        "over USB, or pass --device")
+    return volca.VolcaSample2(cfg.elektroid_cli, found.number)
+
+
+def cmd_volca_ls(cfg, a) -> int:
+    with device_lock(cfg.lock_file):
+        dev = _volca(cfg, a)
+        slots, storage = dev.slots(), dev.storage()
+    for s in slots:
+        if not s.empty:
+            _out(f"{s.number:>3}  {s.name:24}  {fmt_bytes(s.size) if s.size is not None else '?'}")
+    _out(f"{sum(s.empty for s in slots)} empty slots, {fmt_bytes(sum(x.free for x in storage))} free")
+    return 0
+
+
+def cmd_volca_upload(cfg, a) -> int:
+    from sample_shepherd.sync import volca
+    files = volca.collect_files([Path(p).expanduser() for p in a.inputs])
+    if not files:
+        raise UserError("no WAV files in what you gave")
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+    with device_lock(cfg.lock_file):
+        dev = _volca(cfg, a)
+        free = sum(s.free for s in dev.storage())
+        plan = volca.plan_uploads(files, dev.slots(), free)
+        for f, n in plan.conflicts:
+            _out(f"left alone: slot {n} has another sample named {volca.volca_name(f)!r} ({f}); "
+                 f"clear that slot on the Volca or rename the file to upload it")
+        if plan.already:
+            _out(f"{len(plan.already)} already on the Volca, skipped")
+        for u in plan.uploads:
+            _out(f"slot {u.slot} <- {u.name}  ({fmt_bytes(u.bytes)}, {u.path})")
+        total = sum(u.bytes for u in plan.uploads)
+        secs = estimate_seconds(total, len(plan.uploads), cfg.transfer.bytes_per_second, cfg.transfer.seconds_per_call)
+        _out(f"{len(plan.uploads)} to upload, {fmt_bytes(total)} of {fmt_bytes(free)} free, "
+             f"estimated {fmt_duration(secs)}")
+        if a.dry_run:
+            _out("(dry run: nothing sent to the Volca)")
+            return 0
+        sent = 0
+        for i, u in enumerate(plan.uploads, 1):
+            if stop():      # between uploads; a rerun skips what's already there
+                raise StopRequested
+            dev.upload(u.path, u.slot)
+            sent += u.bytes
+            a.events.emit("progress", done=i, total=len(plan.uploads), bytes=sent, eta_s=None)
+    a.events.summary.update(uploaded=len(plan.uploads), already=len(plan.already), left_alone=len(plan.conflicts))
+    _out(f"done: {len(plan.uploads)} uploaded")
+    return 0
+
+
 # ----------------------------------------------------------------------------- eval
 
 def _labels_path(a) -> Path:
@@ -617,7 +770,7 @@ def cmd_library_ls(cfg, a) -> int:
             dur = f"{r['duration']:.2f}s" if r["duration"] is not None else "-"
             _out(f"{r['path']}\t{r['category'] or '-'}\t{dur}\t{str(r['channels']) + 'ch' if r['channels'] else '-'}\t"
                  f"{r['rating'] or '-'}\t{fmt_bytes(r['size'])}")
-    a.events.summary.update(samples=n)
+    a.events.summary.update(samples=n, root=library.root(db))
     _err(f"{n} samples in {db}")
     return 0
 
@@ -648,9 +801,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(c, "init", cmd_config_init, "write a starter config file to edit", dry=True)
     p.add_argument("--path", help="where to write it (default: ~/.config/sample-shepherd/config.toml)")
 
+    p = add(sub, "ingest", cmd_ingest,
+            "purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable)", dry=True)
+    p.add_argument("paths", nargs="*", help="files or folders to ingest, only read (default: [ingest] inbox)")
+
     o = sub.add_parser("organize", help="curate a library with Fourier Samples").add_subparsers(dest="sub", required=True)
     add(o, "doctor", cmd_organize_doctor, "check that Fourier is installed and configured")
     p = add(o, "build", cmd_organize_build, "run `fourier build` (with --dry-run: Fourier's own dry run)", dry=True)
+    p.add_argument("--stems", action="store_true",
+                   help="build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master)")
     p.add_argument("args", nargs="*", help="more arguments for fourier build, after --")
     add(o, "patches", cmd_organize_patches, "list our patches to Fourier")
     p = add(o, "install-fourier", cmd_organize_install, "build the patched Fourier our profiles need", dry=True)
@@ -662,6 +821,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(e, "render", cmd_export_render, "render a master for a profile (runs `fourier render`)", dry=True)
     p.add_argument("profile", help="profile name (see `export profiles`)")
     p.add_argument("--from", dest="master", help="the master to render (default: Fourier's config)")
+    p.add_argument("--stems", action="store_true",
+                   help="render the ingested loops' master ([ingest] master) with their own Fourier home")
     p.add_argument("--out", help="output folder (default: Fourier's config)")
     p.add_argument("args", nargs="*", help="more arguments for fourier render, after --")
     p = add(e, "check", cmd_export_check, "check a render against its profile's limits (reads only)")
@@ -720,6 +881,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--log", help="log CSV (default: <plan>-log.csv); a rerun skips what it lists as done")
     p.add_argument("--yes", action="store_true", help="go ahead with the plan's deletes")
     p.add_argument("--no-delete", action="store_true", help="only upload")
+
+    vo = sub.add_parser("volca", help="Korg Volca Sample 2: numbered slots, no folders").add_subparsers(dest="sub", required=True)
+    add(vo, "ls", cmd_volca_ls, "list the Volca's filled slots and free memory")
+    p = add(vo, "upload", cmd_volca_upload,
+            "upload WAVs into the Volca's empty slots, lowest first; never replaces a filled slot", dry=True)
+    p.add_argument("inputs", nargs="+", metavar="INPUT",
+                   help="WAV files, folders of them (searched recursively), or CSVs with a 'path' column")
 
     add(sub, "tools", cmd_tools, "show which helper tools (elektroid-cli, fourier) are installed")
 

@@ -1,5 +1,5 @@
 // The Library screen's data: samples from `library ls --json`, and the filters over them.
-import { parseEvents, type SampleRow } from './events';
+import { parseEvents, type ResultEvent, type SampleRow } from './events';
 import type { Category } from './categories';
 
 // Fourier's categories (the index's `category`) grouped onto the palette in categories.ts.
@@ -16,6 +16,12 @@ export const paletteFor = (category: string | null): Category | null => (categor
 // Samples from the CLI's output: one JSON event per line, keeping the `sample` rows.
 export function parseSamples(text: string): SampleRow[] {
   return parseEvents(text).filter((e): e is SampleRow => e.type === 'row' && e.kind === 'sample');
+}
+
+// The folder the index was built from (the `result` summary's `root`): each sample's path is under it.
+export function libraryRoot(text: string): string | null {
+  const result = parseEvents(text).find((e): e is ResultEvent => e.type === 'result');
+  return result && typeof result.summary.root === 'string' ? result.summary.root : null;
 }
 
 export type Folder = { path: string; name: string; depth: number; count: number };

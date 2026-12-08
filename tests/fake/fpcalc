@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""A fake Chromaprint fpcalc for tests: `fpcalc -json <file>` only.
+
+The fingerprint is "FAKE-" plus the file's CRC32, so different files get different ones.
+$FAKE_FPCALC_FAIL   files whose path contains this text fail the way fpcalc does on a file
+                    it can't decode
+
+Output format copies fpcalc's (src/cmd/fpcalc.cpp in Chromaprint).
+"""
+import os, sys, wave, zlib
+
+
+def main(argv):
+    if argv[:1] != ["-json"] or len(argv) != 2:
+        print("ERROR: this fake only supports: fpcalc -json FILE", file=sys.stderr)
+        return 2
+    path = argv[1]
+    fail = os.environ.get("FAKE_FPCALC_FAIL")
+    if fail and fail in path or not os.path.isfile(path):
+        print(f"ERROR: Could not open the input file ({path})", file=sys.stderr)
+        return 1
+    with wave.open(path) as w:
+        duration = w.getnframes() / w.getframerate()
+    with open(path, "rb") as fh:
+        crc = zlib.crc32(fh.read())
+    print(f'{{"duration": {duration:.2f}, "fingerprint": "FAKE-{crc:08x}"}}')
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

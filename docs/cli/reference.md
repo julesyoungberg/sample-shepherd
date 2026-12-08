@@ -38,6 +38,15 @@ Write a starter config file to edit.
 | `--dry-run` | show what would happen; change nothing |
 | `--path PATH` | where to write it (default: ~/.config/sample-shepherd/config.toml) |
 
+## `ingest`
+
+Purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `paths ...` | files or folders to ingest, only read (default: [ingest] inbox) |
+
 ## `organize`
 
 Curate a library with Fourier Samples.
@@ -55,6 +64,7 @@ Run `fourier build` (with --dry-run: Fourier's own dry run).
 | Argument | Description |
 |---|---|
 | `--dry-run` | show what would happen; change nothing |
+| `--stems` | build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master) |
 | `args ...` | more arguments for fourier build, after -- |
 
 ### `organize patches`
@@ -92,6 +102,7 @@ Render a master for a profile (runs `fourier render`).
 | `--dry-run` | show what would happen; change nothing |
 | `profile` | profile name (see `export profiles`) |
 | `--from MASTER` | the master to render (default: Fourier's config) |
+| `--stems` | render the ingested loops' master ([ingest] master) with their own Fourier home |
 | `--out OUT` | output folder (default: Fourier's config) |
 | `args ...` | more arguments for fourier render, after -- |
 
@@ -231,6 +242,25 @@ Carry out a plan on the device (resumable).
 | `--log LOG` | log CSV (default: &lt;plan&gt;-log.csv); a rerun skips what it lists as done |
 | `--yes` | go ahead with the plan's deletes |
 | `--no-delete` | only upload |
+
+## `volca`
+
+Korg Volca Sample 2: numbered slots, no folders.
+
+### `volca ls`
+
+List the Volca's filled slots and free memory.
+
+No options.
+
+### `volca upload`
+
+Upload WAVs into the Volca's empty slots, lowest first; never replaces a filled slot.
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `INPUT ...` | WAV files, folders of them (searched recursively), or CSVs with a 'path' column |
 
 ## `tools`
 

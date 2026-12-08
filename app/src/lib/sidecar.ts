@@ -48,3 +48,18 @@ export async function stopCli(): Promise<boolean> {
     return false; // the command still ends on its own; its runCli reports how
   }
 }
+
+// Whether the page runs in the desktop window, where the shell's commands exist.
+export const inDesktopApp = () => '__TAURI__' in globalThis;
+
+// The Library inspector's waveform: one array of peaks (0 to 1) per channel, read by the shell
+// (`peaks` in src-tauri/src/main.rs). A plain browser has no files to read, so gets null.
+export async function readPeaks(path: string): Promise<{ peaks: number[][] | null; error: string | null }> {
+  const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
+  if (!tauri) return { peaks: null, error: null };
+  try {
+    return { peaks: await tauri.core.invoke<number[][]>('peaks', { path }), error: null };
+  } catch (e) {
+    return { peaks: null, error: String(e) };
+  }
+}

@@ -8,6 +8,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod peaks;
+
 use tauri::Manager;
 use tauri::ipc::Channel;
 
@@ -186,6 +188,21 @@ async fn tools(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["tools".into()], None).await
 }
 
+// The Library inspector's waveform. Only reads, and only WAVs: the webview passes the path.
+#[tauri::command]
+async fn peaks(path: String) -> Result<Vec<Vec<f32>>, String> {
+    if !path.to_lowercase().ends_with(".wav") {
+        return Err("only WAV files have a waveform here".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // shortcut: reads the whole file and caches nothing; fine for one-shot samples, stream and cache when long files make the inspector lag.
+        let wav = std::fs::read(&path).map_err(|e| format!("couldn't read {path}: {e}"))?;
+        peaks::wav_peaks(&wav, 400)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // The Stop button. The stopped command then ends with the CLI's `stopped` error event.
 // Returns whether the CLI had to be killed, so the screen can say so.
 #[tauri::command]
@@ -200,7 +217,7 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, tools, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, tools, peaks, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }

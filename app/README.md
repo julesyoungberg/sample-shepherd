@@ -19,7 +19,8 @@ What exists:
   as wide as its share of the samples, colored by category), sample table, and filters by
   text, category, channels and rating. In the desktop window it runs `library ls --json`;
   in a browser (`pnpm dev`, `pnpm test`) it reads a recorded run. The CLI's error shows
-  above the table.
+  above the table. Picking a sample shows it in the inspector on the right: its metadata
+  and, in the desktop window, its waveform (WAVs only, read by the shell's `peaks`).
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
   by path, with the file and folder counts. It reads a recorded run until the sidecar exists.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
@@ -46,7 +47,8 @@ What exists:
   it arrives, through a Tauri channel. Commands are named one by one, so the webview can only
   run read-only ones: `library_ls`, `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
-  writes the plan CSV next to it), `device_info` and `tools`. The other screens
+  writes the plan CSV next to it), `device_info` and `tools`. `peaks`
+  runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
 
 - `sidecar/build.py`: builds the CLI with PyInstaller as a folder (`onedir`) in
@@ -140,8 +142,9 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   the drive, then free space) and +Drive map. Positioned elements for
   now; the plan's canvas comes when a full drive is too slow.
 - `tests/library.spec.ts`: the Library screen lists the fixture, its filters work, and
-  the terrain sizes folders by sample count. In a stand-in desktop window it shows what
-  the CLI sent, or its error.
+  the terrain sizes folders by sample count, and a picked sample shows in the inspector. In
+  a stand-in desktop window it shows what the CLI sent, or its error, and the picked
+  sample's waveform or why it can't be drawn.
 - `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
@@ -157,6 +160,8 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   own files; inline styles allowed because Svelte sets them) and the bundle icons.
 - `src-tauri/src/main.rs`: the Rust commands the webview may call (`library_ls`), and
   which CLI they run (the bundled sidecar, else `PATH`).
+- `src-tauri/src/peaks.rs`: waveform peaks from a WAV (8 to 32-bit PCM, 32-bit float),
+  for the inspector.
 - `src-tauri/tauri.sidecar.conf.json`: adds the sidecar folder to the bundle's resources.
   Kept out of `tauri.conf.json` because Tauri fails the build when a resource is
   missing, and dev builds have no sidecar.

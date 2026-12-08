@@ -54,6 +54,9 @@ Read this before pointing it at a device you care about.
   our patched build (`sample-shepherd organize install-fourier`, below). Fourier is
   Apache-2.0. If you use its CLAP model, note that the model's training data is marked
   research-use only; see Fourier's README.
+- **For ingest (optional):** `pip install 'sample-shepherd[ingest]'` (Demucs, Essentia,
+  Modal and more), plus ffmpeg and Chromaprint's `fpcalc`. See [ingest](docs/cli/ingest.md);
+  this extra brings GPL and AGPL code, so it stays out of the desktop app.
 - `export check`, `plan` and `projects used` need neither: they read files only.
 
 ### Elektroid (`elektroid-cli`) on macOS
@@ -149,9 +152,12 @@ Elektron, through `elektroid-cli`. What works depends on the device's filesystem
 | Syntakt | no (slot-based `data-sample` only) | yes | no |
 | Digitone I/II | no sample filesystem | yes | no |
 
+The Korg Volca Sample 2 has numbered slots instead of folders, so it has its own commands:
+`volca ls` and `volca upload` ([docs/cli/commands.md](docs/cli/commands.md#volca)).
+
 Only the Digitakt II has been used with real hardware so far. `projects used` stops with an
-error for a project whose package has no sample list, rather than treating it as "uses
-nothing". Adding another device family: [docs/adding-a-device.md](docs/adding-a-device.md).
+error for a project whose package has no sample list but holds sample files, rather than
+treating it as "uses nothing". Adding another device family: [docs/adding-a-device.md](docs/adding-a-device.md).
 
 ## Device profiles
 

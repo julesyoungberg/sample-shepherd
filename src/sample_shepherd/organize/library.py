@@ -147,6 +147,13 @@ def samples(db: Path) -> Iterator[dict]:
             yield dict(r)
 
 
+def root(db: Path) -> str:
+    """The folder the index was built from, so a caller can find each sample's file.
+    Call after `samples`, which reports a missing or invalid index."""
+    with closing(_connect_ro(db)) as con:
+        return con.execute("SELECT value FROM meta WHERE key = 'root'").fetchone()[0]
+
+
 def load_ratings(path: Path) -> dict[str, str]:
     """{master path: verdict} from Fourier's ratings.json. Each rating records `out`, the
     file's path in the master, so it matches index rows without the manifest."""
