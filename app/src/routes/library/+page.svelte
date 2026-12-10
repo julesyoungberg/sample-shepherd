@@ -49,13 +49,16 @@
     stop();
     const t = take;
     playError = null;
+    // Made and resumed before the first await, while still inside the key press or click:
+    // WebKit can leave a context made later suspended, which plays nothing.
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') ctx.resume();
     if (!root) return;
     const { bytes, error } = await readAudio(`${root}/${s.path}`);
     if (t !== take) return;
     if (error) playError = error;
     if (!bytes) return;
     try {
-      ctx ??= new AudioContext();
       const buffer = await ctx.decodeAudioData(bytes);
       if (t !== take) return;
       const src = ctx.createBufferSource();
