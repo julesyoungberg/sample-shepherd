@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatSize } from '$lib/library';
-  import { flows, formatDuration, parsePlan } from '$lib/plan';
+  import { flows, formatDuration, latestPlan, parsePlan } from '$lib/plan';
   import { runCli } from '$lib/sidecar';
   import type { PlanRow } from '$lib/events';
   import recorded from '$lib/fixtures/plan.jsonl?raw';
@@ -18,6 +18,7 @@
     localStorage.setItem('plan.used', used);
     making = true;
     run = await runCli('plan', recorded, undefined, { export: exportDir, used: used || null });
+    latestPlan.rows = run.error ? [] : parsePlan(run.text).rows;
     making = false;
   }
 
@@ -57,6 +58,7 @@
   {:else if rows.length === 0}
     <p class="mt-4 text-sm">{summary ? 'Nothing to do: the device already matches the export.' : "The plan didn't finish, so there's nothing to show."}</p>
   {:else}
+    <p class="mt-4 text-sm"><a href="/device">See it on the Device screen</a>: what this plan keeps for a project and what it deletes.</p>
     <!-- The flow: each action's width is its bytes. Clicking one filters the rows. -->
     <section class="mt-4 space-y-2 font-mono text-xs" aria-label="Flow">
       {#each drawn as f (f.name)}

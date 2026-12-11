@@ -7,7 +7,7 @@ with its style sheet page (`app/`, see [app/README.md](../app/README.md)), and t
 cut of the Library screen (folder tree, terrain, table, filters, an inspector with the
 picked sample's waveform read by Rust and audition from the keyboard), which runs `library ls`
 through the shell in the desktop window and reads a recorded run in a browser, the Export check screen fed by a recorded `export check` run, the Plan screen, which runs `plan` through the shell against the Device screen's listing,
-the Device screen's +Drive map fed by a recorded `device listing` run and marked from the plan
+the Device screen's +Drive map fed by a recorded `device listing` run and marked from the last plan the Plan screen made
 with free space from a recorded `device info` run (positioned elements, not canvas yet),
 and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
 the PyInstaller sidecar (`app/sidecar/build.py`) when the app is built with it, else

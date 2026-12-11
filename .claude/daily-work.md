@@ -497,3 +497,20 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
   (asked 2026-12-06, still open).
 - Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-10 (Thursday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR #72 "Mark the Device screen's map from the Plan screen's last plan"
+  (https://github.com/julesyoungberg/sample-shepherd/pull/72). The map's used and delete
+  marks come from the plan made on `/plan` this session, not a recorded fixture. With no
+  plan nothing is marked, and the two screens link to each other.
+- Skipped: keeping the plan across app restarts (a stale plan shouldn't mark a fresh listing).
+- State found: tests green on main. The 2026-12-08 and 2026-12-09 log entries sit on their
+  open PRs (#70, #71), not on main yet. Issue #66 and PRs #67 to #71 belong to other
+  threads; left alone.
+- Next: `sync` through the shell with the typed delete count and Stop (grace period longer
+  than one file's transfer).
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 30 and 20 minutes of 45; not all under half or at the cap, so no change.

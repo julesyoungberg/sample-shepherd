@@ -37,8 +37,8 @@ What exists:
   the desktop window it runs `device listing --json`, then `device info --json` (one at a
   time, since the CLI locks the device); in a browser it reads recorded runs. While the
   listing runs, the screen shows its folders read and bytes listed so far. Either
-  command's error shows under the header. The marks for used and deleted samples still
-  come from a recorded plan.
+  command's error shows under the header. The marks for used and deleted samples come from
+  the last plan the Plan screen made in this session; with none, nothing is marked.
 - `/sync`, the Sync screen: how far a `sync --json` run got (files, bytes sent, time left
   while it runs) and how it ended: the counts and log path when done, the resume note when
   stopped, or the CLI's error. It reads a recorded run, stopped partway, until the shell
