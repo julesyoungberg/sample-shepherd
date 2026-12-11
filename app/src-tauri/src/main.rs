@@ -203,6 +203,21 @@ async fn peaks(path: String) -> Result<Vec<Vec<f32>>, String> {
     .map_err(|e| e.to_string())?
 }
 
+// Audition in the Library inspector: the sample's bytes, for the webview to decode and play.
+// Only reads, and only the audio files the library indexes (`AUDIO` in util.py).
+#[tauri::command]
+async fn audio(path: String) -> Result<tauri::ipc::Response, String> {
+    let lower = path.to_lowercase();
+    if ![".wav", ".aif", ".aiff", ".flac"].iter().any(|ext| lower.ends_with(ext)) {
+        return Err("only WAV, AIFF and FLAC files play here".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("couldn't read {path}: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // The Stop button. The stopped command then ends with the CLI's `stopped` error event.
 // Returns whether the CLI had to be killed, so the screen can say so.
 #[tauri::command]
@@ -217,7 +232,7 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, tools, peaks, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
