@@ -480,3 +480,23 @@ triggers share this file). Newest last.
   on #54.
 - Open questions for Jules: none new.
 - Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-11 (Friday, weekday run)
+
+- Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run the sync from the Sync screen". In the desktop window `/sync` runs the
+  Plan screen's last plan through a new shell command `sync`, streaming progress, with Stop
+  (5 minute grace, longer than one file's transfer). A plan with deletes asks for their
+  number typed back; Rust passes `--yes` and the used CSV only when it matches the plan,
+  and with nothing typed runs `--no-delete`. Making a new plan removes the old sync log, so
+  a resume never skips a new plan's upload by an old plan's entry.
+- Skipped: a real-window check under Xvfb and any run against a device (Jules does the
+  first real run, per the plan's milestone 5). No check that the plan is fresher than the
+  device listing; the CLI never overwrites and rechecks deletes.
+- State found: tests green on main. Open PRs #66 to #72 belong to other threads; left
+  alone. #67, #70, #71 and #72 show an approved verdict but aren't merged yet.
+- Next: the Device screen's marks (PR #72) and this PR's Sync screen share the Plan screen's
+  plan; once both merge, re-read the listing after a sync so the map isn't stale.
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file
+  pickers? (asked 2026-12-06, still open).
+- Budget: 30, 20 and 30 minutes of 45; not all under half or at the cap, so no change.
