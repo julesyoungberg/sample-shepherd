@@ -20,7 +20,10 @@ What exists:
   text, category, channels and rating. In the desktop window it runs `library ls --json`;
   in a browser (`pnpm dev`, `pnpm test`) it reads a recorded run. The CLI's error shows
   above the table. Picking a sample shows it in the inspector on the right: its metadata
-  and, in the desktop window, its waveform (WAVs only, read by the shell's `peaks`).
+  and, in the desktop window, its waveform (WAVs only, read by the shell's `peaks`) and a
+  Play button. Space plays or stops the picked sample; Up and Down pick the row above or
+  below and play it. The shell's `audio` reads the file (WAV, AIFF or FLAC) and the
+  webview decodes and plays it.
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
   by path, with the file and folder counts. It reads a recorded run until the sidecar exists.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
@@ -144,7 +147,7 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 - `tests/library.spec.ts`: the Library screen lists the fixture, its filters work, and
   the terrain sizes folders by sample count, and a picked sample shows in the inspector. In
   a stand-in desktop window it shows what the CLI sent, or its error, and the picked
-  sample's waveform or why it can't be drawn.
+  sample's waveform or why it can't be drawn, and plays samples from the keyboard.
 - `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
