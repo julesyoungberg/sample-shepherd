@@ -50,3 +50,12 @@ def test_long_and_clashing_names(tmp_path):
     probs = sorted(i.problem for i in issues)
     assert probs == [f"name is 36 characters; the device keeps 32", "name is 36 characters; the device keeps 32",
                      f"same first 32 characters as {long}-one.wav"]
+
+
+def test_a_missing_render_folder_is_an_error(tmp_path, monkeypatch, capsys):
+    """A mistyped folder must not pass the check as "0 files, OK"."""
+    from sample_shepherd.cli import main
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("SAMPLE_SHEPHERD_CONFIG", raising=False)
+    assert main(["export", "check", str(tmp_path / "typo"), "--profile", "digitakt_2_50"]) == 2
+    assert "typo" in capsys.readouterr().err

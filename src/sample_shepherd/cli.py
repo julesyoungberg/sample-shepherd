@@ -309,6 +309,8 @@ def cmd_export_render(cfg, a) -> int:
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
+    if not Path(a.render).is_dir():
+        raise UserError(f"{a.render} is not a folder")
     _out(f"profile {prof.id} ({' -> '.join(prof.chain)}): depth {prof.folder_depth}, "
          f"{prof.files_per_folder or 'any number of'} files a folder, {prof.sample_rate} Hz, {prof.bit_depth}-bit")
     limit = a.max_name_length if a.max_name_length is not None else check.default_name_limit(prof)
