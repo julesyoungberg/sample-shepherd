@@ -419,5 +419,3 @@ new fixtures.
    builds still work for personal use.
 3. **Windows.** Worth a Windows build in v1, given sync needs an `elektroid-cli` that
    Elektroid doesn't ship for Windows?
-4. **License for sample-shepherd itself.** Still Jules's call; it doesn't block the app,
-   but it does block publishing any release.
