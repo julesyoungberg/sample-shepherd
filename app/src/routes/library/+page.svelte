@@ -2,7 +2,10 @@
   import Waveform from '$lib/Waveform.svelte';
   import type { SampleRow } from '$lib/events';
   import { filterSamples, folderTree, formatSize, icicle, libraryRoot, paletteFor, parseSamples, type Filters } from '$lib/library';
-  import { inDesktopApp, readPeaks } from '$lib/sidecar';
+  import type { ProgressEvent } from '$lib/events';
+  import { tick } from 'svelte';
+  import { invalidateAll } from '$app/navigation';
+  import { inDesktopApp, readAudio, readPeaks, runCli, stopCli } from '$lib/sidecar';
 
   // shortcut: renders at most this many rows; add TanStack Virtual (in the plan) when real libraries make this cap bite.
   const MAX_ROWS = 500;
@@ -15,11 +18,36 @@
   let categoryOptions = $derived([...new Set(samples.map((s) => s.category).filter(Boolean))].sort());
   let ratingOptions = $derived([...new Set(samples.map((s) => s.rating ?? 'unrated'))].sort());
 
+  // Index: scans the library folder into the index `library ls` reads, then lists it again.
+  // Only in the desktop window; a browser has the recorded listing and nothing to scan.
+  let libraryDir = $state(localStorage.getItem('library.folder') ?? '');
+  let indexing = $state(false);
+  let indexProgress = $state<ProgressEvent | null>(null);
+  let indexError: string | null = $state(null);
+  let stopping = $state(false);
+  let killed = $state(false);
+
+  async function index(e: SubmitEvent) {
+    e.preventDefault();
+    localStorage.setItem('library.folder', libraryDir);
+    indexing = true;
+    indexProgress = null;
+    indexError = null;
+    killed = false;
+    const r = await runCli('library_index', '', (ev) => {
+      if (ev.type === 'progress') indexProgress = ev;
+    }, { library: libraryDir });
+    indexError = r.error;
+    // A stopped index keeps the files it read, so list again either way.
+    await invalidateAll();
+    indexing = stopping = false;
+  }
+
   let filters: Required<Filters> = $state({ text: '', folder: '', category: '', channels: '', rating: '' });
   let shown = $derived(filterSamples(samples, filters));
 
   let root = $derived(libraryRoot(data.text));
-  let selected: SampleRow | null = $state(null);
+  let selected: SampleRow | null = $state.raw(null); // raw: rows are compared by identity
   let wave: { peaks: number[][] | null; error: string | null } = $state({ peaks: null, error: null });
   $effect(() => {
     const s = selected;
@@ -29,9 +57,85 @@
       if (selected === s) wave = w; // a quicker later pick already replaced it
     });
   });
+
+  // Audition. `take` counts plays and stops, so a slow read or decode that a later press replaced is dropped.
+  let playing = $state(false);
+  let playError: string | null = $state(null);
+  let ctx: AudioContext | null = null;
+  let source: AudioBufferSourceNode | null = null;
+  let take = 0;
+
+  function stop() {
+    take++;
+    source?.stop();
+    source = null;
+    playing = false;
+  }
+
+  async function play(s: SampleRow) {
+    stop();
+    const t = take;
+    playError = null;
+    // Made and resumed before the first await, while still inside the key press or click:
+    // WebKit can leave a context made later suspended, which plays nothing.
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') ctx.resume();
+    if (!root) return;
+    const { bytes, error } = await readAudio(`${root}/${s.path}`);
+    if (t !== take) return;
+    if (error) playError = error;
+    if (!bytes) return;
+    try {
+      const buffer = await ctx.decodeAudioData(bytes);
+      if (t !== take) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+      src.onended = () => {
+        if (source === src) stop();
+      };
+      src.start();
+      source = src;
+      playing = true;
+    } catch (e) {
+      playError = `couldn't play this file: ${e}`;
+    }
+  }
+
+  function pick(s: SampleRow, audition = false) {
+    stop();
+    playError = null;
+    selected = s;
+    if (audition) play(s);
+  }
+
+  // Space plays or stops the picked sample; Up and Down pick the row above or below and play it.
+  function onKey(e: KeyboardEvent) {
+    if (!inDesktopApp() || (e.target instanceof Element && e.target.closest('input, select, textarea'))) return;
+    if (e.key === ' ' && selected) {
+      e.preventDefault(); // else the focused row's button would click, or the page scroll
+      if (playing) stop();
+      else play(selected);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const rows = shown.slice(0, MAX_ROWS);
+      if (rows.length === 0) return;
+      e.preventDefault();
+      const i = selected ? rows.indexOf(selected) : -1;
+      const next = rows[Math.min(rows.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+      if (next === selected) return;
+      pick(next, true);
+      tick().then(() => document.querySelector('tbody tr[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+    }
+  }
+
+  $effect(() => () => {
+    stop();
+    ctx?.close();
+  });
 </script>
 
 <svelte:head><title>Library · sample-shepherd</title></svelte:head>
+<svelte:window onkeydown={onKey} />
 
 <div class="grid h-screen grid-cols-[14rem_1fr_18rem] grid-rows-[auto_1fr]">
   <header class="col-span-3 flex flex-wrap items-center gap-4 border-b border-rule px-6 py-3">
@@ -50,6 +154,19 @@
     </select>
     <p class="label ml-auto" aria-live="polite">{shown.length} of {samples.length} samples</p>
     {#if data.error}<p class="basis-full text-sm text-signal" role="alert">{data.error}</p>{/if}
+    {#if inDesktopApp()}
+      <form class="flex basis-full flex-wrap items-center gap-3 text-sm" onsubmit={index}>
+        <label class="flex items-center gap-2">Library folder <input class="field w-72" bind:value={libraryDir} placeholder="a Fourier master, only read" /></label>
+        <button class="btn" disabled={!libraryDir.trim() || indexing}>{indexing ? 'Indexing…' : 'Index'}</button>
+        {#if indexing && indexProgress}
+          <p role="status">{indexProgress.done} of {indexProgress.total} files read, {formatSize(indexProgress.bytes)}</p>
+          <button type="button" class="border border-rule px-2 py-1" disabled={stopping}
+            onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+        {/if}
+        {#if indexError}<p class="text-signal" role="alert">{indexError}</p>{/if}
+        {#if killed}<p class="text-signal" role="alert">The CLI didn't stop within 10 seconds, so it was ended.</p>{/if}
+      </form>
+    {/if}
   </header>
 
   <nav class="overflow-auto border-r border-rule py-2 font-mono text-xs" aria-label="Folders">
@@ -93,7 +210,7 @@
       <tbody>
         {#each shown.slice(0, MAX_ROWS) as s (s.path)}
           <tr class="h-7 border-b border-rule hover:bg-panel" class:bg-panel={selected === s} title={s.path} aria-selected={selected === s}>
-            <td><button class="w-full text-left" onclick={() => (selected = s)}>{s.path.split('/').at(-1)}</button></td>
+            <td><button class="w-full text-left" onclick={() => pick(s)}>{s.path.split('/').at(-1)}</button></td>
             <td>
               {#if paletteFor(s.category)}<span class="mr-2 inline-block h-2 w-2" style:background="var(--color-cat-{paletteFor(s.category)})"></span>{/if}{s.category ?? '-'}
             </td>
@@ -122,6 +239,14 @@
         <p class="text-signal" role="alert">{wave.error}</p>
       {:else if !inDesktopApp()}
         <p class="label">The waveform shows in the desktop app.</p>
+      {/if}
+      {#if inDesktopApp()}
+        <div class="mt-2 flex items-center gap-3">
+          <button class="field" class:text-signal={playing} aria-pressed={playing}
+            onclick={() => (playing ? stop() : selected && play(selected))}>Play</button>
+          <p class="label">Space plays. Up and Down play the next.</p>
+        </div>
+        {#if playError}<p class="mt-2 text-signal" role="alert">{playError}</p>{/if}
       {/if}
       <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
         <dt class="label">Category</dt><dd>{selected.category ?? '-'}</dd>

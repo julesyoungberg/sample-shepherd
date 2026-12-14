@@ -9,10 +9,10 @@ export type CliRun = { text: string; error: string | null };
 // Runs one read-only CLI command through the shell (see src-tauri/src/main.rs) and returns
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
-// `onEvent` gets each event as the CLI writes it; only commands the shell streams (device_listing) send any.
-// `args` are the shell command's own arguments (plan's export and used CSV).
+// `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing) send any.
+// `args` are the shell command's own arguments (the library folder; plan's export and used CSV).
 export async function runCli(
-  command: 'library_ls' | 'device_listing' | 'plan' | 'device_info' | 'tools',
+  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'device_info' | 'tools',
   recorded: string,
   onEvent?: (e: CliEvent) => void,
   args?: Record<string, unknown>,
@@ -61,5 +61,17 @@ export async function readPeaks(path: string): Promise<{ peaks: number[][] | nul
     return { peaks: await tauri.core.invoke<number[][]>('peaks', { path }), error: null };
   } catch (e) {
     return { peaks: null, error: String(e) };
+  }
+}
+
+// Audition: the sample's file as bytes, read by the shell (`audio` in src-tauri/src/main.rs)
+// for the webview to decode and play. A plain browser has no files to read, so gets null.
+export async function readAudio(path: string): Promise<{ bytes: ArrayBuffer | null; error: string | null }> {
+  const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
+  if (!tauri) return { bytes: null, error: null };
+  try {
+    return { bytes: await tauri.core.invoke<ArrayBuffer>('audio', { path }), error: null };
+  } catch (e) {
+    return { bytes: null, error: String(e) };
   }
 }

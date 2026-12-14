@@ -1,4 +1,4 @@
-From 3078ceb551eaf64869932c4768083f741676876b Mon Sep 17 00:00:00 2001
+From 63b3eb89e3685a38ee30897bdce4b7af31570794 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 8 Dec 2026 08:20:33 +0000
 Subject: [PATCH] Note and key tags: a file name says the note or key it plays
@@ -54,7 +54,7 @@ index 7480044..d260311 100644
  
  - **When**: a DRUMLOOPS loop, at the folder tempo, not named fill / roll / intro / outro /
 diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
-index 58033aa..65e99d4 100644
+index 216510b..5effbe5 100644
 --- a/src/fourier/packs/curate.py
 +++ b/src/fourier/packs/curate.py
 @@ -61,7 +61,7 @@ from .curate_config import NAME_PHRASES, NAME_EXCLUDE_WORDS, NAME_SUPPORT_FULL,
@@ -104,7 +104,7 @@ index 58033aa..65e99d4 100644
              if pstem == base or any(pstem == kth(k) for k in range(2, 12)):
                  return prev_name
          else:
-@@ -6098,6 +6102,49 @@ def _retuned_stem(stem, retune, bare=False):
+@@ -6111,6 +6115,49 @@ def _retuned_stem(stem, retune, bare=False):
      return stem
  
  
@@ -154,7 +154,7 @@ index 58033aa..65e99d4 100644
  def _renoted_stem(stem, midi):
      """A name whose note the audio contradicts (_check_name_pitches) says the note the file
      plays: its last note token becomes `midi`'s ("Pad_G3" playing a G#: "Pad_G#3")."""
-@@ -6919,7 +6966,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+@@ -6929,7 +6976,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
      _fb = _fallback(session)                    # without Sononym: names read with bare notes
  
      def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
@@ -163,7 +163,7 @@ index 58033aa..65e99d4 100644
          b = os.path.basename(src); stem, ext = os.path.splitext(b)
          _was = _note_word(stem, bare=_fb) if (_fb and root_src is not None and retune is not None) else None
          if renote is not None:
-@@ -6932,7 +6979,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+@@ -6942,7 +6989,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
          # retuned file whose name now says C, beside another C, says the note it was: "_from-as",
          # not a number that reads as an octave)
          taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
@@ -173,7 +173,7 @@ index 58033aa..65e99d4 100644
  
          try:
              _wide = sf.info(src).channels > 2      # folded to stereo (exporter.fold_to_stereo)
-@@ -7042,6 +7090,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+@@ -7052,6 +7100,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
                                    else rec[i].get("tune"),
                                    bpm=rec[i].get("bpm") if cfg["kind"] == "loop" else None,
                                    renote=rec[i].get("renote"),

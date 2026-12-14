@@ -117,6 +117,58 @@ test("in the desktop window the inspector draws the file's waveform, or says why
   expect(await page.evaluate(() => (window as any).peakPaths)).toEqual(['/lib/KICKS/A.wav', '/lib/KICKS/B.wav']);
 });
 
+test('in the desktop window Space plays the picked sample, and Up and Down pick and play the next', async ({ page }) => {
+  const rowFor = (path: string) => ({ v: 1, type: 'row', kind: 'sample', path, folder: 'KICKS', category: 'KICKS',
+    duration: 2, sample_rate: 8000, channels: 1, size: 32044, sha256: 'x', rating: null });
+  const result = { v: 1, type: 'result', ok: true, exit: 0, summary: { samples: 3, root: '/lib' } };
+  const stream = [rowFor('KICKS/A.wav'), rowFor('KICKS/B.wav'), rowFor('KICKS/C.wav'), result].map((e) => JSON.stringify(e)).join('\n');
+  await page.addInitScript((stream) => {
+    // Two seconds of 8 kHz 16-bit mono silence: long enough to still be playing when checked.
+    const wav = () => {
+      const n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2));
+      const tag = (o: number, s: string) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+      tag(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); tag(8, 'WAVEfmt '); b.setUint32(16, 16, true);
+      b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true);
+      b.setUint16(32, 2, true); b.setUint16(34, 16, true); tag(36, 'data'); b.setUint32(40, n * 2, true);
+      return b.buffer;
+    };
+    const w = window as any;
+    w.audioPaths = [];
+    w.__TAURI__ = { core: { invoke: async (cmd: string, args: { path: string }) => {
+      if (cmd === 'peaks') return [[0.5]];
+      if (cmd !== 'audio') return stream;
+      w.audioPaths.push(args.path);
+      return args.path.endsWith('C.wav') ? Promise.reject("couldn't read /lib/KICKS/C.wav: gone") : wav();
+    } } };
+  }, stream);
+  await page.goto('/library');
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByRole('button', { name: 'A.wav' }).click();
+  const play = inspector.getByRole('button', { name: 'Play' });
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page).filter({ hasText: 'B.wav' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('C.wav');
+  await expect(inspector.getByRole('alert')).toHaveText("couldn't read /lib/KICKS/C.wav: gone");
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ArrowUp');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+
+  // Typing in the filter doesn't audition.
+  await page.getByLabel('Filter').fill('wav');
+  await page.getByLabel('Filter').press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+  expect(await page.evaluate(() => (window as any).audioPaths)).toEqual(['/lib/KICKS/A.wav', '/lib/KICKS/B.wav', '/lib/KICKS/C.wav', '/lib/KICKS/B.wav']);
+});
+
 // In the desktop window the screen asks the Tauri shell to run `library ls`. Stand in for the shell's invoke.
 const shell = (page: Page, answer: { stream?: string; reject?: string }) =>
   page.addInitScript((a) => {
@@ -151,4 +203,41 @@ test("the CLI's error, or why it couldn't run or finish, shows on the screen", a
   await shell(killed, { stream: JSON.stringify(row) + '\n' });
   await killed.goto('/library');
   await expect(killed.getByRole('alert')).toHaveText('sample-shepherd stopped before it finished');
+});
+
+test('in the desktop window Index scans the folder, shows progress, can stop, and lists again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    const row = { v: 1, type: 'row', kind: 'sample', path: 'KICKS/NEW.wav', folder: 'KICKS', category: 'KICKS',
+      duration: 0.5, sample_rate: 44100, channels: 1, size: 44144, sha256: 'x', rating: null };
+    const result = { v: 1, type: 'result', ok: true, exit: 0, summary: {} };
+    const stopped = { v: 1, type: 'error', code: 'stopped', msg: 'stopped. Rerun to go on.', exit: 130 };
+    let indexed = false;
+    let finish = () => {};
+    w.calls = [];
+    const invoke = async (cmd: string, args?: { library?: string; onEvent?: { onmessage: (line: string) => void } }) => {
+      w.calls.push(cmd === 'library_index' ? `${cmd} ${args?.library}` : cmd);
+      if (cmd === 'library_ls') return [...(indexed ? [row] : []), result].map((e) => JSON.stringify(e)).join('\n');
+      if (cmd === 'cancel') { finish(); return false; }
+      // library_index: one file read, then wait for Stop, like a long scan.
+      args?.onEvent?.onmessage(JSON.stringify({ v: 1, type: 'progress', done: 1, total: 3, bytes: 2048, eta_s: 2 }));
+      await new Promise<void>((r) => (finish = r));
+      indexed = true;
+      return JSON.stringify(stopped);
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/library');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Index' })).toBeDisabled();
+  await page.getByLabel('Library folder').fill('/masters/main');
+  await page.getByRole('button', { name: 'Index' }).click();
+  await expect(page.getByRole('status')).toHaveText('1 of 3 files read, 2 KiB');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('alert')).toHaveText('stopped. Rerun to go on.');
+  // The files read before Stop are kept, so the table lists them.
+  await expect(rows(page)).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).calls)).toEqual(['library_ls', 'library_index /masters/main', 'cancel', 'library_ls']);
+  await page.reload();
+  await expect(page.getByLabel('Library folder')).toHaveValue('/masters/main');
 });

@@ -2,8 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // The fixtures: src/lib/fixtures/device-listing.jsonl, a recorded `device listing --json` run
 // on the fake device holding the plan fixture's device files plus three outside any synced
-// folder; plan.jsonl, which marks 2 used samples and 2 deletes among them; and
-// device-info.jsonl, a recorded `device info` run on that fake device with a 4 MiB +Drive.
+// folder; plan.jsonl, which the Plan screen's Make plan shows in a browser, marking 2 used
+// samples and 2 deletes among them; and device-info.jsonl, a recorded `device info` run on that fake device with a 4 MiB +Drive.
 const box = async (l: Locator) => {
   const b = await l.boundingBox();
   if (!b) throw new Error(`${l} isn't drawn`);
@@ -30,9 +30,16 @@ test('the map draws every sample, grouped by folder and sized by bytes', async (
   expect(errors).toEqual([]);
 });
 
-test('samples a project uses and ones the plan deletes are marked', async ({ page }) => {
+test('nothing is marked until a plan is made, then the plan marks the map', async ({ page }) => {
   await page.goto('/device');
   const map = page.getByRole('region', { name: '+Drive map' });
+  await expect(map.getByRole('img')).toHaveCount(12);
+  await expect(map.getByRole('img', { name: /used by a project|the plan deletes it/ })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Make a plan' }).click();
+  await page.getByLabel('Export folder').fill('/exports/digitakt');
+  await page.getByRole('button', { name: 'Make plan' }).click();
+  await page.getByRole('link', { name: 'See it on the Device screen' }).click();
   await expect(map.getByRole('img', { name: /used by a project/ })).toHaveCount(2);
   await expect(map.getByRole('img', { name: /the plan deletes it/ })).toHaveCount(2);
   // An excluded delete stays on the device, so it isn't marked.

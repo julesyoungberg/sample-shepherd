@@ -751,7 +751,8 @@ def cmd_library_index(cfg, a) -> int:
     def progress(done, total, read, eta_s):
         a.events.emit("progress", done=done, total=total, bytes=read, eta_s=eta_s)
 
-    c = library.index(root, db, ch, ratings, progress)
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+    c = library.index(root, db, ch, ratings, progress, stop)
     a.events.summary.update(c)
     for s in ch.skipped:
         _err(f"skipped {s}")
