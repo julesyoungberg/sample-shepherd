@@ -30,9 +30,14 @@ def load(path: Path) -> dict[str, str]:
         raise ValueError(f"{path}: can't read it as JSON ({e})") from None
     if not isinstance(man, dict) or not isinstance(man.get("categories"), dict):
         raise ValueError(f"{path}: not a Fourier master manifest (no 'categories')")
+    bad = ValueError(f"{path}: not a Fourier master manifest (a category or entry isn't an object)")
     out: dict[str, str] = {}
     for cat, c in man["categories"].items():
+        if not isinstance(c or {}, dict) or not isinstance((c or {}).get("entries") or [], list):
+            raise bad
         for e in (c or {}).get("entries") or []:
+            if not isinstance(e, dict):
+                raise bad
             if e.get("src"):
                 out.setdefault(e["src"], f"{cat}/{e.get('out') or e['src'].rsplit('/', 1)[-1]}")
     return out

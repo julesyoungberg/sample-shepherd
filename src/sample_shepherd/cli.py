@@ -262,10 +262,11 @@ def cmd_organize_diff(cfg, a) -> int:
     for cat, (b, n) in summary["categories"].items():
         if b != n:
             _out(f"  {cat}: {b} -> {n}")
-    for c in changes[: a.show]:
+    show = max(a.show, 0)
+    for c in changes[:show]:
         _out(f"  {c.change:8} {c.before or '-'} -> {c.after or '-'}")
-    if len(changes) > a.show:
-        _out(f"  ... and {len(changes) - a.show} more")
+    if len(changes) > show:
+        _out(f"  ... and {len(changes) - show} more")
     return 0
 
 

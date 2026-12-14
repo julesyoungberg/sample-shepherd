@@ -289,17 +289,18 @@ def test_organize_diff_streams_what_moved(run_json, tmp_path):
                                      "PADS": [("a/p1.wav", "p1.wav")]})
     code, evs, err = run_json("organize", "diff", str(old), str(new / "manifest.json"))
     assert code == 0, err
-    rows = sorted((r["change"], r["src"], r["before"], r["after"]) for r in evs if r["type"] == "row")
-    assert rows == [("added", "a/p1.wav", None, "PADS/p1.wav"),
-                    ("moved", "a/s1.wav", "SNARES/s1.wav", "KICKS/soft/s1.wav"),
-                    ("removed", "a/k2.wav", "KICKS/hard/k2.wav", None)]
+    rows = [(r["change"], r["src"], r["before"], r["after"]) for r in evs if r["type"] == "row"]
+    assert rows == [("removed", "a/k2.wav", "KICKS/hard/k2.wav", None),
+                    ("added", "a/p1.wav", None, "PADS/p1.wav"),
+                    ("moved", "a/s1.wav", "SNARES/s1.wav", "KICKS/soft/s1.wav")]
     assert evs[-1]["summary"] == {
         "moved": 1, "added": 1, "removed": 1, "unchanged": 1,
         "categories": {"KICKS": [2, 2], "PADS": [0, 1], "SNARES": [1, 0]}}
 
 
-def test_organize_diff_refuses_a_file_that_is_not_a_manifest(run_json, tmp_path):
-    (tmp_path / "x.json").write_text("{}")
+@pytest.mark.parametrize("text", ['{}', '{"categories": {"K": {"entries": ["x"]}}}'])
+def test_organize_diff_refuses_a_file_that_is_not_a_manifest(run_json, tmp_path, text):
+    (tmp_path / "x.json").write_text(text)
     old = _master(tmp_path / "old", {})
     code, evs, _ = run_json("organize", "diff", str(old), str(tmp_path / "x.json"))
     assert code != 0 and evs[-1]["type"] == "error" and "not a Fourier master manifest" in evs[-1]["msg"]
