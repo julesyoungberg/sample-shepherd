@@ -103,6 +103,27 @@ fn stop(child: &Mutex<Child>, grace: Duration) -> bool {
 #[derive(Default)]
 struct Running(Mutex<Option<(Arc<Mutex<Child>>, Duration)>>);
 
+impl Running {
+    /// Takes the slot unless another command holds it. A second streamed command started
+    /// meanwhile (the device lock refuses it) must not take Stop away from a running sync.
+    fn claim(&self, child: &Arc<Mutex<Child>>, grace: Duration) -> bool {
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some((child.clone(), grace));
+        true
+    }
+
+    /// Empties the slot only if it still holds `child`.
+    fn release(&self, child: &Arc<Mutex<Child>>) {
+        let mut slot = self.0.lock().unwrap();
+        if slot.as_ref().is_some_and(|(held, _)| Arc::ptr_eq(held, child)) {
+            *slot = None;
+        }
+    }
+}
+
 /// Runs `sample-shepherd --json <args>` off the main thread, so the window stays responsive.
 /// With `events`, each event line is also sent to the webview as it arrives, and the command
 /// is the one `cancel` stops, waiting up to its grace period.
@@ -111,7 +132,7 @@ async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Chan
     let args: Vec<String> = ["--json".to_string()].into_iter().chain(args).collect();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let stoppable = events.is_some();
+        let mut claimed = None;
         let out = run(
             &program,
             &args,
@@ -123,12 +144,14 @@ async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Chan
             },
             |child| {
                 if let Some((_, grace)) = &events {
-                    *app.state::<Running>().0.lock().unwrap() = Some((child, *grace));
+                    if app.state::<Running>().claim(&child, *grace) {
+                        claimed = Some(child);
+                    }
                 }
             },
         );
-        if stoppable {
-            app.state::<Running>().0.lock().unwrap().take();
+        if let Some(child) = claimed {
+            app.state::<Running>().release(&child);
         }
         out
     })
@@ -177,10 +200,16 @@ fn plan_args(data: &Path, export: &str, used: Option<&str>) -> Result<Vec<String
 async fn plan(app: tauri::AppHandle, export: String, used: Option<String>) -> Result<String, String> {
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let args = plan_args(&data, &export, used.as_deref())?;
-    // `sync` resumes by skipping what its log lists as done, matched by device path, so an
-    // old plan's log could skip a new plan's upload. A new plan starts a new log.
-    let _ = std::fs::remove_file(data.join("plan-log.csv"));
-    run_cli(&app, args, None).await
+    let written = || std::fs::metadata(data.join("plan.csv")).and_then(|m| m.modified()).ok();
+    let before = written();
+    let out = run_cli(&app, args, None).await;
+    // `sync` skips what its log lists as done, by device path, and only deletes once every
+    // upload is logged as done. An old plan's log could skip a new plan's upload, or let its
+    // deletes run early, so a new plan starts a new log. A failed plan keeps the old one's.
+    if written() != before {
+        let _ = std::fs::remove_file(data.join("plan-log.csv"));
+    }
+    out
 }
 
 /// How many deletes the plan CSV holds. `action` is its first column and never quoted.
@@ -252,6 +281,21 @@ async fn peaks(path: String) -> Result<Vec<Vec<f32>>, String> {
     .map_err(|e| e.to_string())?
 }
 
+// Audition in the Library inspector: the sample's bytes, for the webview to decode and play.
+// Only reads, and only the audio files the library indexes (`AUDIO` in util.py).
+#[tauri::command]
+async fn audio(path: String) -> Result<tauri::ipc::Response, String> {
+    let lower = path.to_lowercase();
+    if ![".wav", ".aif", ".aiff", ".flac"].iter().any(|ext| lower.ends_with(ext)) {
+        return Err("only WAV, AIFF and FLAC files play here".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("couldn't read {path}: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // The Stop button. The stopped command then ends with the CLI's `stopped` error event.
 // Returns whether the CLI had to be killed, so the screen can say so.
 #[tauri::command]
@@ -265,14 +309,14 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, sync_deletes, sync, device_info, tools, peaks, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, sync_deletes, sync, device_info, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{cli, plan_args, run, stop, sync_args};
+    use super::{cli, plan_args, run, stop, sync_args, Running};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use std::path::{Path, PathBuf};
@@ -373,6 +417,23 @@ mod tests {
         assert_eq!(sync_args(data, None, None).unwrap(), ["sync", "--plan", &plan]);
         assert!(sync_args(data, Some("/used.csv"), Some(0)).is_err());
         std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_second_run_does_not_clear_the_first_ones_stop() {
+        let spawn = || Arc::new(Mutex::new(std::process::Command::new("true").spawn().unwrap()));
+        let (sync, listing) = (spawn(), spawn());
+        let running = Running::default();
+        assert!(running.claim(&sync, Duration::from_secs(300)));
+        assert!(!running.claim(&listing, Duration::from_secs(10)));
+        running.release(&listing);
+        let held = running.0.lock().unwrap().clone().expect("the sync still holds Stop");
+        assert!(Arc::ptr_eq(&held.0, &sync));
+        running.release(&sync);
+        assert!(running.0.lock().unwrap().is_none());
+        for c in [sync, listing] {
+            let _ = c.lock().unwrap().wait();
+        }
     }
 
     #[test]

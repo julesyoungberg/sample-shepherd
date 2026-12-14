@@ -2,13 +2,11 @@
   import { onMount } from 'svelte';
   import { formatSize, paletteFor } from '$lib/library';
   import { driveMap, folderCategory, marksFrom, parseDrive, parseListing } from '$lib/device';
-  import { parsePlan } from '$lib/plan';
+  import { latestPlan } from '$lib/plan';
   import { runCli, stopCli } from '$lib/sidecar';
   import type { ProgressEvent } from '$lib/events';
   import listingFixture from '$lib/fixtures/device-listing.jsonl?raw';
   import infoFixture from '$lib/fixtures/device-info.jsonl?raw';
-  // shortcut: a recorded `plan-edit --json` run marks the map; run it through the shell once the app can pick a plan CSV.
-  import planFixture from '$lib/fixtures/plan.jsonl?raw';
 
   // Loaded here rather than in a load function, so the screen can show the listing's progress meanwhile.
   let data = $state<{ listing: string; info: string; errors: string[] } | null>(null);
@@ -25,7 +23,7 @@
   });
   let { rows, summary } = $derived(parseListing(data?.listing ?? ''));
   // shortcut: one positioned element per sample; move to canvas (as the plan says) once a full drive's 10,000+ cells feel slow.
-  let bars = $derived(driveMap(rows, marksFrom(parsePlan(planFixture).rows)));
+  let bars = $derived(driveMap(rows, marksFrom(latestPlan.rows)));
   let drive = $derived(parseDrive(data?.info ?? ''));
   const color = (name: string) => {
     const p = paletteFor(folderCategory(name));
@@ -68,6 +66,7 @@
     <p class="mt-3 text-xs">
       One cell per sample, its width its bytes. <span class="ml-2 inline-block h-3 w-3 align-middle outline-2 outline-ink"></span> a project uses it;
       <span class="ml-2 hatch-delete inline-block h-3 w-3 align-middle"></span> the plan deletes it.
+      {#if !latestPlan.rows.length}<a class="ml-2" href="/plan">Make a plan</a> to see these.{/if}
     </p>
     <section class="mt-3 space-y-2 font-mono text-xs" aria-label="+Drive map">
       {#each bars as b (b.name)}
