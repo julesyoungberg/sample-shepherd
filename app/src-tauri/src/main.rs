@@ -98,37 +98,60 @@ fn stop(child: &Mutex<Child>, grace: Duration) -> bool {
     true
 }
 
-/// The command the user can stop, while it runs. One is enough: the CLI's device lock already
-/// refuses a second device command.
+/// The command the user can stop, while it runs, and how long `cancel` waits for it to stop
+/// before killing it. One is enough: the CLI's device lock already refuses a second device command.
 #[derive(Default)]
-struct Running(Mutex<Option<Arc<Mutex<Child>>>>);
+struct Running(Mutex<Option<(Arc<Mutex<Child>>, Duration)>>);
+
+impl Running {
+    /// Takes the slot unless another command holds it. A second streamed command started
+    /// meanwhile (the device lock refuses it) must not take Stop away from a running sync.
+    fn claim(&self, child: &Arc<Mutex<Child>>, grace: Duration) -> bool {
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some((child.clone(), grace));
+        true
+    }
+
+    /// Empties the slot only if it still holds `child`.
+    fn release(&self, child: &Arc<Mutex<Child>>) {
+        let mut slot = self.0.lock().unwrap();
+        if slot.as_ref().is_some_and(|(held, _)| Arc::ptr_eq(held, child)) {
+            *slot = None;
+        }
+    }
+}
 
 /// Runs `sample-shepherd --json <args>` off the main thread, so the window stays responsive.
-/// With `events`, each event line is also sent to the webview as it arrives.
-/// A streamed command (`events`) is also the one `cancel` stops.
-async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<Channel<String>>) -> Result<String, String> {
+/// With `events`, each event line is also sent to the webview as it arrives, and the command
+/// is the one `cancel` stops, waiting up to its grace period.
+async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Channel<String>, Duration)>) -> Result<String, String> {
     let program = cli(app.path().resource_dir().ok().as_deref());
     let args: Vec<String> = ["--json".to_string()].into_iter().chain(args).collect();
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let stoppable = events.is_some();
+        let mut claimed = None;
         let out = run(
             &program,
             &args,
             |line| {
-                if let Some(ch) = &events {
+                if let Some((ch, _)) = &events {
                     // A closed channel (the screen was left) doesn't stop the command.
                     let _ = ch.send(line.to_string());
                 }
             },
             |child| {
-                if stoppable {
-                    *app.state::<Running>().0.lock().unwrap() = Some(child);
+                if let Some((_, grace)) = &events {
+                    if app.state::<Running>().claim(&child, *grace) {
+                        claimed = Some(child);
+                    }
                 }
             },
         );
-        if stoppable {
-            app.state::<Running>().0.lock().unwrap().take();
+        if let Some(child) = claimed {
+            app.state::<Running>().release(&child);
         }
         out
     })
@@ -149,7 +172,8 @@ async fn library_index(app: tauri::AppHandle, library: String, on_event: Channel
     if library.trim().is_empty() {
         return Err("pick the library folder to index".into());
     }
-    run_cli(&app, vec!["library".into(), "index".into(), library], Some(on_event)).await
+    // An index reads one file at a time, so 10 s is plenty to stop.
+    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Duration::from_secs(10)))).await
 }
 
 // The CLI reads the device under its lock. The listing CSV it must write goes in the app's
@@ -159,7 +183,8 @@ async fn device_listing(app: tauri::AppHandle, on_event: Channel<String>) -> Res
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&data).map_err(|e| format!("couldn't create {}: {e}", data.display()))?;
     let out = data.join("device-listing.csv").to_string_lossy().into_owned();
-    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some(on_event)).await
+    // A listing reads one folder at a time, so 10 s is plenty; past that the device has likely stopped answering.
+    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some((on_event, Duration::from_secs(10)))).await
 }
 
 /// `plan`'s arguments: the listing `device_listing` wrote, the export the user picked, and the
@@ -185,7 +210,61 @@ fn plan_args(data: &Path, export: &str, used: Option<&str>) -> Result<Vec<String
 #[tauri::command]
 async fn plan(app: tauri::AppHandle, export: String, used: Option<String>) -> Result<String, String> {
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    run_cli(&app, plan_args(&data, &export, used.as_deref())?, None).await
+    let args = plan_args(&data, &export, used.as_deref())?;
+    let written = || std::fs::metadata(data.join("plan.csv")).and_then(|m| m.modified()).ok();
+    let before = written();
+    let out = run_cli(&app, args, None).await;
+    // `sync` skips what its log lists as done, by device path, and only deletes once every
+    // upload is logged as done. An old plan's log could skip a new plan's upload, or let its
+    // deletes run early, so a new plan starts a new log. A failed plan keeps the old one's.
+    if written() != before {
+        let _ = std::fs::remove_file(data.join("plan-log.csv"));
+    }
+    out
+}
+
+/// How many deletes the plan CSV holds. `action` is its first column and never quoted.
+/// shortcut: counts lines, so a quoted path with a newline in it could miscount; parse the CSV if paths like that ever appear.
+fn plan_deletes(plan: &str) -> usize {
+    plan.lines().filter(|l| l.starts_with("delete,")).count()
+}
+
+/// `sync`'s arguments, for the plan the Plan screen last wrote. Deletes only go ahead (`--yes`)
+/// when the user typed back the plan's number of deletes, and with the used CSV, which the CLI
+/// checks again before each one. With nothing typed, only uploads.
+fn sync_args(data: &Path, used: Option<&str>, typed_deletes: Option<usize>) -> Result<Vec<String>, String> {
+    let plan = data.join("plan.csv");
+    let text = std::fs::read_to_string(&plan).map_err(|_| "make a plan on the Plan screen first".to_string())?;
+    let deletes = plan_deletes(&text);
+    let mut args = vec!["sync".into(), "--plan".into(), plan.to_string_lossy().into_owned()];
+    match typed_deletes {
+        None if deletes > 0 => args.push("--no-delete".into()),
+        None => {}
+        Some(n) if n != deletes || deletes == 0 => return Err(format!("you typed {n}, but this plan deletes {deletes} files")),
+        Some(_) => {
+            let used = used.filter(|u| !u.trim().is_empty()).ok_or("deleting needs the used samples CSV the plan was made with")?;
+            args.extend(["--used".into(), used.into(), "--yes".into()]);
+        }
+    }
+    Ok(args)
+}
+
+// The Sync screen asks for this number typed back before it lets the plan delete.
+#[tauri::command]
+fn sync_deletes(app: tauri::AppHandle) -> Result<usize, String> {
+    let plan = app.path().app_data_dir().map_err(|e| e.to_string())?.join("plan.csv");
+    let text = std::fs::read_to_string(&plan).map_err(|_| "make a plan on the Plan screen first".to_string())?;
+    Ok(plan_deletes(&text))
+}
+
+// The only command that writes to the device. The CLI takes the device lock, never overwrites,
+// and checks each delete against the used CSV again.
+#[tauri::command]
+async fn sync(app: tauri::AppHandle, used: Option<String>, deletes: Option<usize>, on_event: Channel<String>) -> Result<String, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    // Stop waits for the file being sent to finish, so the grace period is longer than one
+    // file's transfer: a minute of 24-bit stereo takes about 4 minutes at the measured 77 KB/s.
+    run_cli(&app, sync_args(&data, used.as_deref(), deletes)?, Some((on_event, Duration::from_secs(300)))).await
 }
 
 #[tauri::command]
@@ -239,23 +318,22 @@ async fn audio(path: String) -> Result<tauri::ipc::Response, String> {
 #[tauri::command]
 async fn cancel(app: tauri::AppHandle) -> bool {
     let running = app.state::<Running>().0.lock().unwrap().clone();
-    let Some(child) = running else { return false };
-    // Off the main thread: it waits up to the grace period. A listing reads one folder
-    // at a time and an index one file, so 10 s is plenty; past that the device has likely stopped answering.
-    tauri::async_runtime::spawn_blocking(move || stop(&child, Duration::from_secs(10))).await.unwrap_or(false)
+    let Some((child, grace)) = running else { return false };
+    // Off the main thread: it waits up to the grace period.
+    tauri::async_runtime::spawn_blocking(move || stop(&child, grace)).await.unwrap_or(false)
 }
 
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, device_info, export_check, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{cli, plan_args, run, stop};
+    use super::{cli, plan_args, run, stop, sync_args, Running};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use std::path::{Path, PathBuf};
@@ -336,6 +414,43 @@ mod tests {
         assert!(!plan_args(data, "/exp", Some(" ")).unwrap().contains(&"--used".to_string()));
         assert!(plan_args(data, " ", None).is_err());
         std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn sync_deletes_only_with_the_count_typed_back_and_the_used_csv() {
+        let dir = std::env::temp_dir().join(format!("sync-args-test-{}", std::process::id()));
+        let data = dir.as_path();
+        std::fs::create_dir_all(data).unwrap();
+        assert!(sync_args(data, None, None).unwrap_err().contains("Plan screen"));
+        let plan = data.join("plan.csv");
+        std::fs::write(&plan, "action,device_path,local_path,size,reason,hash\nupload,/K,/k.wav,1,,\ndelete,/A,,1,old,\ndelete,/B,,1,old,\nskip-exists,/C,/c.wav,1,,\n").unwrap();
+        let plan = plan.to_string_lossy().into_owned();
+        assert_eq!(sync_args(data, Some("/used.csv"), None).unwrap(), ["sync", "--plan", &plan, "--no-delete"]);
+        assert_eq!(sync_args(data, Some("/used.csv"), Some(2)).unwrap(), ["sync", "--plan", &plan, "--used", "/used.csv", "--yes"]);
+        assert!(sync_args(data, Some("/used.csv"), Some(3)).unwrap_err().contains("deletes 2"));
+        assert!(sync_args(data, Some(" "), Some(2)).unwrap_err().contains("used"));
+        // A plan with no deletes needs nothing typed.
+        std::fs::write(data.join("plan.csv"), "action,device_path,local_path,size,reason,hash\nupload,/K,/k.wav,1,,\n").unwrap();
+        assert_eq!(sync_args(data, None, None).unwrap(), ["sync", "--plan", &plan]);
+        assert!(sync_args(data, Some("/used.csv"), Some(0)).is_err());
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_second_run_does_not_clear_the_first_ones_stop() {
+        let spawn = || Arc::new(Mutex::new(std::process::Command::new("true").spawn().unwrap()));
+        let (sync, listing) = (spawn(), spawn());
+        let running = Running::default();
+        assert!(running.claim(&sync, Duration::from_secs(300)));
+        assert!(!running.claim(&listing, Duration::from_secs(10)));
+        running.release(&listing);
+        let held = running.0.lock().unwrap().clone().expect("the sync still holds Stop");
+        assert!(Arc::ptr_eq(&held.0, &sync));
+        running.release(&sync);
+        assert!(running.0.lock().unwrap().is_none());
+        for c in [sync, listing] {
+            let _ = c.lock().unwrap().wait();
+        }
     }
 
     #[test]

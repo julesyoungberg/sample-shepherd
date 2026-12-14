@@ -48,18 +48,21 @@ What exists:
   the last plan the Plan screen made in this session; with none, nothing is marked.
 - `/sync`, the Sync screen: how far a `sync --json` run got (files, bytes sent, time left
   while it runs) and how it ended: the counts and log path when done, the resume note when
-  stopped, or the CLI's error. It reads a recorded run, stopped partway, until the shell
-  can stop a command.
+  stopped, or the CLI's error. In the desktop window it runs the Plan screen's last plan
+  through the shell (`sync`), with Stop. A plan with deletes asks for their number typed
+  back before it passes `--yes` and the used CSV; with nothing typed it only uploads. In a
+  browser it shows a recorded run, stopped partway.
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
-  page (`src/lib/sidecar.ts`). `library_index` and `device_listing` also stream each event to the page as
-  it arrives, through a Tauri channel. Commands are named one by one, so the webview can only
-  run read-only ones: `library_ls`, `library_index` (which only reads the library and writes
+  page (`src/lib/sidecar.ts`). `library_index`, `device_listing` and `sync` also stream each event to the page as
+  it arrives, through a Tauri channel, and `cancel` stops them. Commands are named one by one,
+  so the webview can't run arbitrary ones: `library_ls`, `library_index` (which only reads the library and writes
   the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
-  writes the plan CSV next to it), `device_info`, `export_check` (which only reads the
-  render) and `tools`. `peaks`
+  writes the plan CSV next to it, starting a new sync log), `device_info`, `export_check` (which only reads the
+  render) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
+  `--yes` only when the typed delete count matches the plan (`sync_deletes` gives the count). `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
 
