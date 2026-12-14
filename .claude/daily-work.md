@@ -514,3 +514,21 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
   (asked 2026-12-06, still open).
 - Budget: 30, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-13 (Sunday, weekend run)
+
+- Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Index the library from the Library screen". In the desktop window the
+  Library screen takes a folder, runs `library index` through the shell's new
+  `library_index` command with progress and Stop, then lists again. `library index` now
+  takes the stop line: it stops after the file in flight and keeps what it read. Also
+  dropped the plan's open question on the license (GPL-3.0-or-later is in LICENSE).
+- Skipped: a dry run before indexing (it writes only the index), a folder picker (waits on
+  the dialog plugin question), a real-window check under Xvfb.
+- State found: tests green on main. PRs #67 to #70, #73 and #74 and issue #66 belong to
+  other threads; left alone.
+- Next: the Organize screen (needs a "what moved" summary from `organize build`, a CLI
+  piece the plan doesn't spec yet); the Settings screen.
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.
