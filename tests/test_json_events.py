@@ -271,3 +271,35 @@ def test_ingest_dry_run_sends_a_row_per_file(run_json, tmp_path):
     code, evs, _ = run_json("ingest", "--dry-run", str(tmp_path / "inbox"))
     rows = [e for e in evs if e["type"] == "row"]
     assert code == 0 and [(r["kind"], r["stage"], r["status"]) for r in rows] == [("ingest", "identify", "pending")]
+
+
+def _master(path, cats):
+    path.mkdir(parents=True)
+    (path / "manifest.json").write_text(json.dumps({"src_roots": ["/lib"], "categories": {
+        c: {"entries": [{"src": s, "out": o} for s, o in entries]} for c, entries in cats.items()}}))
+    return path
+
+
+def test_organize_diff_streams_what_moved(run_json, tmp_path):
+    """The Organize screen shows what a build changed: each moved, added or dropped sample and
+    the count in each category before and after."""
+    old = _master(tmp_path / "old", {"KICKS": [("a/k1.wav", "hard/k1.wav"), ("a/k2.wav", "hard/k2.wav")],
+                                     "SNARES": [("a/s1.wav", "s1.wav")]})
+    new = _master(tmp_path / "new", {"KICKS": [("a/k1.wav", "hard/k1.wav"), ("a/s1.wav", "soft/s1.wav")],
+                                     "PADS": [("a/p1.wav", "p1.wav")]})
+    code, evs, err = run_json("organize", "diff", str(old), str(new / "manifest.json"))
+    assert code == 0, err
+    rows = sorted((r["change"], r["src"], r["before"], r["after"]) for r in evs if r["type"] == "row")
+    assert rows == [("added", "a/p1.wav", None, "PADS/p1.wav"),
+                    ("moved", "a/s1.wav", "SNARES/s1.wav", "KICKS/soft/s1.wav"),
+                    ("removed", "a/k2.wav", "KICKS/hard/k2.wav", None)]
+    assert evs[-1]["summary"] == {
+        "moved": 1, "added": 1, "removed": 1, "unchanged": 1,
+        "categories": {"KICKS": [2, 2], "PADS": [0, 1], "SNARES": [1, 0]}}
+
+
+def test_organize_diff_refuses_a_file_that_is_not_a_manifest(run_json, tmp_path):
+    (tmp_path / "x.json").write_text("{}")
+    old = _master(tmp_path / "old", {})
+    code, evs, _ = run_json("organize", "diff", str(old), str(tmp_path / "x.json"))
+    assert code != 0 and evs[-1]["type"] == "error" and "not a Fourier master manifest" in evs[-1]["msg"]
