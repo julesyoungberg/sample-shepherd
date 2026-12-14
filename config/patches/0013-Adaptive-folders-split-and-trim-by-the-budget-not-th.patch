@@ -1,0 +1,125 @@
+From f58d51654bda7dc759ad651d5680b3cf17c558da Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 21:26:19 +0000
+Subject: [PATCH] Adaptive folders: split and trim by the budget, not the pool
+
+With FOLDER_ADAPTIVE and a budget well under the pool (a size budget), a
+group split by its pool (pool / FOLDER_TARGET_FILES), so FX's 12,808
+candidates became 364 folders, and each folder's floor added up to far
+more than the budget. Split a group by the files the budget gives it
+(its pool times budget / category pool, at most 1), and let the largest
+folders give way to the budget whenever folders are adaptive, not only
+in a library-scaled build.
+---
+ src/fourier/packs/curate.py | 42 +++++++++++++++++++++++--------------
+ tests/test_folder_groups.py | 17 +++++++++++++++
+ 2 files changed, 43 insertions(+), 16 deletions(-)
+
+diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
+index 58033aa..216510b 100644
+--- a/src/fourier/packs/curate.py
++++ b/src/fourier/packs/curate.py
+@@ -3977,6 +3977,17 @@ def _apply_sticky_names(clusters, category, rec, cfg):
+     return n
+ 
+ 
++def _give_way(allocs, budget):
++    """The largest folders give way until `allocs` fits `budget`, never below a file."""
++    allocs = list(allocs)
++    while sum(allocs) > budget:
++        j = max(range(len(allocs)), key=lambda j: (allocs[j], -j))
++        if allocs[j] <= 1:
++            break
++        allocs[j] -= 1
++    return allocs
++
++
+ def _split_capped_groups(groups, P, planned, ceil, fmax, rec, max_splits=6):
+     """Split (KMeans, 2) the largest group the budget would fill to `ceil` while its pool
+     holds at least twice that, until none is left or fmax folders; both halves must be
+@@ -4011,19 +4022,21 @@ def _split_capped_groups(groups, P, planned, ceil, fmax, rec, max_splits=6):
+     return groups
+ 
+ 
+-def _split_oversize(groups, P, ceil, target, min_n):
+-    """FOLDER_ADAPTIVE: a group of more than `ceil` files splits (KMeans) into about one
+-    part per `target` files, a part under `min_n` joining its nearest part (CLAP centroid),
+-    and again until none holds more than `ceil`. A group KMeans can't split (near-identical
+-    files) is cut into even runs along its first principal component."""
++def _split_oversize(groups, P, ceil, target, min_n, share=1.0):
++    """FOLDER_ADAPTIVE: a group the budget would give more than `ceil` files (`share` of
++    its pool: the budget over the category's pool, at most 1) splits (KMeans) into about
++    one part per `target` of those files, a part under `min_n` joining its nearest part
++    (CLAP centroid), and again until none would hold more than `ceil`. A group KMeans
++    can't split (near-identical files) is cut into even runs along its first principal
++    component."""
+     from sklearn.cluster import KMeans
+     out, todo = [], [list(g) for g in groups]
+     while todo:
+         g = todo.pop(0)
+-        if len(g) <= ceil:
++        if len(g) * share <= ceil:
+             out.append(g)
+             continue
+-        k = max(2, int(np.ceil(len(g) / target)))
++        k = max(2, int(np.ceil(len(g) * share / target)))
+         with _limit_threads():
+             lab = KMeans(n_clusters=k, n_init=4, random_state=CURATION_SEED).fit(P[g]).labels_
+         parts = [sorted(g[q] for q in range(len(g)) if lab[q] == c) for c in range(k)]
+@@ -6693,7 +6706,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+             log(f"{category}: {_ng - len(groups)} folder(s) under {_fmin} files merged into a neighbor")
+     if FOLDER_ADAPTIVE and _f is None:
+         _ng = len(groups)
+-        groups = _split_oversize(groups, P, ceil, FOLDER_TARGET_FILES, _fmin)
++        groups = _split_oversize(groups, P, ceil, FOLDER_TARGET_FILES, _fmin,
++                                 share=min(1.0, budget / max(1, sum(map(len, groups)))))
+         if len(groups) > _ng:
+             log(f"{category}: folders over {ceil} files split, {_ng} -> {len(groups)} folders")
+     for idxs in groups:
+@@ -6814,14 +6828,10 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+             if _allocs[j] <= floor:
+                 break
+             _allocs[j] -= 1
+-    if _f is not None:
+-        # a scaled budget can be smaller than its folders' floors add up to (a band keeps its
+-        # folder): the largest folders give way, never below a file
+-        while sum(_allocs) > budget:
+-            j = max(range(len(_allocs)), key=lambda j: (_allocs[j], -j))
+-            if _allocs[j] <= 1:
+-                break
+-            _allocs[j] -= 1
++    if _f is not None or FOLDER_ADAPTIVE:
++        # a scaled or `size` budget can be smaller than its folders' floors add up to (a
++        # band keeps its folder)
++        _allocs = _give_way(_allocs, budget)
+ 
+     if _prev_srcs:
+         _allocs = _allocs_for_incumbents(_allocs, clusters, rec, _sizes, alloc_floor, ceil,
+diff --git a/tests/test_folder_groups.py b/tests/test_folder_groups.py
+index 6d0dc65..13594f6 100644
+--- a/tests/test_folder_groups.py
++++ b/tests/test_folder_groups.py
+@@ -198,3 +198,20 @@ def test_a_grouped_family_drops_the_words_its_group_already_says():
+     assert got[("KICKS", "clicky-punchy-dark")] == "clicky-dark"
+     assert got[("KICKS", "punchy-dark")] == "punchy-dark" and got[("KICKS", "dark")] == "dark"
+     assert got[("HATS", "closed-analog-clicky")] == "analog-clicky"
++
++
++def test_a_group_splits_by_the_files_the_budget_gives_it_not_its_pool():
++    rng = np.random.default_rng(0)
++    P = np.vstack([rng.normal(c, 0.1, size=(70, 4)) for c in (0, 3, 6)])     # 210 points, 3 blobs
++    # a fifth of the pool is 42 files: under the ceiling, so one folder
++    assert C._split_oversize([list(range(210))], P, ceil=50, target=40, min_n=6, share=0.2) \
++        == [list(range(210))]
++    # half the pool is 105 files: about one folder per 40 of them
++    out = C._split_oversize([list(range(210))], P, ceil=50, target=40, min_n=6, share=0.5)
++    assert len(out) == 3 and sorted(i for g in out for i in g) == list(range(210))
++
++
++def test_the_largest_folders_give_way_to_a_budget_under_their_floors():
++    allocs = C._give_way([6] * 10 + [20], 30)
++    assert sum(allocs) == 30 and min(allocs) >= 1
++    assert C._give_way([1, 1, 1], 2) == [1, 1, 1]        # never below a file
+-- 
+2.43.0
+
