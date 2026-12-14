@@ -3,46 +3,31 @@
   import { formatSize } from '$lib/library';
   import { formatDuration } from '$lib/plan';
   import { parseSync, type SyncSummary } from '$lib/sync';
-  import { inDesktopApp, planDeletes, runCli, stopCli } from '$lib/sidecar';
-  import type { ProgressEvent } from '$lib/events';
-  // A plain browser (pnpm dev, Playwright) has no shell, so it shows this recorded run.
-  import recorded from '$lib/fixtures/sync.jsonl?raw';
+  import { inDesktopApp, planDeletes } from '$lib/sidecar';
+  import { startSync, stopSync, syncRun as r } from '$lib/syncRun.svelte';
 
   const desktop = inDesktopApp();
   // The plan the Plan screen last made: how many files it deletes, or why there's none.
   let plan = $state<{ deletes: number; error: string | null } | null>(null);
   let typed = $state('');
-  let text = $state(desktop ? '' : recorded);
-  let shellError = $state<string | null>(null);
-  let started = $state(!desktop);
-  let running = $state(false);
-  let live = $state<ProgressEvent | null>(null);
-  let stopping = $state(false);
-  let killed = $state(false);
+  let typo = $state(false);
   onMount(async () => {
     if (desktop) plan = await planDeletes();
   });
 
-  async function start(e: SubmitEvent) {
+  function start(e: SubmitEvent) {
     e.preventDefault();
-    started = running = true;
-    stopping = killed = false;
-    live = null;
-    // The used CSV the plan was made with: the CLI checks every delete against it again.
-    const used = localStorage.getItem('plan.used') || null;
-    const run = await runCli('sync', recorded, (ev) => {
-      if (ev.type === 'progress') live = ev;
-    }, { used, deletes: typed.trim() ? Number(typed) : null });
-    text = run.text;
-    // The CLI's own error is in its stream; anything else is why it couldn't run or finish.
-    shellError = parseSync(run.text).error ? null : run.error;
-    running = false;
+    const t = typed.trim();
+    // A typo must not quietly turn a confirmed delete into an upload-only run.
+    typo = t !== '' && !/^\d+$/.test(t);
+    if (typo) return;
+    startSync(localStorage.getItem('plan.used') || null, t ? Number(t) : null);
   }
 
-  let parsed = $derived(parseSync(text));
-  let p = $derived(running ? live : parsed.progress);
+  let parsed = $derived(parseSync(r.text));
+  let p = $derived(r.running ? r.live : parsed.progress);
   let { summary, error } = $derived(parsed);
-  let phase = $derived(!started ? 'ready' : running ? 'running' : summary ? 'done' : error?.code === 'stopped' ? 'stopped' : 'failed');
+  let phase = $derived(!r.started ? 'ready' : r.running ? 'running' : summary ? 'done' : error?.code === 'stopped' ? 'stopped' : 'failed');
   const counts: [keyof SyncSummary, string][] = [
     ['uploaded', 'uploaded'], ['deleted', 'deleted'], ['skipped', 'already on the device'],
     ['refused', 'deletes refused'], ['failed', 'failed'], ['already_done', 'done in an earlier run'],
@@ -57,7 +42,7 @@
     <p class="label ml-auto">{phase}</p>
   </header>
 
-  {#if desktop && !running}
+  {#if desktop && !r.running}
     {#if plan?.error}
       <p class="mt-4 text-sm" role="status">{plan.error}: <a href="/plan">Plan screen</a>.</p>
     {:else if plan}
@@ -69,7 +54,8 @@
             <input class="field w-24" bind:value={typed} inputmode="numeric" aria-label="Deletes to confirm" />
           </label>
         {/if}
-        <button class="btn">{started ? 'Sync again' : 'Sync'}</button>
+        {#if typo}<p class="basis-full text-signal" role="alert">Type the number of deletes as digits, or leave it empty to only upload.</p>{/if}
+        <button class="btn">{r.started ? 'Sync again' : 'Sync'}</button>
       </form>
       <p class="mt-2 text-xs">Runs the <a href="/plan">Plan screen</a>'s last plan. A stopped run resumes where it left off.</p>
     {/if}
@@ -89,19 +75,19 @@
     <p class="mt-4 text-sm">Starting.</p>
   {/if}
 
-  {#if running && desktop}
+  {#if r.running && desktop}
     <!-- Stop lets the file being sent finish, so it can take as long as one transfer. -->
-    <button class="mt-2 border border-rule px-2 py-1 text-sm" disabled={stopping}
-      onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping after this file…' : 'Stop'}</button>
+    <button class="mt-2 border border-rule px-2 py-1 text-sm" disabled={r.stopping}
+      onclick={stopSync}>{r.stopping ? 'Stopping after this file…' : 'Stop'}</button>
   {/if}
-  {#if killed}<p class="mt-4 text-sm text-signal" role="alert">The CLI didn't stop within 5 minutes, so it was ended. The file being sent finishes on its own; sync again to resume.</p>{/if}
+  {#if r.killed}<p class="mt-4 text-sm text-signal" role="alert">The CLI didn't stop within 5 minutes, so it was ended. The file being sent finishes on its own; sync again to resume.</p>{/if}
 
   {#if error?.code === 'stopped'}
     <p class="mt-4 text-sm" role="status">{error.msg}</p>
   {:else if error}
     <p class="mt-4 text-sm text-signal" role="alert">{error.msg}</p>
-  {:else if shellError}
-    <p class="mt-4 text-sm text-signal" role="alert">{shellError}</p>
+  {:else if r.shellError}
+    <p class="mt-4 text-sm text-signal" role="alert">{r.shellError}</p>
   {/if}
 
   {#if summary}

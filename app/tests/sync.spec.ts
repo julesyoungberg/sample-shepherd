@@ -29,6 +29,7 @@ const shell = (page: Page, a: { deletes: number | string; end?: object }) =>
     const invoke = async (cmd: string, args?: any) => {
       if (cmd === 'sync_deletes') return typeof a.deletes === 'string' ? Promise.reject(a.deletes) : a.deletes;
       if (cmd === 'cancel') return stopSync(null), false;
+      if (cmd !== 'sync') return line({ type: 'result', ok: true, exit: 0, summary: {} });
       const { onEvent, ...rest } = args;
       w.syncCalls.push(rest);
       const progress = { type: 'progress', done: 1, total: 3, bytes: 2048, eta_s: 20 };
@@ -70,4 +71,30 @@ test('with nothing typed the plan only uploads, and the summary shows at the end
   await expect(page.getByText('done', { exact: true })).toBeVisible();
   await expect(page.getByText('/data/plan-log.csv')).toBeVisible();
   expect(await page.evaluate(() => (window as any).syncCalls)).toEqual([{ used: '/backups/used.csv', deletes: null }]);
+});
+
+test('leaving the screen mid-run and coming back still shows the run and its Stop', async ({ page }) => {
+  await shell(page, { deletes: 0 });
+  await page.goto('/sync');
+  await page.getByRole('button', { name: 'Sync' }).click();
+  await expect(page.getByText('1 of 3 files')).toBeVisible();
+  // A link click, so the app navigates in place, as in the desktop window.
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<a href="/setup">away</a>'));
+  await page.getByRole('link', { name: 'away' }).click();
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.goBack();
+  await expect(page.getByText('running', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 of 3 files')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sync' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('status')).toHaveText('stopped. Logged work is kept; rerun to resume.');
+});
+
+test('a delete count that is not a number is refused, not run as upload only', async ({ page }) => {
+  await shell(page, { deletes: 2 });
+  await page.goto('/sync');
+  await page.getByLabel('Deletes to confirm').fill('2x');
+  await page.getByRole('button', { name: 'Sync' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Type the number of deletes as digits, or leave it empty to only upload.');
+  expect(await page.evaluate(() => (window as any).syncCalls)).toEqual([]);
 });

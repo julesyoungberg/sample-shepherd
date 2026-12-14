@@ -9,7 +9,7 @@
     <li><a href="/export">Export check</a>: what the device would refuse in a render (from a recorded fixture for now).</li>
     <li><a href="/device">Device</a>: the connected device's +Drive map and free space (the CLI's `device listing` and `device info`), marked with what the last sync plan made on the Sync plan screen does.</li>
     <li><a href="/plan">Sync plan</a>: what a sync would upload, delete and keep (from a recorded fixture for now).</li>
-    <li><a href="/sync">Sync</a>: how far a sync got and how it ended (from a recorded fixture for now).</li>
+    <li><a href="/sync">Sync</a>: runs the sync plan on the device, with Stop (the CLI's `sync` in the desktop window).</li>
     <li><a href="/dev/style">Style sheet</a>: the look every screen reuses.</li>
   </ul>
 </main>
