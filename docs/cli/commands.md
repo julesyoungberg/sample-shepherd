@@ -324,6 +324,8 @@ This is how the desktop app runs the CLI. The shapes are in
   event with `code` `stopped` and exit code 130, as Ctrl-C does. Rerun to resume.
 - `device listing` takes the same stop line. It stops after the folder in flight and writes
   no CSV, so a rerun starts over.
+- `library index` takes it too. It stops after the file in flight and keeps the files it
+  read in the index, so a rerun goes on from there.
 
 ## Dry runs and the device
 

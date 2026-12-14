@@ -2,8 +2,10 @@
   import Waveform from '$lib/Waveform.svelte';
   import type { SampleRow } from '$lib/events';
   import { filterSamples, folderTree, formatSize, icicle, libraryRoot, paletteFor, parseSamples, type Filters } from '$lib/library';
+  import type { ProgressEvent } from '$lib/events';
   import { tick } from 'svelte';
-  import { inDesktopApp, readAudio, readPeaks } from '$lib/sidecar';
+  import { invalidateAll } from '$app/navigation';
+  import { inDesktopApp, readAudio, readPeaks, runCli, stopCli } from '$lib/sidecar';
 
   // shortcut: renders at most this many rows; add TanStack Virtual (in the plan) when real libraries make this cap bite.
   const MAX_ROWS = 500;
@@ -15,6 +17,31 @@
   let terrainDepth = $derived(Math.max(0, ...terrain.map((f) => f.depth + 1)));
   let categoryOptions = $derived([...new Set(samples.map((s) => s.category).filter(Boolean))].sort());
   let ratingOptions = $derived([...new Set(samples.map((s) => s.rating ?? 'unrated'))].sort());
+
+  // Index: scans the library folder into the index `library ls` reads, then lists it again.
+  // Only in the desktop window; a browser has the recorded listing and nothing to scan.
+  let libraryDir = $state(localStorage.getItem('library.folder') ?? '');
+  let indexing = $state(false);
+  let indexProgress = $state<ProgressEvent | null>(null);
+  let indexError: string | null = $state(null);
+  let stopping = $state(false);
+  let killed = $state(false);
+
+  async function index(e: SubmitEvent) {
+    e.preventDefault();
+    localStorage.setItem('library.folder', libraryDir);
+    indexing = true;
+    indexProgress = null;
+    indexError = null;
+    killed = false;
+    const r = await runCli('library_index', '', (ev) => {
+      if (ev.type === 'progress') indexProgress = ev;
+    }, { library: libraryDir });
+    indexError = r.error;
+    // A stopped index keeps the files it read, so list again either way.
+    await invalidateAll();
+    indexing = stopping = false;
+  }
 
   let filters: Required<Filters> = $state({ text: '', folder: '', category: '', channels: '', rating: '' });
   let shown = $derived(filterSamples(samples, filters));
@@ -127,6 +154,19 @@
     </select>
     <p class="label ml-auto" aria-live="polite">{shown.length} of {samples.length} samples</p>
     {#if data.error}<p class="basis-full text-sm text-signal" role="alert">{data.error}</p>{/if}
+    {#if inDesktopApp()}
+      <form class="flex basis-full flex-wrap items-center gap-3 text-sm" onsubmit={index}>
+        <label class="flex items-center gap-2">Library folder <input class="field w-72" bind:value={libraryDir} placeholder="a Fourier master, only read" /></label>
+        <button class="btn" disabled={!libraryDir.trim() || indexing}>{indexing ? 'Indexing…' : 'Index'}</button>
+        {#if indexing && indexProgress}
+          <p role="status">{indexProgress.done} of {indexProgress.total} files read, {formatSize(indexProgress.bytes)}</p>
+          <button type="button" class="border border-rule px-2 py-1" disabled={stopping}
+            onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+        {/if}
+        {#if indexError}<p class="text-signal" role="alert">{indexError}</p>{/if}
+        {#if killed}<p class="text-signal" role="alert">The CLI didn't stop within 10 seconds, so it was ended.</p>{/if}
+      </form>
+    {/if}
   </header>
 
   <nav class="overflow-auto border-r border-rule py-2 font-mono text-xs" aria-label="Folders">
