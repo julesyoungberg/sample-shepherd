@@ -529,7 +529,8 @@ triggers share this file). Newest last.
   #75). #67, #70 and #75 have an approved verdict and #73 and #74 have changes requested,
   but their author threads ended before the review came and never woke. Asked the
   coordinator to wake them. Left the PRs alone.
-- Next: the Organize screen on `organize diff`, once the app PRs merge.
+- Next: the Organize screen on `organize diff`, once the app PRs merge. `organize diff`
+  should warn when the two manifests have different `src_roots` (review note on #76).
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
