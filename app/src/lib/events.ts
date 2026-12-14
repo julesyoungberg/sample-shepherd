@@ -28,6 +28,15 @@ export type PlanRow = Event<'row'> & {
 // export check: one thing the device would refuse or hide.
 export type IssueRow = Event<'row'> & { kind: 'issue'; path: string; problem: string };
 
+// organize diff: one sample a build moved, added or removed.
+export type ChangeRow = Event<'row'> & {
+  kind: 'change';
+  change: 'moved' | 'added' | 'removed';
+  src: string;
+  before: string | null;
+  after: string | null;
+};
+
 // library ls: one indexed sample.
 export type SampleRow = Event<'row'> & {
   kind: 'sample';
@@ -68,7 +77,7 @@ export type ErrorEvent = Event<'error'> & {
 };
 
 export type CliEvent =
-  | StartEvent | ToolRow | PlanRow | IssueRow | SampleRow | ListingRow | StorageRow | IngestRow | ProgressEvent | WarnEvent | ResultEvent | ErrorEvent;
+  | StartEvent | ToolRow | PlanRow | IssueRow | ChangeRow | SampleRow | ListingRow | StorageRow | IngestRow | ProgressEvent | WarnEvent | ResultEvent | ErrorEvent;
 
 // shortcut: trusts each line to match the schema, as the CLI is our own program; validate here if the app ever reads output from elsewhere.
 export function parseEvents(text: string): CliEvent[] {

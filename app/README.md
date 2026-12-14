@@ -23,9 +23,16 @@ What exists:
   and, in the desktop window, its waveform (WAVs only, read by the shell's `peaks`) and a
   Play button. Space plays or stops the picked sample; Up and Down pick the row above or
   below and play it. The shell's `audio` reads the file (WAV, AIFF or FLAC) and the
-  webview decodes and plays it.
+  webview decodes and plays it. In the desktop window, Index runs `library index` on the
+  folder typed above the table (kept for next time), shows files read so far with a Stop
+  button, then lists the library again. A stopped index keeps the files it read; the next
+  Index goes on from there.
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
-  by path, with the file and folder counts. It reads a recorded run until the sidecar exists.
+  by path, with the file and folder counts. You type the render folder and the profile it
+  was rendered with (a name from `config/devices/`); the screen keeps them for next time.
+  In the desktop window Check runs `export check --json`; in a browser it shows a recorded
+  run. The CLI's error, such as an unknown profile or a folder that isn't there, shows
+  under the form.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
   what's on the device to its fate) with each action as wide as its bytes, and every row
   and its reason. Clicking a band filters the rows. You type the export folder and,
@@ -48,12 +55,13 @@ What exists:
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
-  page (`src/lib/sidecar.ts`). `device_listing` and `sync` also stream each event to the page as
+  page (`src/lib/sidecar.ts`). `library_index`, `device_listing` and `sync` also stream each event to the page as
   it arrives, through a Tauri channel, and `cancel` stops them. Commands are named one by one,
-  so the webview can't run arbitrary ones: `library_ls`, `device_listing` (which writes its CSV to the app's
+  so the webview can't run arbitrary ones: `library_ls`, `library_index` (which only reads the library and writes
+  the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
-  writes the plan CSV next to it, starting a new sync log), `device_info` and `tools` only
-  read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
+  writes the plan CSV next to it, starting a new sync log), `device_info`, `export_check` (which only reads the
+  render) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
   `--yes` only when the typed delete count matches the plan (`sync_deletes` gives the count). `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
@@ -151,8 +159,10 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 - `tests/library.spec.ts`: the Library screen lists the fixture, its filters work, and
   the terrain sizes folders by sample count, and a picked sample shows in the inspector. In
   a stand-in desktop window it shows what the CLI sent, or its error, and the picked
-  sample's waveform or why it can't be drawn, and plays samples from the keyboard.
-- `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
+  sample's waveform or why it can't be drawn, plays samples from the keyboard, and
+  indexes a folder with progress and Stop.
+- `tests/export.spec.ts`: Check waits for a folder and profile, then lists every issue in
+  the fixture, sorted, and the screen keeps both for next time.
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
@@ -165,7 +175,7 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   contrast on both backgrounds (the WCAG minimum for graphics).
 - `src-tauri/tauri.conf.json`: the window, the content security policy (only the app's
   own files; inline styles allowed because Svelte sets them) and the bundle icons.
-- `src-tauri/src/main.rs`: the Rust commands the webview may call (`library_ls`), and
+- `src-tauri/src/main.rs`: the Rust commands the webview may call (`library_ls`, `library_index` and the rest), and
   which CLI they run (the bundled sidecar, else `PATH`).
 - `src-tauri/src/peaks.rs`: waveform peaks from a WAV (8 to 32-bit PCM, 32-bit float),
   for the inspector.

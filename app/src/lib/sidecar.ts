@@ -9,10 +9,10 @@ export type CliRun = { text: string; error: string | null };
 // Runs one read-only CLI command through the shell (see src-tauri/src/main.rs) and returns
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
-// `onEvent` gets each event as the CLI writes it; only commands the shell streams (device_listing, sync) send any.
-// `args` are the shell command's own arguments (plan's export and used CSV, sync's typed delete count).
+// `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing, sync) send any.
+// `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; sync's typed delete count).
 export async function runCli(
-  command: 'library_ls' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'tools',
+  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'export_check' | 'tools',
   recorded: string,
   onEvent?: (e: CliEvent) => void,
   args?: Record<string, unknown>,

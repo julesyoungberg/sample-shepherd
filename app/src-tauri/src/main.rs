@@ -165,6 +165,17 @@ async fn library_ls(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["library".into(), "ls".into()], None).await
 }
 
+// Reads the library folder (the CLI checks it) and writes only the index in the CLI's work
+// folder, the one `library ls` reads. Streamed, so the screen shows progress and Stop works.
+#[tauri::command]
+async fn library_index(app: tauri::AppHandle, library: String, on_event: Channel<String>) -> Result<String, String> {
+    if library.trim().is_empty() {
+        return Err("pick the library folder to index".into());
+    }
+    // An index reads one file at a time, so 10 s is plenty to stop.
+    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Duration::from_secs(10)))).await
+}
+
 // The CLI reads the device under its lock. The listing CSV it must write goes in the app's
 // data folder, where a later `plan --listing` can read it.
 #[tauri::command]
@@ -261,6 +272,12 @@ async fn device_info(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["device".into(), "info".into()], None).await
 }
 
+// Reads the render folder only. The CLI checks both arguments and says what's wrong.
+#[tauri::command]
+async fn export_check(app: tauri::AppHandle, render: String, profile: String) -> Result<String, String> {
+    run_cli(&app, vec!["export".into(), "check".into(), render, "--profile".into(), profile], None).await
+}
+
 #[tauri::command]
 async fn tools(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["tools".into()], None).await
@@ -309,7 +326,7 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, sync_deletes, sync, device_info, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }

@@ -13,6 +13,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `ingest [PATH...]` | Purchased tracks to tagged stems and loops ([guide](ingest.md)) | `[ingest] stems_dir`; never the sources |
 | `organize doctor` | Is Fourier installed and configured? | nothing |
 | `organize build` | Runs `fourier build` (`--stems`: the ingested loops, into their own master) | Fourier's outputs |
+| `organize diff OLD NEW` | What a build changed, from two masters' `manifest.json` | nothing |
 | `organize patches` | Lists our patches to Fourier | nothing |
 | `organize install-fourier --dir D` | Clones Fourier at the base commit, applies the patches, `uv sync` | `D` (must not exist) |
 | `export profiles` | Lists device profiles | nothing |
@@ -70,6 +71,11 @@ separate program with the environment from `[fourier] env`.
 - `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
   `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
   `FOURIER_HOME`. `export render PROFILE --stems` renders that master.
+- `organize diff OLD NEW` compares a master's `manifest.json` before and after a build
+  (give each master folder or manifest file). It matches samples by their source path and
+  prints how many moved (another category or file name), were added or removed, and each
+  category's count before and after. To compare against the master as it was, copy its
+  `manifest.json` before the build.
 - `organize patches` lists [our patches](../fourier-patches.md) to Fourier.
 
 ## export
@@ -81,7 +87,7 @@ separate program with the environment from `[fourier] env`.
 - `export check RENDER --profile P` reads the render and reports what the device would
   refuse or hide: too many files in a folder, folders too deep, the wrong sample rate or
   bit depth, and (for Elektron profiles) names over 32 characters. It exits 1 if it finds
-  anything, so it works in scripts. With `--json`, each issue is a `row` event (kind
+  anything, so it works in scripts, and 2 if the render folder isn't there. With `--json`, each issue is a `row` event (kind
   `issue`, with `path` and `problem`), all of them whatever `--show` says; the app's Export
   screen lists these.
 
@@ -287,6 +293,11 @@ This is how the desktop app runs the CLI. The shapes are in
   - `device info`: one `"kind": "storage"` row per storage (`+Drive`, `RAM`) with `name`,
     and `size`, `used` and `free` in bytes. None if the device doesn't report them.
   - `export check` and `library ls`: see their sections above.
+  - `organize diff`: one `"kind": "change"` row per sample that changed, in `src` order,
+    with `change` (`moved`, `added` or `removed`), `src` (its path under the source root)
+    and `before` and `after` (`CATEGORY/path` in each master, `null` where it's absent).
+    The `result` summary has `moved`, `added`, `removed`, `unchanged`, and `categories`:
+    each category's `[before, after]` count.
 
   `library index` sends no rows, but a `progress` event after each file it reads
   ([below](#progress-and-stopping-a-sync)); its `result` summary has `added`, `updated`,
@@ -313,6 +324,8 @@ This is how the desktop app runs the CLI. The shapes are in
   event with `code` `stopped` and exit code 130, as Ctrl-C does. Rerun to resume.
 - `device listing` takes the same stop line. It stops after the folder in flight and writes
   no CSV, so a rerun starts over.
+- `library index` takes it too. It stops after the file in flight and keeps the files it
+  read in the index, so a rerun goes on from there.
 
 ## Dry runs and the device
 

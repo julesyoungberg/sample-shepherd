@@ -121,6 +121,19 @@
             },
             "required": ["path", "stage", "status", "detail"]
           }
+        },
+        {
+          "if": {"properties": {"kind": {"const": "change"}}},
+          "then": {
+            "description": "organize diff: one sample a build moved, added or removed, in src order",
+            "properties": {
+              "change": {"enum": ["moved", "added", "removed"]},
+              "src": {"type": "string", "description": "the sample's path relative to its source root, as the manifest has it"},
+              "before": {"type": ["string", "null"], "description": "CATEGORY/path in the old master; null when added"},
+              "after": {"type": ["string", "null"], "description": "CATEGORY/path in the new master; null when removed"}
+            },
+            "required": ["change", "src", "before", "after"]
+          }
         }
       ]
     },

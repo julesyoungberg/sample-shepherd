@@ -481,6 +481,23 @@ triggers share this file). Newest last.
 - Open questions for Jules: none new.
 - Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.
 
+## 2026-12-08 (Tuesday, weekday run)
+
+- Minutes used: about 30 of 45 (active work, ten of it Fourier's own suite; review wait not
+  counted). Subagents: 0.
+- Shipped: PR "Fourier patch 0013: adaptive folders split and trim by the budget" for issue
+  #66. A group splits by the files the budget gives it, not by its pool, and the largest
+  folders give way whenever folders are adaptive. All 13 patches apply to the base and
+  Fourier's suite passes (2071 passed).
+- Skipped: a real build on Jules's library with `size = "6GB"` (needs the Mac); folding the
+  fix into patch 0004 (would mean rebasing 0005 to 0012).
+- State found: tests green on main. Open PRs from other threads, left alone: #67, #68, #69.
+- Next: audition in the Library inspector needs native playback (`symphonia` and `rodio`
+  crates per docs/desktop-app-plan.md), which is a new dependency for Jules to OK.
+- Open questions for Jules: OK to add the `symphonia` and `rodio` Rust crates for audition?
+  Still open: Tauri's dialog plugin for folder and file pickers.
+- Budget: 20, 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
 ## 2026-12-09 (Wednesday, weekday run)
 
 - Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
@@ -534,3 +551,59 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file
   pickers? (asked 2026-12-06, still open).
 - Budget: 30, 20 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-12 (Saturday, weekend run)
+
+- Minutes used: about 25 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run the export check from the Export screen". You type the render folder
+  and profile; in the desktop window Check runs `export check --json` through the shell's
+  new `export_check` command. Also fixed `export check` passing a missing folder as
+  "0 files, OK": it now exits 2 with an error.
+- Skipped: a profile picker (needs a CLI command that lists profiles); a real-window check
+  under Xvfb.
+- State found: tests green on main. PR #73 (Sync screen, the 2026-12-11 run, no log entry on
+  main yet) and #67 to #70 belong to other threads; left alone. Issue #66 has PR #70.
+- Next: once #73 merges, nothing on the Device screen writes yet: Backup button. Then the
+  Organize screen (milestone 3).
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-13 (Sunday, weekend run)
+
+- Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Index the library from the Library screen". In the desktop window the
+  Library screen takes a folder, runs `library index` through the shell's new
+  `library_index` command with progress and Stop, then lists again. `library index` now
+  takes the stop line: it stops after the file in flight and keeps what it read. Also
+  dropped the plan's open question on the license (GPL-3.0-or-later is in LICENSE).
+- Skipped: a dry run before indexing (it writes only the index), a folder picker (waits on
+  the dialog plugin question), a real-window check under Xvfb.
+- State found: tests green on main. PRs #67 to #70, #73 and #74 and issue #66 belong to
+  other threads; left alone.
+- Next: the Organize screen (needs a "what moved" summary from `organize build`, a CLI
+  piece the plan doesn't spec yet); the Settings screen.
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 20 and 35 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-14 (Monday, weekday run)
+
+- Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Show what an organize build changed". New `organize diff OLD NEW` reads two
+  masters' `manifest.json` and reports each sample that moved, was added or removed, and
+  each category's count before and after, with `--json` rows (`kind: change`) for the
+  Organize screen.
+- Skipped: "dropped duplicates" (the manifest doesn't record them, as far as the code here
+  knows); saving the old manifest automatically before `organize build`; the screen itself
+  (three app PRs are still open and would conflict).
+- State found: tests green on main. Seven open PRs from other threads (#67 to #70, #73 to
+  #75). #67, #70 and #75 have an approved verdict and #73 and #74 have changes requested,
+  but their author threads ended before the review came and never woke. Asked the
+  coordinator to wake them. Left the PRs alone.
+- Next: the Organize screen on `organize diff`, once the app PRs merge. `organize diff`
+  should warn when the two manifests have different `src_roots` (review note on #76).
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
+  2026-12-06, still open)?
+- Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.

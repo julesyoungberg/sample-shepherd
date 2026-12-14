@@ -1,9 +1,25 @@
 <script lang="ts">
   import { parseCheck } from '$lib/export';
-  // shortcut: a recorded `export check --json` run stands in for the CLI; run it from the sidecar once the Tauri shell exists.
-  import fixture from '$lib/fixtures/export-check.jsonl?raw';
+  import { runCli } from '$lib/sidecar';
+  import recorded from '$lib/fixtures/export-check.jsonl?raw';
 
-  const { issues, summary } = parseCheck(fixture);
+  // Kept between visits, since the same render gets checked again after each fix.
+  // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
+  let render = $state(localStorage.getItem('export.render') ?? '');
+  let profile = $state(localStorage.getItem('export.profile') ?? '');
+  let run = $state<{ text: string; error: string | null } | null>(null);
+  let checking = $state(false);
+
+  async function check(e: SubmitEvent) {
+    e.preventDefault();
+    localStorage.setItem('export.render', render);
+    localStorage.setItem('export.profile', profile);
+    checking = true;
+    run = await runCli('export_check', recorded, undefined, { render, profile });
+    checking = false;
+  }
+
+  let { issues, summary } = $derived(parseCheck(run?.text ?? ''));
 </script>
 
 <svelte:head><title>Export · sample-shepherd</title></svelte:head>
@@ -16,8 +32,17 @@
     {/if}
   </header>
 
-  {#if !summary && issues.length === 0}
-    <p class="mt-4 text-sm">The check didn't finish, so there's nothing to show.</p>
+  <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={check}>
+    <label class="flex flex-col gap-1">Render folder <input class="field w-72" bind:value={render} placeholder="~/sample-work/export/digitakt" /></label>
+    <label class="flex flex-col gap-1">Profile <input class="field w-48" bind:value={profile} placeholder="digitakt_2_50" /></label>
+    <button class="btn" disabled={!render.trim() || !profile.trim() || checking}>{checking ? 'Checking…' : 'Check'}</button>
+  </form>
+  {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}
+
+  {#if !run}
+    <p class="mt-4 text-sm">Pick a rendered folder and the profile it was rendered with, then check it against the profile's limits.</p>
+  {:else if !summary}
+    {#if !run.error}<p class="mt-4 text-sm">The check didn't finish, so there's nothing to show.</p>{/if}
   {:else if issues.length === 0}
     <p class="mt-4 text-sm">No issues: the device will take this render as it is.</p>
   {:else}

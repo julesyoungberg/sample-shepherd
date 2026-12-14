@@ -1,7 +1,7 @@
 """The sample-shepherd command line.
 
   sample-shepherd ingest     purchased tracks -> stems and loops for a Fourier build of their own
-  sample-shepherd organize   doctor | build | patches | install-fourier
+  sample-shepherd organize   doctor | build | diff | patches | install-fourier
   sample-shepherd export     profiles | render | check
   sample-shepherd library    index
   sample-shepherd device     ls | info | listing
@@ -247,6 +247,29 @@ def cmd_organize_build(cfg, a) -> int:
     return fourier.run(cfg, *args)
 
 
+def cmd_organize_diff(cfg, a) -> int:
+    from sample_shepherd.organize import manifest
+    try:
+        old, new = manifest.load(Path(a.old).expanduser()), manifest.load(Path(a.new).expanduser())
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    changes, summary = manifest.diff(old, new)
+    for c in changes:
+        a.events.emit("row", kind="change", change=c.change, src=c.src, before=c.before, after=c.after)
+    a.events.summary.update(summary)
+    _out(f"{summary['moved']} moved, {summary['added']} added, {summary['removed']} removed, "
+         f"{summary['unchanged']} unchanged")
+    for cat, (b, n) in summary["categories"].items():
+        if b != n:
+            _out(f"  {cat}: {b} -> {n}")
+    show = max(a.show, 0)
+    for c in changes[:show]:
+        _out(f"  {c.change:8} {c.before or '-'} -> {c.after or '-'}")
+    if len(changes) > show:
+        _out(f"  ... and {len(changes) - show} more")
+    return 0
+
+
 def cmd_organize_patches(cfg, a) -> int:
     from sample_shepherd.organize import fourier
     _out(f"Patches to Fourier Samples ({fourier.FOURIER_REPO} @ {fourier.FOURIER_BASE}), "
@@ -309,10 +332,13 @@ def cmd_export_render(cfg, a) -> int:
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
+    render = Path(a.render).expanduser()
+    if not render.is_dir():
+        raise UserError(f"{a.render} is not a folder")
     _out(f"profile {prof.id} ({' -> '.join(prof.chain)}): depth {prof.folder_depth}, "
          f"{prof.files_per_folder or 'any number of'} files a folder, {prof.sample_rate} Hz, {prof.bit_depth}-bit")
     limit = a.max_name_length if a.max_name_length is not None else check.default_name_limit(prof)
-    stats, issues = check.check_render(Path(a.render), prof, max_name_length=limit or None)
+    stats, issues = check.check_render(render, prof, max_name_length=limit or None)
     _out(f"{stats['files']} files in {stats['folders']} folders, {stats['wav_checked']} WAV headers read")
     for i in issues:
         a.events.emit("row", kind="issue", path=i.path, problem=i.problem)
@@ -751,7 +777,8 @@ def cmd_library_index(cfg, a) -> int:
     def progress(done, total, read, eta_s):
         a.events.emit("progress", done=done, total=total, bytes=read, eta_s=eta_s)
 
-    c = library.index(root, db, ch, ratings, progress)
+    stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
+    c = library.index(root, db, ch, ratings, progress, stop)
     a.events.summary.update(c)
     for s in ch.skipped:
         _err(f"skipped {s}")
@@ -811,6 +838,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--stems", action="store_true",
                    help="build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master)")
     p.add_argument("args", nargs="*", help="more arguments for fourier build, after --")
+    p = add(o, "diff", cmd_organize_diff, "what a build changed: compare two masters' manifest.json (reads only)")
+    p.add_argument("old", help="the master before the build, or a copy of its manifest.json")
+    p.add_argument("new", help="the master after the build, or its manifest.json")
+    p.add_argument("--show", type=int, default=20, help="changes to print")
     add(o, "patches", cmd_organize_patches, "list our patches to Fourier")
     p = add(o, "install-fourier", cmd_organize_install, "build the patched Fourier our profiles need", dry=True)
     p.add_argument("--dir", required=True, help="where to clone and build it")
