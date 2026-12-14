@@ -67,6 +67,16 @@ Run `fourier build` (with --dry-run: Fourier's own dry run).
 | `--stems` | build the ingested loops ([ingest] stems_dir) into their own master ([ingest] master) |
 | `args ...` | more arguments for fourier build, after -- |
 
+### `organize diff`
+
+What a build changed: compare two masters' manifest.json (reads only).
+
+| Argument | Description |
+|---|---|
+| `old` | the master before the build, or a copy of its manifest.json |
+| `new` | the master after the build, or its manifest.json |
+| `--show SHOW` | changes to print (default `20`) |
+
 ### `organize patches`
 
 List our patches to Fourier.

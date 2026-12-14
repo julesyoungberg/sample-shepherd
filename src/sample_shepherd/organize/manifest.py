@@ -1,0 +1,62 @@
+"""What a Fourier build changed, from the master's manifest.json before and after.
+
+A manifest lists each placed sample under its category: `{"categories": {CAT: {"entries":
+[{"src": <path relative to a src root>, "out": <path in the category folder>}]}}}`.
+A sample is matched across the two manifests by `src`.
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class Change:
+    change: str               # moved, added or removed
+    src: str
+    before: str | None        # CATEGORY/out in the old master
+    after: str | None
+
+
+def load(path: Path) -> dict[str, str]:
+    """src -> CATEGORY/out for a master folder or its manifest.json."""
+    if path.is_dir():
+        path = path / "manifest.json"
+    try:
+        man = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{path}: can't read it as JSON ({e})") from None
+    if not isinstance(man, dict) or not isinstance(man.get("categories"), dict):
+        raise ValueError(f"{path}: not a Fourier master manifest (no 'categories')")
+    bad = ValueError(f"{path}: not a Fourier master manifest (a category or entry isn't an object)")
+    out: dict[str, str] = {}
+    for cat, c in man["categories"].items():
+        if not isinstance(c or {}, dict) or not isinstance((c or {}).get("entries") or [], list):
+            raise bad
+        for e in (c or {}).get("entries") or []:
+            if not isinstance(e, dict):
+                raise bad
+            if e.get("src"):
+                out.setdefault(e["src"], f"{cat}/{e.get('out') or e['src'].rsplit('/', 1)[-1]}")
+    return out
+
+
+def diff(old: dict[str, str], new: dict[str, str]) -> tuple[list[Change], dict[str, object]]:
+    """Each sample that moved, was added or was removed, in src order, and a summary with the
+    count in each category as [before, after]."""
+    changes = []
+    for src in sorted(old.keys() | new.keys()):
+        a, b = old.get(src), new.get(src)
+        if a != b:
+            changes.append(Change("added" if a is None else "removed" if b is None else "moved", src, a, b))
+    count = Counter(c.change for c in changes)
+    before = Counter(p.split("/", 1)[0] for p in old.values())
+    after = Counter(p.split("/", 1)[0] for p in new.values())
+    summary: dict[str, object] = {
+        "moved": count["moved"], "added": count["added"], "removed": count["removed"],
+        "unchanged": sum(1 for s in old.keys() & new.keys() if old[s] == new[s]),
+        "categories": {c: [before[c], after[c]] for c in sorted(before.keys() | after.keys())},
+    }
+    return changes, summary
