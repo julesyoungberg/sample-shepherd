@@ -204,3 +204,40 @@ test("the CLI's error, or why it couldn't run or finish, shows on the screen", a
   await killed.goto('/library');
   await expect(killed.getByRole('alert')).toHaveText('sample-shepherd stopped before it finished');
 });
+
+test('in the desktop window Index scans the folder, shows progress, can stop, and lists again', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    const row = { v: 1, type: 'row', kind: 'sample', path: 'KICKS/NEW.wav', folder: 'KICKS', category: 'KICKS',
+      duration: 0.5, sample_rate: 44100, channels: 1, size: 44144, sha256: 'x', rating: null };
+    const result = { v: 1, type: 'result', ok: true, exit: 0, summary: {} };
+    const stopped = { v: 1, type: 'error', code: 'stopped', msg: 'stopped. Rerun to go on.', exit: 130 };
+    let indexed = false;
+    let finish = () => {};
+    w.calls = [];
+    const invoke = async (cmd: string, args?: { library?: string; onEvent?: { onmessage: (line: string) => void } }) => {
+      w.calls.push(cmd === 'library_index' ? `${cmd} ${args?.library}` : cmd);
+      if (cmd === 'library_ls') return [...(indexed ? [row] : []), result].map((e) => JSON.stringify(e)).join('\n');
+      if (cmd === 'cancel') { finish(); return false; }
+      // library_index: one file read, then wait for Stop, like a long scan.
+      args?.onEvent?.onmessage(JSON.stringify({ v: 1, type: 'progress', done: 1, total: 3, bytes: 2048, eta_s: 2 }));
+      await new Promise<void>((r) => (finish = r));
+      indexed = true;
+      return JSON.stringify(stopped);
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/library');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Index' })).toBeDisabled();
+  await page.getByLabel('Library folder').fill('/masters/main');
+  await page.getByRole('button', { name: 'Index' }).click();
+  await expect(page.getByRole('status')).toHaveText('1 of 3 files read, 2 KiB');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('alert')).toHaveText('stopped. Rerun to go on.');
+  // The files read before Stop are kept, so the table lists them.
+  await expect(rows(page)).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).calls)).toEqual(['library_ls', 'library_index /masters/main', 'cancel', 'library_ls']);
+  await page.reload();
+  await expect(page.getByLabel('Library folder')).toHaveValue('/masters/main');
+});

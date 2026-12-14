@@ -20,7 +20,7 @@ from typing import Iterator
 
 from sample_shepherd.evaluate import CATEGORIES
 from sample_shepherd.sync.projects import sha256
-from sample_shepherd.util import AUDIO, wav_info
+from sample_shepherd.util import AUDIO, StopRequested, wav_info
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -170,11 +170,12 @@ def _eta(t0: float, read: int, to_read: int) -> int | None:
 
 def index(root: Path, db: Path, changes: Changes | None = None,
           ratings: dict[str, str] | None = None,
-          progress=lambda done, total, read, eta_s: None) -> dict[str, int]:
+          progress=lambda done, total, read, eta_s: None, stop=lambda: False) -> dict[str, int]:
     """Bring the index at `db` up to date with the library at `root`. Returns counts.
     `ratings` (from `load_ratings`) replaces every row's rating; without it they're kept.
     `progress` is called after each file read with files done and to read, bytes read, and
-    the estimated seconds left (None until something is read)."""
+    the estimated seconds left (None until something is read). When `stop()` turns true it
+    raises StopRequested between files, after saving what it read: the next run goes on from there."""
     root, db = Path(root), Path(db)
     ch = changes or scan(root, db)
     todo = ch.add + ch.update
@@ -182,6 +183,7 @@ def index(root: Path, db: Path, changes: Changes | None = None,
     db.parent.mkdir(parents=True, exist_ok=True)
     fresh = not db.exists() or db.stat().st_size == 0
     con = sqlite3.connect(db)
+    stopped = False
     try:
         with con:
             if not fresh:   # before SCHEMA, so a db that isn't an index gets no tables
@@ -189,6 +191,9 @@ def index(root: Path, db: Path, changes: Changes | None = None,
             con.executescript(SCHEMA)
             con.execute("INSERT OR REPLACE INTO meta VALUES ('root', ?)", (str(root.resolve()),))
             for n, rel in enumerate(todo, 1):
+                if stop():
+                    stopped = True
+                    break
                 try:
                     digest = sha256(root / rel)
                 except OSError as e:          # unreadable, or gone since the scan
@@ -206,10 +211,13 @@ def index(root: Path, db: Path, changes: Changes | None = None,
                      info and info.channels, st.st_size, st.st_mtime_ns, digest, rel))
                 read += st.st_size
                 progress(n, len(todo), read, _eta(t0, read, to_read))
-            con.executemany("DELETE FROM samples WHERE path = ?", [(p,) for p in ch.remove])
-            if ratings is not None:
-                con.execute("UPDATE samples SET rating = NULL")
-                con.executemany("UPDATE samples SET rating = ? WHERE path = ?", [(v, p) for p, v in ratings.items()])
+            if not stopped:
+                con.executemany("DELETE FROM samples WHERE path = ?", [(p,) for p in ch.remove])
+                if ratings is not None:
+                    con.execute("UPDATE samples SET rating = NULL")
+                    con.executemany("UPDATE samples SET rating = ? WHERE path = ?", [(v, p) for p, v in ratings.items()])
     finally:
         con.close()
+    if stopped:   # after the `with` committed the files read so far
+        raise StopRequested
     return ch.counts()

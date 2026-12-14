@@ -142,6 +142,16 @@ async fn library_ls(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["library".into(), "ls".into()], None).await
 }
 
+// Reads the library folder (the CLI checks it) and writes only the index in the CLI's work
+// folder, the one `library ls` reads. Streamed, so the screen shows progress and Stop works.
+#[tauri::command]
+async fn library_index(app: tauri::AppHandle, library: String, on_event: Channel<String>) -> Result<String, String> {
+    if library.trim().is_empty() {
+        return Err("pick the library folder to index".into());
+    }
+    run_cli(&app, vec!["library".into(), "index".into(), library], Some(on_event)).await
+}
+
 // The CLI reads the device under its lock. The listing CSV it must write goes in the app's
 // data folder, where a later `plan --listing` can read it.
 #[tauri::command]
@@ -231,14 +241,14 @@ async fn cancel(app: tauri::AppHandle) -> bool {
     let running = app.state::<Running>().0.lock().unwrap().clone();
     let Some(child) = running else { return false };
     // Off the main thread: it waits up to the grace period. A listing reads one folder
-    // at a time, so 10 s is plenty; past that the device has likely stopped answering.
+    // at a time and an index one file, so 10 s is plenty; past that the device has likely stopped answering.
     tauri::async_runtime::spawn_blocking(move || stop(&child, Duration::from_secs(10))).await.unwrap_or(false)
 }
 
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, device_listing, plan, device_info, export_check, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, device_info, export_check, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }

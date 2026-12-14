@@ -7,6 +7,7 @@ import pytest
 from conftest import make_wav
 from sample_shepherd.cli import main
 from sample_shepherd.organize import library
+from sample_shepherd.util import StopRequested
 
 
 def rows(db):
@@ -153,3 +154,17 @@ def test_index_fills_ratings_from_fourier_ratings_json(tmp_path):
         library.load_ratings(tmp_path / "bad.json")
     write_ratings(ratings, {"PADS/P.wav": 3})
     assert library.load_ratings(ratings) == {}
+
+
+def test_a_stopped_index_keeps_what_it_read_and_the_next_run_finishes(tmp_path):
+    master = tmp_path / "master"
+    for n in range(3):
+        make_wav(master / f"KICKS/Kick {n}.wav")
+    db = tmp_path / "library.sqlite"
+    asked = []
+
+    # The app's Stop arrives after the first file: that file stays indexed, not rolled back.
+    with pytest.raises(StopRequested):
+        library.index(master, db, stop=lambda: len(asked.append(1) or asked) > 1)
+    assert len(rows(db)) == 1
+    assert library.index(master, db) == {"added": 2, "updated": 0, "unchanged": 1, "removed": 0, "skipped": 0}

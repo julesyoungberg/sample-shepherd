@@ -7,7 +7,7 @@ for curation rules, so our changes to it are kept as `git format-patch` files in
 
 - **Base:** `bvk7787/fourier-samples` at `131ee62` (v0.1.2, still upstream `main` on 2026-11-07).
 - **Branch name used locally:** `local/adaptive-folders`.
-- **All 12 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-08).
+- **All 13 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-08).
 
 ## Install the patched build
 
@@ -54,6 +54,7 @@ Then update the base commit here and in `src/sample_shepherd/organize/fourier.py
 | 0010 | Nested groups: a group named `electronic/punchy` is two folders when the profile has the levels (else `electronic-punchy`); an `any` rule ends a category's rules; a family folder under a group drops the words the group already says (`808-tonal-long-tail` under `808` is `tonal-long-tail`) | **Yes:** the `*_5` profiles, and 0011 | Generic; builds on 0004 |
 | 0011 | Drum groups: kind first (808, machine, breaks-lofi, rim), then character under `electronic/`; closed hats under `closed/`; PERC as instruments (hand-drums, shakers, blocks-claves, bells-cowbells, electronic). Shakers and tambourines are PERC only, snaps CLAPS only | Changes output | Our taste, not upstream |
 | 0012 | Ordered favor: with several `sources.favor` patterns, a file gets the nudge of the first one it matches, full for the first and 1/n less for each place after (`FAVORED_ORDER`). One pattern works as before | Only with a `favor` list | Generic. Small, good candidate |
+| 0013 | Adaptive folders split by the files the budget gives a group, not its pool, and the largest folders give way when floors add up to more than the budget. Fixes verify failures (over budget, too many folders) with a `size` budget far under the pool ([#66](https://github.com/julesyoungberg/sample-shepherd/issues/66)) | **Yes:** with 0004, under a `size` budget | Fix to 0004; goes up with it |
 
 ## Offering them upstream
 
