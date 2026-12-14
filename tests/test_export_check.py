@@ -50,3 +50,23 @@ def test_long_and_clashing_names(tmp_path):
     probs = sorted(i.problem for i in issues)
     assert probs == [f"name is 36 characters; the device keeps 32", "name is 36 characters; the device keeps 32",
                      f"same first 32 characters as {long}-one.wav"]
+
+
+def test_a_missing_render_folder_is_an_error(tmp_path, monkeypatch, capsys):
+    """A mistyped folder must not pass the check as "0 files, OK"."""
+    from sample_shepherd.cli import main
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("SAMPLE_SHEPHERD_CONFIG", raising=False)
+    assert main(["export", "check", str(tmp_path / "typo"), "--profile", "digitakt_2_50"]) == 2
+    assert "typo" in capsys.readouterr().err
+
+
+def test_a_home_relative_render_folder_is_checked(tmp_path, monkeypatch, capsys):
+    """The app runs the CLI without a shell, so `~` reaches it unexpanded."""
+    from sample_shepherd.cli import main
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("SAMPLE_SHEPHERD_CONFIG", raising=False)
+    make_wav(tmp_path / "r" / "KICKS" / "k.wav", 48000, 16)
+    assert main(["export", "check", "~/r", "--profile", "digitakt_2_50"]) == 0
+    assert "1 files in 1 folders" in capsys.readouterr().out

@@ -532,6 +532,23 @@ triggers share this file). Newest last.
   (asked 2026-12-06, still open).
 - Budget: 30, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
 
+## 2026-12-12 (Saturday, weekend run)
+
+- Minutes used: about 25 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run the export check from the Export screen". You type the render folder
+  and profile; in the desktop window Check runs `export check --json` through the shell's
+  new `export_check` command. Also fixed `export check` passing a missing folder as
+  "0 files, OK": it now exits 2 with an error.
+- Skipped: a profile picker (needs a CLI command that lists profiles); a real-window check
+  under Xvfb.
+- State found: tests green on main. PR #73 (Sync screen, the 2026-12-11 run, no log entry on
+  main yet) and #67 to #70 belong to other threads; left alone. Issue #66 has PR #70.
+- Next: once #73 merges, nothing on the Device screen writes yet: Backup button. Then the
+  Organize screen (milestone 3).
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 20 and 25 minutes of 45; not all under half or at the cap, so no change.
+
 ## 2026-12-13 (Sunday, weekend run)
 
 - Minutes used: about 35 of 45 (active work; review wait not counted). Subagents: 0.

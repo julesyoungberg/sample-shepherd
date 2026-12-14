@@ -28,7 +28,11 @@ What exists:
   button, then lists the library again. A stopped index keeps the files it read; the next
   Index goes on from there.
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
-  by path, with the file and folder counts. It reads a recorded run until the sidecar exists.
+  by path, with the file and folder counts. You type the render folder and the profile it
+  was rendered with (a name from `config/devices/`); the screen keeps them for next time.
+  In the desktop window Check runs `export check --json`; in a browser it shows a recorded
+  run. The CLI's error, such as an unknown profile or a folder that isn't there, shows
+  under the form.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
   what's on the device to its fate) with each action as wide as its bytes, and every row
   and its reason. Clicking a band filters the rows. You type the export folder and,
@@ -54,7 +58,8 @@ What exists:
   run read-only ones: `library_ls`, `library_index` (which only reads the library and writes
   the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
-  writes the plan CSV next to it), `device_info` and `tools`. `peaks`
+  writes the plan CSV next to it), `device_info`, `export_check` (which only reads the
+  render) and `tools`. `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
 
@@ -153,7 +158,8 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   a stand-in desktop window it shows what the CLI sent, or its error, and the picked
   sample's waveform or why it can't be drawn, plays samples from the keyboard, and
   indexes a folder with progress and Stop.
-- `tests/export.spec.ts`: the Export check lists every issue in the fixture, sorted.
+- `tests/export.spec.ts`: Check waits for a folder and profile, then lists every issue in
+  the fixture, sorted, and the screen keeps both for next time.
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
