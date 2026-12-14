@@ -497,3 +497,37 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add the `symphonia` and `rodio` Rust crates for audition?
   Still open: Tauri's dialog plugin for folder and file pickers.
 - Budget: 20, 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-09 (Wednesday, weekday run)
+
+- Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR #71 "Audition samples in the Library inspector"
+  (https://github.com/julesyoungberg/sample-shepherd/pull/71). Play button in the inspector;
+  Space plays or stops, Up and Down pick the next row and play it. The shell's new `audio`
+  command returns the file's bytes and the webview plays them with Web Audio (no CSP change,
+  no new package). Also fixed `selected` being a deep-state proxy, which hid the row highlight.
+- Skipped: audible check (no sound out in the cloud), streaming long files, volume, loop.
+- State found: tests green on main. Issue #66 and open PRs #67 to #70 belong to other
+  threads; left alone. No log entry for 2026-12-08.
+- Next: the Device screen's marks from the app's own plan; `sync` through the shell with the
+  typed delete count and Stop (grace period longer than one file's transfer).
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-10 (Thursday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR #72 "Mark the Device screen's map from the Plan screen's last plan"
+  (https://github.com/julesyoungberg/sample-shepherd/pull/72). The map's used and delete
+  marks come from the plan made on `/plan` this session, not a recorded fixture. With no
+  plan nothing is marked, and the two screens link to each other.
+- Skipped: keeping the plan across app restarts (a stale plan shouldn't mark a fresh listing).
+- State found: tests green on main. The 2026-12-08 and 2026-12-09 log entries sit on their
+  open PRs (#70, #71), not on main yet. Issue #66 and PRs #67 to #71 belong to other
+  threads; left alone.
+- Next: `sync` through the shell with the typed delete count and Stop (grace period longer
+  than one file's transfer).
+- Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
+  (asked 2026-12-06, still open).
+- Budget: 30, 30 and 20 minutes of 45; not all under half or at the cap, so no change.

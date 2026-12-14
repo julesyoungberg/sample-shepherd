@@ -23,6 +23,10 @@ export function parsePlan(text: string): { rows: PlanRow[]; summary: PlanSummary
   return { rows, summary: (result?.summary as PlanSummary | undefined) ?? null };
 }
 
+// The last plan the Plan screen made, so the Device screen can mark the map with it.
+// Kept for this session only: once a sync runs, the device no longer matches it.
+export const latestPlan: { rows: PlanRow[] } = { rows: [] };
+
 // Each flow lists the actions it shows, in drawing order. The export flows into the device
 // (upload or already there); what's on the device flows to its fate.
 export const FLOWS: { name: string; actions: Action[] }[] = [

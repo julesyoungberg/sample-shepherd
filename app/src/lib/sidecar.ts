@@ -63,3 +63,15 @@ export async function readPeaks(path: string): Promise<{ peaks: number[][] | nul
     return { peaks: null, error: String(e) };
   }
 }
+
+// Audition: the sample's file as bytes, read by the shell (`audio` in src-tauri/src/main.rs)
+// for the webview to decode and play. A plain browser has no files to read, so gets null.
+export async function readAudio(path: string): Promise<{ bytes: ArrayBuffer | null; error: string | null }> {
+  const tauri = (globalThis as { __TAURI__?: Tauri }).__TAURI__;
+  if (!tauri) return { bytes: null, error: null };
+  try {
+    return { bytes: await tauri.core.invoke<ArrayBuffer>('audio', { path }), error: null };
+  } catch (e) {
+    return { bytes: null, error: String(e) };
+  }
+}

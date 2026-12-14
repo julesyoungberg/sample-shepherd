@@ -117,6 +117,58 @@ test("in the desktop window the inspector draws the file's waveform, or says why
   expect(await page.evaluate(() => (window as any).peakPaths)).toEqual(['/lib/KICKS/A.wav', '/lib/KICKS/B.wav']);
 });
 
+test('in the desktop window Space plays the picked sample, and Up and Down pick and play the next', async ({ page }) => {
+  const rowFor = (path: string) => ({ v: 1, type: 'row', kind: 'sample', path, folder: 'KICKS', category: 'KICKS',
+    duration: 2, sample_rate: 8000, channels: 1, size: 32044, sha256: 'x', rating: null });
+  const result = { v: 1, type: 'result', ok: true, exit: 0, summary: { samples: 3, root: '/lib' } };
+  const stream = [rowFor('KICKS/A.wav'), rowFor('KICKS/B.wav'), rowFor('KICKS/C.wav'), result].map((e) => JSON.stringify(e)).join('\n');
+  await page.addInitScript((stream) => {
+    // Two seconds of 8 kHz 16-bit mono silence: long enough to still be playing when checked.
+    const wav = () => {
+      const n = 16000, b = new DataView(new ArrayBuffer(44 + n * 2));
+      const tag = (o: number, s: string) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+      tag(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); tag(8, 'WAVEfmt '); b.setUint32(16, 16, true);
+      b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true);
+      b.setUint16(32, 2, true); b.setUint16(34, 16, true); tag(36, 'data'); b.setUint32(40, n * 2, true);
+      return b.buffer;
+    };
+    const w = window as any;
+    w.audioPaths = [];
+    w.__TAURI__ = { core: { invoke: async (cmd: string, args: { path: string }) => {
+      if (cmd === 'peaks') return [[0.5]];
+      if (cmd !== 'audio') return stream;
+      w.audioPaths.push(args.path);
+      return args.path.endsWith('C.wav') ? Promise.reject("couldn't read /lib/KICKS/C.wav: gone") : wav();
+    } } };
+  }, stream);
+  await page.goto('/library');
+  const inspector = page.getByRole('complementary', { name: 'Inspector' });
+  await page.getByRole('button', { name: 'A.wav' }).click();
+  const play = inspector.getByRole('button', { name: 'Play' });
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+  await expect(play).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page).filter({ hasText: 'B.wav' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('C.wav');
+  await expect(inspector.getByRole('alert')).toHaveText("couldn't read /lib/KICKS/C.wav: gone");
+  await expect(play).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ArrowUp');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+
+  // Typing in the filter doesn't audition.
+  await page.getByLabel('Filter').fill('wav');
+  await page.getByLabel('Filter').press('ArrowDown');
+  await expect(inspector.getByRole('heading')).toHaveText('B.wav');
+  expect(await page.evaluate(() => (window as any).audioPaths)).toEqual(['/lib/KICKS/A.wav', '/lib/KICKS/B.wav', '/lib/KICKS/C.wav', '/lib/KICKS/B.wav']);
+});
+
 // In the desktop window the screen asks the Tauri shell to run `library ls`. Stand in for the shell's invoke.
 const shell = (page: Page, answer: { stream?: string; reject?: string }) =>
   page.addInitScript((a) => {
