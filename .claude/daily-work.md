@@ -514,3 +514,23 @@ triggers share this file). Newest last.
 - Open questions for Jules: OK to add Tauri's dialog plugin for real folder and file pickers?
   (asked 2026-12-06, still open).
 - Budget: 30, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-14 (Monday, weekday run)
+
+- Minutes used: about 30 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Show what an organize build changed". New `organize diff OLD NEW` reads two
+  masters' `manifest.json` and reports each sample that moved, was added or removed, and
+  each category's count before and after, with `--json` rows (`kind: change`) for the
+  Organize screen.
+- Skipped: "dropped duplicates" (the manifest doesn't record them, as far as the code here
+  knows); saving the old manifest automatically before `organize build`; the screen itself
+  (three app PRs are still open and would conflict).
+- State found: tests green on main. Seven open PRs from other threads (#67 to #70, #73 to
+  #75). #67, #70 and #75 have an approved verdict and #73 and #74 have changes requested,
+  but their author threads ended before the review came and never woke. Asked the
+  coordinator to wake them. Left the PRs alone.
+- Next: the Organize screen on `organize diff`, once the app PRs merge.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
+  2026-12-06, still open)?
+- Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
