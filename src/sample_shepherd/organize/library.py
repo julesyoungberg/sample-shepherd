@@ -175,7 +175,8 @@ def index(root: Path, db: Path, changes: Changes | None = None,
     `ratings` (from `load_ratings`) replaces every row's rating; without it they're kept.
     `progress` is called after each file read with files done and to read, bytes read, and
     the estimated seconds left (None until something is read). When `stop()` turns true it
-    raises StopRequested between files, after saving what it read: the next run goes on from there."""
+    raises StopRequested between files, after saving what it read and dropping files that
+    are gone: the next run goes on from there. Ctrl-C does the same."""
     root, db = Path(root), Path(db)
     ch = changes or scan(root, db)
     todo = ch.add + ch.update
@@ -190,29 +191,33 @@ def index(root: Path, db: Path, changes: Changes | None = None,
                 _check_root(con, root, db)
             con.executescript(SCHEMA)
             con.execute("INSERT OR REPLACE INTO meta VALUES ('root', ?)", (str(root.resolve()),))
-            for n, rel in enumerate(todo, 1):
-                if stop():
-                    stopped = True
-                    break
-                try:
-                    digest = sha256(root / rel)
-                except OSError as e:          # unreadable, or gone since the scan
-                    ch.skipped.append(f"{rel}: {e.strerror or e}")
-                    (ch.add if rel in ch.add else ch.update).remove(rel)
-                    to_read -= ch.stats[rel].st_size   # so the estimate still reaches 0
+            try:
+                for n, rel in enumerate(todo, 1):
+                    if stop():
+                        stopped = True
+                        break
+                    try:
+                        digest = sha256(root / rel)
+                    except OSError as e:          # unreadable, or gone since the scan
+                        ch.skipped.append(f"{rel}: {e.strerror or e}")
+                        (ch.add if rel in ch.add else ch.update).remove(rel)
+                        to_read -= ch.stats[rel].st_size   # so the estimate still reaches 0
+                        progress(n, len(todo), read, _eta(t0, read, to_read))
+                        continue
+                    st, info = ch.stats[rel], wav_info(root / rel)
+                    folder = rel.rpartition("/")[0]
+                    con.execute(
+                        "INSERT OR REPLACE INTO samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                        "(SELECT rating FROM samples WHERE path = ?))",
+                        (rel, folder, category_of(rel), info and info.seconds, info and info.rate,
+                         info and info.channels, st.st_size, st.st_mtime_ns, digest, rel))
+                    read += st.st_size
                     progress(n, len(todo), read, _eta(t0, read, to_read))
-                    continue
-                st, info = ch.stats[rel], wav_info(root / rel)
-                folder = rel.rpartition("/")[0]
-                con.execute(
-                    "INSERT OR REPLACE INTO samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                    "(SELECT rating FROM samples WHERE path = ?))",
-                    (rel, folder, category_of(rel), info and info.seconds, info and info.rate,
-                     info and info.channels, st.st_size, st.st_mtime_ns, digest, rel))
-                read += st.st_size
-                progress(n, len(todo), read, _eta(t0, read, to_read))
+            except KeyboardInterrupt:   # Ctrl-C: keep what was read, as Stop does, not roll it all back
+                stopped = True
+            # Files gone from the library go even on a stop: the scan already saw they're gone.
+            con.executemany("DELETE FROM samples WHERE path = ?", [(p,) for p in ch.remove])
             if not stopped:
-                con.executemany("DELETE FROM samples WHERE path = ?", [(p,) for p in ch.remove])
                 if ratings is not None:
                     con.execute("UPDATE samples SET rating = NULL")
                     con.executemany("UPDATE samples SET rating = ? WHERE path = ?", [(v, p) for p, v in ratings.items()])

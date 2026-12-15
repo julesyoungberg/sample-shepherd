@@ -168,3 +168,24 @@ def test_a_stopped_index_keeps_what_it_read_and_the_next_run_finishes(tmp_path):
         library.index(master, db, stop=lambda: len(asked.append(1) or asked) > 1)
     assert len(rows(db)) == 1
     assert library.index(master, db) == {"added": 2, "updated": 0, "unchanged": 1, "removed": 0, "skipped": 0}
+
+
+def test_ctrl_c_keeps_what_was_read_and_a_stop_drops_files_that_are_gone(tmp_path):
+    master = tmp_path / "master"
+    make_wav(master / "KICKS/Gone.wav")
+    db = tmp_path / "library.sqlite"
+    library.index(master, db)
+    (master / "KICKS/Gone.wav").unlink()
+    for n in range(3):
+        make_wav(master / f"KICKS/Kick {n}.wav")
+    asked = []
+
+    def ctrl_c_on_second_file():
+        if len(asked.append(1) or asked) > 1:
+            raise KeyboardInterrupt
+        return False
+
+    # Ctrl-C stops like the app's Stop: the first file stays indexed, not rolled back.
+    with pytest.raises(StopRequested):
+        library.index(master, db, stop=ctrl_c_on_second_file)
+    assert set(rows(db)) == {"KICKS/Kick 0.wav"}

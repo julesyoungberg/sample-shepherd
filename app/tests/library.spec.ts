@@ -241,3 +241,13 @@ test('in the desktop window Index scans the folder, shows progress, can stop, an
   await page.reload();
   await expect(page.getByLabel('Library folder')).toHaveValue('/masters/main');
 });
+
+test('with no folder saved, the Library folder starts as the indexed folder', async ({ page }) => {
+  await page.addInitScript(() => {
+    const result = { v: 1, type: 'result', ok: true, exit: 0, summary: { samples: 0, root: '/masters/main' } };
+    const invoke = async () => JSON.stringify(result);
+    (window as any).__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/library');
+  await expect(page.getByLabel('Library folder')).toHaveValue('/masters/main');
+});
