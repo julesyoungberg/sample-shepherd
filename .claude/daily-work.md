@@ -607,3 +607,19 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
 - Budget: 25, 35 and 30 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-15 (Tuesday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Library index follow-ups" (issue #77). Ctrl-C during `library index` keeps
+  the files read so far, as the app's Stop does, instead of rolling back the whole run. A
+  stopped run also drops index rows for files gone from the library. With no folder saved,
+  the Library screen's folder field starts as the indexed folder.
+- Skipped: more than one library per index (needs its own design, as #77 says).
+- State found: tests green on main. Open PRs #67 and #68 belong to other threads; left alone.
+- Next: `organize diff` warns when the two manifests have different `src_roots` (review
+  note on #76); then the Organize screen on `organize diff`.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
+  2026-12-06, still open)?
+- Budget: 35, 30 and 20 minutes of 45; not all under half or at the cap, so no change.

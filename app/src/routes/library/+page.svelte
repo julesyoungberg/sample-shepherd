@@ -1,8 +1,7 @@
 <script lang="ts">
   import Waveform from '$lib/Waveform.svelte';
-  import type { SampleRow } from '$lib/events';
   import { filterSamples, folderTree, formatSize, icicle, libraryRoot, paletteFor, parseSamples, type Filters } from '$lib/library';
-  import type { ProgressEvent } from '$lib/events';
+  import type { ProgressEvent, SampleRow } from '$lib/events';
   import { tick } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { inDesktopApp, readAudio, readPeaks, runCli, stopCli } from '$lib/sidecar';
@@ -20,7 +19,10 @@
 
   // Index: scans the library folder into the index `library ls` reads, then lists it again.
   // Only in the desktop window; a browser has the recorded listing and nothing to scan.
-  let libraryDir = $state(localStorage.getItem('library.folder') ?? '');
+  // With nothing saved, the indexed folder: `library index` refuses another one for the same index.
+  // Only the first listing counts, so the field never changes under the user's typing.
+  // svelte-ignore state_referenced_locally
+  let libraryDir = $state(localStorage.getItem('library.folder') ?? libraryRoot(data.text) ?? '');
   let indexing = $state(false);
   let indexProgress = $state<ProgressEvent | null>(null);
   let indexError: string | null = $state(null);
