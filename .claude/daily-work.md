@@ -623,3 +623,16 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
 - Budget: 35, 30 and 20 minutes of 45; not all under half or at the cap, so no change.
+
+## 2026-12-16 (Wednesday, weekday run)
+
+- Minutes used: about 15 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Warn when organize diff compares masters with different source folders"
+  (review note on #76). `organize diff` sends a `warn` event and prints a warning when the
+  two manifests' `src_roots` differ, since samples match by their path inside a source folder.
+- State found: tests green on main. Open PRs #67 and #68 belong to other threads; left alone.
+- Next: the Organize screen on `organize diff`; the Settings screen.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
+  2026-12-06, still open)?
+- Budget: 30, 20 and 15 minutes of 45; not all under half (30 isn't) or at the cap, so no change.
