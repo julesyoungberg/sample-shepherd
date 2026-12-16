@@ -250,9 +250,16 @@ def cmd_organize_build(cfg, a) -> int:
 def cmd_organize_diff(cfg, a) -> int:
     from sample_shepherd.organize import manifest
     try:
-        old, new = manifest.load(Path(a.old).expanduser()), manifest.load(Path(a.new).expanduser())
+        (old, old_roots), (new, new_roots) = (manifest.load(Path(p).expanduser()) for p in (a.old, a.new))
     except ValueError as e:
         raise UserError(str(e)) from None
+    if sorted(old_roots) != sorted(new_roots):
+        # samples match by their path inside a source folder, so this can mislabel every one
+        msg = (f"the two masters read different source folders ({', '.join(old_roots) or 'none'} "
+               f"vs {', '.join(new_roots) or 'none'}), so samples may show as moved, added or removed "
+               f"when they weren't")
+        a.events.emit("warn", msg=msg)
+        _err(f"warning: {msg}")
     changes, summary = manifest.diff(old, new)
     for c in changes:
         a.events.emit("row", kind="change", change=c.change, src=c.src, before=c.before, after=c.after)

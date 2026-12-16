@@ -76,6 +76,8 @@ separate program with the environment from `[fourier] env`.
   prints how many moved (another category or file name), were added or removed, and each
   category's count before and after. To compare against the master as it was, copy its
   `manifest.json` before the build.
+  It warns when the two masters read different source folders (`src_roots` in the
+  manifest), since then a sample's source path can differ when the file didn't move.
 - `organize patches` lists [our patches](../fourier-patches.md) to Fourier.
 
 ## export

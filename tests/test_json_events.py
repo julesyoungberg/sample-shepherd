@@ -273,9 +273,9 @@ def test_ingest_dry_run_sends_a_row_per_file(run_json, tmp_path):
     assert code == 0 and [(r["kind"], r["stage"], r["status"]) for r in rows] == [("ingest", "identify", "pending")]
 
 
-def _master(path, cats):
+def _master(path, cats, roots=("/lib",)):
     path.mkdir(parents=True)
-    (path / "manifest.json").write_text(json.dumps({"src_roots": ["/lib"], "categories": {
+    (path / "manifest.json").write_text(json.dumps({"src_roots": list(roots), "categories": {
         c: {"entries": [{"src": s, "out": o} for s, o in entries]} for c, entries in cats.items()}}))
     return path
 
@@ -296,6 +296,16 @@ def test_organize_diff_streams_what_moved(run_json, tmp_path):
     assert evs[-1]["summary"] == {
         "moved": 1, "added": 1, "removed": 1, "unchanged": 1,
         "categories": {"KICKS": [2, 2], "PADS": [0, 1], "SNARES": [1, 0]}}
+
+
+def test_organize_diff_warns_when_the_source_folders_differ(run_json, tmp_path):
+    """Samples are matched by their path inside a source folder, so with different source
+    folders every sample can look moved, added or removed."""
+    old = _master(tmp_path / "old", {}, roots=["/lib", "/splice"])
+    new = _master(tmp_path / "new", {}, roots=["/lib"])
+    code, evs, err = run_json("organize", "diff", str(old), str(new))
+    warns = [e["msg"] for e in evs if e["type"] == "warn"]
+    assert code == 0 and len(warns) == 1 and "/splice" in warns[0], err
 
 
 @pytest.mark.parametrize("text", ['{}', '{"categories": {"K": {"entries": ["x"]}}}'])

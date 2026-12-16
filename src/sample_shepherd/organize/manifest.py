@@ -20,8 +20,8 @@ class Change:
     after: str | None
 
 
-def load(path: Path) -> dict[str, str]:
-    """src -> CATEGORY/out for a master folder or its manifest.json."""
+def load(path: Path) -> tuple[dict[str, str], list[str]]:
+    """src -> CATEGORY/out for a master folder or its manifest.json, and its src_roots."""
     if path.is_dir():
         path = path / "manifest.json"
     try:
@@ -40,7 +40,10 @@ def load(path: Path) -> dict[str, str]:
                 raise bad
             if e.get("src"):
                 out.setdefault(e["src"], f"{cat}/{e.get('out') or e['src'].rsplit('/', 1)[-1]}")
-    return out
+    roots = man.get("src_roots") or []
+    if not isinstance(roots, list):
+        raise ValueError(f"{path}: not a Fourier master manifest ('src_roots' isn't a list)")
+    return out, [str(r) for r in roots]
 
 
 def diff(old: dict[str, str], new: dict[str, str]) -> tuple[list[Change], dict[str, object]]:
