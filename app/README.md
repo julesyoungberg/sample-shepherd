@@ -27,6 +27,12 @@ What exists:
   folder typed above the table (kept for next time), shows files read so far with a Stop
   button, then lists the library again. A stopped index keeps the files it read; the next
   Index goes on from there.
+- `/organize`, the Organize screen: what a build changed, from `organize diff --json`. You
+  type an old master (a copy kept from before the build) and the new one; the screen keeps
+  both for next time. It shows the summary, each category's count before and after, and
+  each sample that moved, was added or was removed. The CLI's warning when the two masters
+  read different source folders shows above them. In the desktop window Compare runs
+  `organize diff --json`; in a browser it shows a recorded run.
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
   by path, with the file and folder counts. You type the render folder and the profile it
   was rendered with (a name from `config/devices/`); the screen keeps them for next time.
@@ -61,7 +67,7 @@ What exists:
   the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
   writes the plan CSV next to it, starting a new sync log), `device_info`, `export_check` (which only reads the
-  render) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
+  render), `organize_diff` (which only reads the two manifests) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
   `--yes` only when the typed delete count matches the plan (`sync_deletes` gives the count). `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.
@@ -134,6 +140,11 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   run on a render of generated WAVs with one of each kind of issue. Re-record it if the
   `issue` row changes.
 - `src/routes/export/+page.svelte`: the Export check screen.
+- `src/lib/organize.ts`: parses `organize diff --json` changes, warnings and counts.
+- `src/lib/fixtures/organize-diff.jsonl`: a recorded `organize diff` run on two
+  hand-written manifests with moves within and across categories, adds and a removal.
+  Re-record it if the `change` row changes.
+- `src/routes/organize/+page.svelte`: the Organize screen.
 - `src/lib/fixtures/tools.jsonl`: a recorded `tools` run with elektroid-cli found and
   Fourier missing (paths edited to a neutral home folder). Re-record it if the `tool` row
   changes.
@@ -163,6 +174,8 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   indexes a folder with progress and Stop.
 - `tests/export.spec.ts`: Check waits for a folder and profile, then lists every issue in
   the fixture, sorted, and the screen keeps both for next time.
+- `tests/organize.spec.ts`: Compare waits for both masters, then lists every change and
+  each category's counts, and the screen keeps both paths for next time.
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes

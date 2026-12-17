@@ -1,0 +1,10 @@
+{"v": 1, "type": "start", "cmd": "organize diff", "dry_run": false}
+{"v": 1, "type": "row", "kind": "change", "change": "added", "src": "Custom/pad_glass.wav", "before": null, "after": "PADS/Bright/pad_glass.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "moved", "src": "Packs/Thicc Breaks/rim_01.wav", "before": "SNARES/Snare/rim_01.wav", "after": "SNARES/Rim/rim_01.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "moved", "src": "Packs/Thicc Breaks/snare_01.wav", "before": "SNARES/Snare/snare_01.wav", "after": "SNARES/Acoustic/snare_01.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "added", "src": "Packs/WALTON/tom_low.wav", "before": null, "after": "PERC/Toms/tom_low.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "moved", "src": "Packs/YUKU/clap_wide.wav", "before": "SNARES/Snare/clap_wide.wav", "after": "CLAPS/Wide/clap_wide.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "moved", "src": "Packs/YUKU/kick_dist.wav", "before": "KICKS/Electronic/kick_dist.wav", "after": "KICKS/Distorted/kick_dist.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "moved", "src": "Splice/808_sub_C.wav", "before": "KICKS/Acoustic/808_sub_C.wav", "after": "BASS/808/808_sub_C.wav"}
+{"v": 1, "type": "row", "kind": "change", "change": "removed", "src": "Splice/shaker_loop.wav", "before": "PERC/Shakers/shaker_loop.wav", "after": null}
+{"v": 1, "type": "result", "ok": true, "exit": 0, "summary": {"moved": 5, "added": 2, "removed": 1, "unchanged": 4, "categories": {"BASS": [0, 1], "CLAPS": [0, 1], "KICKS": [4, 3], "PADS": [1, 2], "PERC": [2, 2], "SNARES": [3, 2]}}}

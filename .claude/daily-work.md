@@ -1,4 +1,4 @@
-budget_minutes: 45
+budget_minutes: 30
 
 # Daily work log
 
@@ -636,3 +636,19 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
 - Budget: 30, 20 and 15 minutes of 45; not all under half (30 isn't) or at the cap, so no change.
+
+## 2026-12-17 (Thursday, weekday run)
+
+- Minutes used: about 20 of 45 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Show what an organize build changed on the Organize screen". New `/organize`
+  screen: two typed masters (kept for next time), Compare runs `organize diff --json`
+  through the shell's new `organize_diff` command, then shows the summary, each category's
+  count before and after, each change, and the CLI's warning when source folders differ.
+- Skipped: running `organize build` from the screen (long Fourier run with dry run first;
+  needs streaming and Stop), links from each change to the Library, a folder picker.
+- State found: tests green on main. Open PRs #67 and #68 belong to other threads; left alone.
+- Next: run `organize build` (dry run first) from the Organize screen; the Settings screen.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
+  2026-12-06, still open)?
+- Budget: 15, 20 and 20 minutes of 45, all under half, so budget_minutes goes from 45 to 30.
