@@ -278,6 +278,12 @@ async fn export_check(app: tauri::AppHandle, render: String, profile: String) ->
     run_cli(&app, vec!["export".into(), "check".into(), render, "--profile".into(), profile], None).await
 }
 
+// Reads the two masters' manifests only.
+#[tauri::command]
+async fn organize_diff(app: tauri::AppHandle, old: String, new: String) -> Result<String, String> {
+    run_cli(&app, vec!["organize".into(), "diff".into(), old, new], None).await
+}
+
 #[tauri::command]
 async fn tools(app: tauri::AppHandle) -> Result<String, String> {
     run_cli(&app, vec!["tools".into()], None).await
@@ -326,7 +332,7 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, organize_diff, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
