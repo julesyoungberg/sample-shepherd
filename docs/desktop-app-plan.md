@@ -10,7 +10,8 @@ and `library index` (with progress and Stop) through the shell in the desktop wi
 the Device screen's +Drive map fed by a recorded `device listing` run and marked from the last plan the Plan screen made
 with free space from a recorded `device info` run (positioned elements, not canvas yet),
 the Sync screen, which runs the Plan screen's last plan through the shell with Stop and the
-typed delete count, and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
+typed delete count, the Settings screen (theme, the config's paths from `config show`, read-only, and
+the keyboard shortcuts), and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
 the PyInstaller sidecar (`app/sidecar/build.py`) when the app is built with it, else
 `sample-shepherd` from `PATH`.
 

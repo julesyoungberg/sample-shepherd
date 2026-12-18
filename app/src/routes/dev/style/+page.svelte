@@ -25,7 +25,7 @@
     return Array.from({ length: n }, (_, i) => Math.exp(-i / 40) * (0.6 + 0.4 * rand()));
   }
 
-  let theme: 'light' | null = $state(null);
+  let theme: 'light' | null = $state(document.documentElement.dataset.theme === 'light' ? 'light' : null);
   $effect(() => {
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
