@@ -1,10 +1,10 @@
 <script lang="ts">
   import { parseCheck } from '$lib/export';
   import { runCli } from '$lib/sidecar';
+  import PathPicker from '$lib/PathPicker.svelte';
   import recorded from '$lib/fixtures/export-check.jsonl?raw';
 
   // Kept between visits, since the same render gets checked again after each fix.
-  // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
   let render = $state(localStorage.getItem('export.render') ?? '');
   let profile = $state(localStorage.getItem('export.profile') ?? '');
   let run = $state<{ text: string; error: string | null } | null>(null);
@@ -34,6 +34,7 @@
 
   <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={check}>
     <label class="flex flex-col gap-1">Render folder <input class="field w-72" bind:value={render} placeholder="~/sample-work/export/digitakt" /></label>
+    <PathPicker bind:value={render} what="render folder" />
     <label class="flex flex-col gap-1">Profile <input class="field w-48" bind:value={profile} placeholder="digitakt_2_50" /></label>
     <button class="btn" disabled={!render.trim() || !profile.trim() || checking}>{checking ? 'Checking…' : 'Check'}</button>
   </form>

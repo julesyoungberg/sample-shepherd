@@ -1,10 +1,10 @@
 <script lang="ts">
   import { parseDiff } from '$lib/organize';
   import { runCli } from '$lib/sidecar';
+  import PathPicker from '$lib/PathPicker.svelte';
   import recorded from '$lib/fixtures/organize-diff.jsonl?raw';
 
   // Kept between visits, since the old master stays put while the new one gets rebuilt.
-  // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
   let oldMaster = $state(localStorage.getItem('organize.old') ?? '');
   let newMaster = $state(localStorage.getItem('organize.new') ?? '');
   let run = $state<{ text: string; error: string | null } | null>(null);
@@ -35,7 +35,9 @@
 
   <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={compare}>
     <label class="flex flex-col gap-1">Old master <input class="field w-72" bind:value={oldMaster} placeholder="~/sample-work/master-before" /></label>
+    <PathPicker bind:value={oldMaster} what="old master" />
     <label class="flex flex-col gap-1">New master <input class="field w-72" bind:value={newMaster} placeholder="~/sample-work/master" /></label>
+    <PathPicker bind:value={newMaster} what="new master" />
     <button class="btn" disabled={!oldMaster.trim() || !newMaster.trim() || comparing}>{comparing ? 'Comparing…' : 'Compare'}</button>
   </form>
   {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}

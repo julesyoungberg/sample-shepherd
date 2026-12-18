@@ -2,11 +2,11 @@
   import { formatSize } from '$lib/library';
   import { flows, formatDuration, latestPlan, parsePlan } from '$lib/plan';
   import { runCli } from '$lib/sidecar';
+  import PathPicker from '$lib/PathPicker.svelte';
   import type { PlanRow } from '$lib/events';
   import recorded from '$lib/fixtures/plan.jsonl?raw';
 
   // Kept between visits, since the same export and backups get synced again and again.
-  // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
   let exportDir = $state(localStorage.getItem('plan.export') ?? '');
   let used = $state(localStorage.getItem('plan.used') ?? '');
   let run = $state<{ text: string; error: string | null } | null>(null);
@@ -48,7 +48,9 @@
   <!-- The listing comes from the Device screen's last run; without a used CSV nothing is deleted. -->
   <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={make}>
     <label class="flex flex-col gap-1">Export folder <input class="field w-72" bind:value={exportDir} placeholder="~/sample-work/export/digitakt" /></label>
+    <PathPicker bind:value={exportDir} what="export folder" />
     <label class="flex flex-col gap-1">Used samples CSV <input class="field w-72" bind:value={used} placeholder="optional: from projects used" /></label>
+    <PathPicker bind:value={used} what="used samples CSV" extensions={['csv']} />
     <button class="btn" disabled={!exportDir.trim() || making}>{making ? 'Planning…' : 'Make plan'}</button>
   </form>
   {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}

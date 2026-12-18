@@ -63,3 +63,32 @@ test('the flow sizes each action by bytes and filters on click', async ({ page }
   await flow.getByRole('button', { name: /^keep-used/ }).click();
   await expect(rows(page)).toHaveCount(15);
 });
+
+test('in the desktop window, Choose fills each field from the native picker', async ({ page }) => {
+  // Stands in for Tauri's dialog plugin; it records what each picker was asked for.
+  await page.addInitScript(() => {
+    const asked: unknown[] = [];
+    Object.assign(globalThis, { asked, __TAURI__: { dialog: { open: async (o: { directory: boolean }) => (asked.push(o), o.directory ? '/exports/picked' : '/backups/picked.csv') } } });
+  });
+  await page.goto('/plan');
+  await page.getByRole('button', { name: 'Choose export folder' }).click();
+  await expect(page.getByLabel('Export folder')).toHaveValue('/exports/picked');
+  await page.getByLabel('Used samples CSV').fill('/backups/old.csv');
+  await page.getByRole('button', { name: 'Choose used samples CSV' }).click();
+  await expect(page.getByLabel('Used samples CSV')).toHaveValue('/backups/picked.csv');
+  // The second picker opens where the field already pointed, and only offers CSVs.
+  expect(await page.evaluate(() => (globalThis as unknown as { asked: unknown[] }).asked)).toEqual([
+    { directory: true, title: 'Choose the export folder' },
+    { directory: false, title: 'Choose the used samples CSV', defaultPath: '/backups/old.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] }
+  ]);
+});
+
+test('a cancelled picker leaves the typed path, and a browser has no Choose buttons', async ({ page }) => {
+  await page.goto('/plan');
+  await expect(page.getByRole('button', { name: /^Choose/ })).toHaveCount(0);
+  await page.addInitScript(() => Object.assign(globalThis, { __TAURI__: { dialog: { open: async () => null } } }));
+  await page.reload();
+  await page.getByLabel('Export folder').fill('/exports/typed');
+  await page.getByRole('button', { name: 'Choose export folder' }).click();
+  await expect(page.getByLabel('Export folder')).toHaveValue('/exports/typed');
+});
