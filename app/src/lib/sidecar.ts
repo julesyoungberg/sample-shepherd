@@ -2,7 +2,12 @@ import { parseEvents, type CliEvent, type ErrorEvent } from './events';
 
 // The Tauri shell's global API (`withGlobalTauri` in src-tauri/tauri.conf.json). Absent in a plain browser.
 type Channel = { onmessage: (line: string) => void };
-type Tauri = { core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>; Channel: new () => Channel } };
+type OpenOptions = { directory: boolean; title: string; defaultPath?: string; filters?: { name: string; extensions: string[] }[] };
+type Tauri = {
+  core: { invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>; Channel: new () => Channel };
+  // Tauri's dialog plugin (`dialog:allow-open` in src-tauri/capabilities/default.json): null when cancelled.
+  dialog?: { open(options: OpenOptions): Promise<string | null> };
+};
 
 export type CliRun = { text: string; error: string | null };
 
@@ -85,5 +90,19 @@ export async function readAudio(path: string): Promise<{ bytes: ArrayBuffer | nu
     return { bytes: await tauri.core.invoke<ArrayBuffer>('audio', { path }), error: null };
   } catch (e) {
     return { bytes: null, error: String(e) };
+  }
+}
+
+// Whether the native folder and file picker exists: only in the desktop window.
+export const canPick = () => Boolean((globalThis as { __TAURI__?: Tauri }).__TAURI__?.dialog);
+
+// Opens the native picker for one folder or file. `path` is null when it was cancelled.
+export async function pickPath(options: OpenOptions): Promise<{ path: string | null; error: string | null }> {
+  const dialog = (globalThis as { __TAURI__?: Tauri }).__TAURI__?.dialog;
+  if (!dialog) return { path: null, error: null };
+  try {
+    return { path: await dialog.open(options), error: null };
+  } catch (e) {
+    return { path: null, error: String(e) };
   }
 }
