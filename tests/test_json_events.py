@@ -180,6 +180,16 @@ def test_human_output_goes_to_stderr(run_json):
     assert evs[0] == {"v": 1, "type": "start", "cmd": "config show", "dry_run": False}
 
 
+def test_config_show_sends_the_settings_for_the_settings_screen(run_json, tmp_path):
+    (tmp_path / "sample-shepherd.toml").write_text('work_dir = "work"\n[sync]\nprotected = ["/keep"]\n')
+    code, evs, _ = run_json("config", "show")
+    s = evs[-1]["summary"]
+    assert code == 0
+    assert s["config_file"] == str(tmp_path / "sample-shepherd.toml")
+    assert s["work_dir"] == str(tmp_path / "work")
+    assert s["elektroid_cli"] == str(FAKE_CLI) and s["protected"] == ["/keep"]
+
+
 def test_a_crash_still_ends_the_stream_with_an_error(monkeypatch, capfd):
     def boom(cfg, a):
         raise RuntimeError("a bug")

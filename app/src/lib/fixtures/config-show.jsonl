@@ -1,0 +1,2 @@
+{"v": 1, "type": "start", "cmd": "config show", "dry_run": false}
+{"v": 1, "type": "result", "ok": true, "exit": 0, "summary": {"config_file": "/Users/me/.config/sample-shepherd/config.toml", "work_dir": "/Users/me/sample-work", "elektroid_cli": "/Users/me/opt/elektroid/bin/elektroid-cli", "fourier": "fourier", "profile_dirs": [], "protected": ["/factory", "/projects"]}}

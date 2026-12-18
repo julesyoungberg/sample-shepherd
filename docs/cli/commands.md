@@ -54,8 +54,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 ## config
 
 `config init` writes the starter config and refuses if the file exists. `config show`
-prints every resolved setting and which file they came from. See
-[Configuration](configuration.md).
+prints every resolved setting and which file they came from. With `--json`, the `result`
+event's summary carries the config file, work folder, tool commands, profile folders and
+protected paths, for the app's Settings screen. See [Configuration](configuration.md).
 
 ## organize
 

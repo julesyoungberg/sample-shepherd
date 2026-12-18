@@ -652,3 +652,19 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
 - Budget: 15, 20 and 20 minutes of 45, all under half, so budget_minutes goes from 45 to 30.
+
+## 2026-12-18 (Friday, weekday run)
+
+- Minutes used: about 25 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Add the Settings screen". New `/settings` screen: pick the theme (Console or
+  Paper, kept and applied on every screen), see the config's paths read-only from
+  `config show --json` (its summary now carries them), and the keyboard shortcuts.
+- Skipped: editing paths from the app (needs a CLI command that writes the config; nobody
+  has asked), editable shortcuts, running `organize build` from the Organize screen (Fourier's
+  output has no JSON events yet, so it needs its own design).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: `organize build` from the Organize screen (dry run first), which needs `--json`
+  events wrapped around Fourier's output.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? (The dialog plugin question is in PR #81.)
+- Budget: 20 of 45, 20 of 45 and 25 of 30; not all under half or at the cap, so no change.

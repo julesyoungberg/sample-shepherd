@@ -58,6 +58,9 @@ What exists:
   through the shell (`sync`), with Stop. A plan with deletes asks for their number typed
   back before it passes `--yes` and the used CSV; with nothing typed it only uploads. In a
   browser it shows a recorded run, stopped partway.
+- `/settings`, the Settings screen: the theme (Console or Paper, kept for next time and
+  applied on every screen), the paths from `config show --json` (read-only: it names the
+  config file to edit), and the keyboard shortcuts. In a browser it shows a recorded run.
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
@@ -67,7 +70,7 @@ What exists:
   the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
   writes the plan CSV next to it, starting a new sync log), `device_info`, `export_check` (which only reads the
-  render), `organize_diff` (which only reads the two manifests) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
+  render), `organize_diff` (which only reads the two manifests), `config_show` and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
   `--yes` only when the typed delete count matches the plan (`sync_deletes` gives the count). `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.

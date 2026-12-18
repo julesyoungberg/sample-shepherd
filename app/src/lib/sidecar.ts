@@ -12,7 +12,7 @@ export type CliRun = { text: string; error: string | null };
 // `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing, sync) send any.
 // `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; organize_diff's old and new master; sync's typed delete count).
 export async function runCli(
-  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'export_check' | 'organize_diff' | 'tools',
+  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'export_check' | 'organize_diff' | 'config_show' | 'tools',
   recorded: string,
   onEvent?: (e: CliEvent) => void,
   args?: Record<string, unknown>,

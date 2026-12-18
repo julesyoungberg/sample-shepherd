@@ -70,6 +70,10 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
     _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
          f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
+    # the app's Settings screen shows these; fourier env stays out, as it can hold tokens
+    a.events.summary.update(config_file=str(cfg.path) if cfg.path else None, work_dir=str(cfg.work_dir),
+                            elektroid_cli=cfg.elektroid_cli, fourier=cfg.fourier_command,
+                            profile_dirs=[str(p) for p in cfg.profile_dirs], protected=cfg.protected)
     return 0
 
 
