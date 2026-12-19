@@ -37,3 +37,47 @@ test('a build waits for a dry run, which shows Fourier output', async ({ page })
   await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+// A stand-in shell whose organize_build waits for `finish` and then sends `stream`.
+async function shell(page: import('@playwright/test').Page, stream: object[]) {
+  await page.addInitScript((lines) => {
+    const w = window as any;
+    w.finishBuild = () => {};
+    const invoke = async (cmd: string) => {
+      if (cmd !== 'organize_build') throw new Error(`unexpected ${cmd}`);
+      await new Promise((r) => (w.finishBuild = r));
+      return lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  }, stream);
+}
+
+test('a dry run Fourier fails leaves Build off and says why', async ({ page }) => {
+  await shell(page, [
+    { v: 1, type: 'start', cmd: 'organize build', dry_run: true },
+    { v: 1, type: 'log', line: 'no sources configured' },
+    { v: 1, type: 'result', ok: false, exit: 1, summary: {} },
+  ]);
+  await page.goto('/organize');
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await page.evaluate(() => (window as any).finishBuild());
+  await expect(page.getByRole('alert')).toHaveText('Fourier failed (exit 1).');
+  await expect(page.getByLabel('Fourier output')).toContainText('no sources configured');
+  await expect(page.getByText('Dry run finished.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
+});
+
+test('leaving the screen mid-run and coming back keeps both buttons off', async ({ page }) => {
+  await shell(page, [{ v: 1, type: 'result', ok: true, exit: 0, summary: {} }]);
+  await page.goto('/organize');
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  // A link click, so the app navigates in place, as in the desktop window.
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<a href="/setup">away</a>'));
+  await page.getByRole('link', { name: 'away' }).click();
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Running dry run…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
+  await page.evaluate(() => (window as any).finishBuild());
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeEnabled();
+});

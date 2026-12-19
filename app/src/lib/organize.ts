@@ -21,7 +21,14 @@ export function parseDiff(text: string): { changes: ChangeRow[]; warnings: strin
   return { changes, warnings, summary: (result?.summary as DiffSummary | undefined) ?? null };
 }
 
-// Fourier's output lines from an `organize build` run.
-export function buildLog(text: string): string[] {
-  return parseEvents(text).filter((e): e is LogEvent => e.type === 'log').map((e) => e.line);
+// Fourier's output lines from an `organize build` run, and how it ended: ok is false with no
+// result event (the run didn't finish).
+export function parseBuild(text: string): { lines: string[]; ok: boolean; exit: number | null } {
+  const events = parseEvents(text);
+  const result = events.find((e) => e.type === 'result');
+  return {
+    lines: events.filter((e): e is LogEvent => e.type === 'log').map((e) => e.line),
+    ok: result?.ok ?? false,
+    exit: result?.exit ?? null,
+  };
 }

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { buildLog, parseDiff } from '$lib/organize';
+  import { parseDiff } from '$lib/organize';
+  import { buildRun, startBuild } from '$lib/buildRun.svelte';
   import { runCli } from '$lib/sidecar';
   import recorded from '$lib/fixtures/organize-diff.jsonl?raw';
-  import recordedBuild from '$lib/fixtures/organize-build.jsonl?raw';
 
   // Kept between visits, since the old master stays put while the new one gets rebuilt.
   // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
@@ -20,20 +20,6 @@
     comparing = false;
   }
 
-  // A build writes the config's master, so it waits for a dry run that went through.
-  let building = $state<'dry' | 'real' | null>(null);
-  let build = $state<{ dryRun: boolean; error: string | null; lines: string[] } | null>(null);
-
-  async function runBuild(dryRun: boolean) {
-    building = dryRun ? 'dry' : 'real';
-    build = { dryRun, error: null, lines: [] };
-    const done = await runCli('organize_build', recordedBuild, (e) => {
-      if (e.type === 'log' && build) build.lines.push(e.line);
-    }, { dryRun });
-    build = { dryRun, error: done.error, lines: buildLog(done.text) };
-    building = null;
-  }
-
   let { changes, warnings, summary } = $derived(parseDiff(run?.text ?? ''));
   let categories = $derived(Object.entries(summary?.categories ?? {}));
 </script>
@@ -47,13 +33,14 @@
     </header>
     <p class="mt-3 text-sm">Runs Fourier on the source folders in your config. Do a dry run first: it shows what the build would do and writes nothing. A build can take a long time and can't be stopped from here.</p>
     <div class="mt-3 flex gap-3">
-      <button class="btn" disabled={building !== null} onclick={() => runBuild(true)}>{building === 'dry' ? 'Running dry run…' : 'Dry run'}</button>
-      <button class="btn" disabled={building !== null || !build?.dryRun || build.error !== null} onclick={() => runBuild(false)}>{building === 'real' ? 'Building…' : 'Build'}</button>
+      <button class="btn" disabled={buildRun.running !== null} onclick={() => startBuild(true)}>{buildRun.running === 'dry' ? 'Running dry run…' : 'Dry run'}</button>
+      <!-- A build writes the config's master, so it waits for a dry run that went through. -->
+      <button class="btn" disabled={buildRun.running !== null || !buildRun.last?.dryRun || !buildRun.last.ok} onclick={() => startBuild(false)}>{buildRun.running === 'real' ? 'Building…' : 'Build'}</button>
     </div>
-    {#if build?.error}<p class="mt-3 text-sm text-signal" role="alert">{build.error}</p>{/if}
-    {#if build && !building && !build.error}<p class="mt-3 text-sm">{build.dryRun ? 'Dry run finished. Nothing was written.' : 'Build finished. Compare below to see what it changed.'}</p>{/if}
-    {#if build?.lines.length}
-      <pre class="mt-3 max-h-80 overflow-auto border border-rule bg-panel p-3 font-mono text-xs" aria-label="Fourier output">{build.lines.join('\n')}</pre>
+    {#if buildRun.last?.error}<p class="mt-3 text-sm text-signal" role="alert">{buildRun.last.error}</p>{/if}
+    {#if buildRun.last?.ok}<p class="mt-3 text-sm">{buildRun.last.dryRun ? 'Dry run finished. Nothing was written.' : 'Build finished. Compare below to see what it changed.'}</p>{/if}
+    {#if buildRun.lines.length}
+      <pre class="mt-3 max-h-80 overflow-auto border border-rule bg-panel p-3 font-mono text-xs" aria-label="Fourier output">{buildRun.lines.join('\n')}</pre>
     {/if}
   </section>
 

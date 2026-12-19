@@ -1,4 +1,5 @@
 {"v": 1, "type": "start", "cmd": "organize build", "dry_run": true}
+{"v": 1, "type": "log", "line": "$ /usr/local/bin/fourier build --dry-run"}
 {"v": 1, "type": "log", "line": "dry run: nothing will be written"}
 {"v": 1, "type": "log", "line": "scanning 1,204 samples in 3 source folders"}
 {"v": 1, "type": "log", "line": "KICKS        212"}

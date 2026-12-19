@@ -334,5 +334,12 @@ def test_organize_build_streams_fouriers_output_as_log_lines(run_json, tmp_path)
     (tmp_path / "sample-shepherd.toml").write_text(f'[fourier]\ncommand = "{fourier}"\n')
     code, evs, err = run_json("organize", "build", "--dry-run")
     assert code == 0, err
-    assert [e["line"] for e in evs if e["type"] == "log"] == ["args: build --dry-run", "oops"]
+    assert [e["line"] for e in evs if e["type"] == "log"][1:] == ["args: build --dry-run", "oops"]
     assert evs[-1]["type"] == "result" and evs[-1]["ok"]
+
+
+def test_organize_build_logs_why_fourier_could_not_run(run_json, tmp_path):
+    (tmp_path / "sample-shepherd.toml").write_text('[fourier]\ncommand = "/nowhere/fourier"\n')
+    code, evs, _ = run_json("organize", "build", "--dry-run")
+    assert code == 127 and evs[-1]["type"] == "result" and not evs[-1]["ok"]
+    assert any("fourier not found" in e["line"] for e in evs if e["type"] == "log")
