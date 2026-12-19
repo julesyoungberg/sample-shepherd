@@ -1,0 +1,9 @@
+{"v": 1, "type": "start", "cmd": "organize build", "dry_run": true}
+{"v": 1, "type": "log", "line": "$ /usr/local/bin/fourier build --dry-run"}
+{"v": 1, "type": "log", "line": "dry run: nothing will be written"}
+{"v": 1, "type": "log", "line": "scanning 1,204 samples in 3 source folders"}
+{"v": 1, "type": "log", "line": "KICKS        212"}
+{"v": 1, "type": "log", "line": "SNARES       180"}
+{"v": 1, "type": "log", "line": "PERC/Shakers  41"}
+{"v": 1, "type": "log", "line": "would write 1,204 samples to /masters/master"}
+{"v": 1, "type": "result", "ok": true, "exit": 0, "summary": {}}

@@ -7,7 +7,7 @@
   "required": ["v", "type"],
   "properties": {
     "v": {"const": 1},
-    "type": {"enum": ["start", "row", "progress", "warn", "result", "error"]}
+    "type": {"enum": ["start", "row", "progress", "warn", "log", "result", "error"]}
   },
   "oneOf": [
     {
@@ -154,6 +154,13 @@
         "msg": {"type": "string"}
       },
       "required": ["msg"]
+    },
+    {
+      "properties": {
+        "type": {"const": "log"},
+        "line": {"type": "string", "description": "one line a tool the command runs wrote (organize build: Fourier's output), as it arrives"}
+      },
+      "required": ["line"]
     },
     {
       "properties": {

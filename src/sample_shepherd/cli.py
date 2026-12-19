@@ -248,7 +248,11 @@ def cmd_organize_build(cfg, a) -> int:
             extra = ["--out", str(cfg.stems_master)]
     args = [*first, "build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
     # Fourier's own --dry-run reports what a build would do and writes nothing, so run it.
-    return fourier.run(cfg, *args)
+    if not a.events.enabled:
+        return fourier.run(cfg, *args)
+    log = lambda line: a.events.emit("log", line=line)  # noqa: E731
+    # out too, so the app also sees the command line and why Fourier couldn't run
+    return fourier.run(cfg, *args, out=log, on_line=log)
 
 
 def cmd_organize_diff(cfg, a) -> int:

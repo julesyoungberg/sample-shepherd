@@ -125,9 +125,9 @@ impl Running {
 }
 
 /// Runs `sample-shepherd --json <args>` off the main thread, so the window stays responsive.
-/// With `events`, each event line is also sent to the webview as it arrives, and the command
-/// is the one `cancel` stops, waiting up to its grace period.
-async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Channel<String>, Duration)>) -> Result<String, String> {
+/// With `events`, each event line is also sent to the webview as it arrives. With a grace
+/// period too, the command is the one `cancel` stops, waiting up to that long.
+async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Channel<String>, Option<Duration>)>) -> Result<String, String> {
     let program = cli(app.path().resource_dir().ok().as_deref());
     let args: Vec<String> = ["--json".to_string()].into_iter().chain(args).collect();
     let app = app.clone();
@@ -143,7 +143,7 @@ async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Chan
                 }
             },
             |child| {
-                if let Some((_, grace)) = &events {
+                if let Some((_, Some(grace))) = &events {
                     if app.state::<Running>().claim(&child, *grace) {
                         claimed = Some(child);
                     }
@@ -173,7 +173,7 @@ async fn library_index(app: tauri::AppHandle, library: String, on_event: Channel
         return Err("pick the library folder to index".into());
     }
     // An index reads one file at a time, so 10 s is plenty to stop.
-    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Duration::from_secs(10)))).await
+    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Some(Duration::from_secs(10))))).await
 }
 
 // The CLI reads the device under its lock. The listing CSV it must write goes in the app's
@@ -184,7 +184,7 @@ async fn device_listing(app: tauri::AppHandle, on_event: Channel<String>) -> Res
     std::fs::create_dir_all(&data).map_err(|e| format!("couldn't create {}: {e}", data.display()))?;
     let out = data.join("device-listing.csv").to_string_lossy().into_owned();
     // A listing reads one folder at a time, so 10 s is plenty; past that the device has likely stopped answering.
-    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some((on_event, Duration::from_secs(10)))).await
+    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some((on_event, Some(Duration::from_secs(10))))).await
 }
 
 /// `plan`'s arguments: the listing `device_listing` wrote, the export the user picked, and the
@@ -264,7 +264,7 @@ async fn sync(app: tauri::AppHandle, used: Option<String>, deletes: Option<usize
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // Stop waits for the file being sent to finish, so the grace period is longer than one
     // file's transfer: a minute of 24-bit stereo takes about 4 minutes at the measured 77 KB/s.
-    run_cli(&app, sync_args(&data, used.as_deref(), deletes)?, Some((on_event, Duration::from_secs(300)))).await
+    run_cli(&app, sync_args(&data, used.as_deref(), deletes)?, Some((on_event, Some(Duration::from_secs(300))))).await
 }
 
 #[tauri::command]
@@ -282,6 +282,18 @@ async fn export_check(app: tauri::AppHandle, render: String, profile: String) ->
 #[tauri::command]
 async fn organize_diff(app: tauri::AppHandle, old: String, new: String) -> Result<String, String> {
     run_cli(&app, vec!["organize".into(), "diff".into(), old, new], None).await
+}
+
+// Writes the master the config names; the screen runs it only after a dry run. Streamed so
+// Fourier's output shows as it comes, but not stoppable: the CLI can't stop Fourier part way
+// safely, and killing the CLI would leave Fourier running.
+#[tauri::command]
+async fn organize_build(app: tauri::AppHandle, dry_run: bool, on_event: Channel<String>) -> Result<String, String> {
+    let mut args = vec!["organize".to_string(), "build".to_string()];
+    if dry_run {
+        args.push("--dry-run".into());
+    }
+    run_cli(&app, args, Some((on_event, None))).await
 }
 
 // Reads the config only.
@@ -338,7 +350,7 @@ async fn cancel(app: tauri::AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, organize_diff, config_show, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, organize_diff, organize_build, config_show, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }

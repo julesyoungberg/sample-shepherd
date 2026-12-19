@@ -668,3 +668,21 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy? (The dialog plugin question is in PR #81.)
 - Budget: 20 of 45, 20 of 45 and 25 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-19 (Saturday, weekend run)
+
+- Minutes used: about 30 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run organize build from the Organize screen". With `--json`, `organize build`
+  sends each line Fourier writes as a new `log` event. The Organize screen gets Dry run and
+  Build buttons (Build only after a dry run that went through) and shows Fourier's output as
+  it comes, through the shell's new streamed `organize_build` command.
+- Skipped: Stop for a build (the CLI would have to stop Fourier part way; unknown whether
+  that leaves a half-written master), progress bars (Fourier has no structured progress),
+  `--stems` builds from the screen.
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: decide whether a build can be stopped safely (read Fourier's build loop); `--stems`
+  on the Organize screen.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 20 of 45, 25 of 30 and 30 of 30; not all under half or at the cap with work left
+  at each, so no change.
