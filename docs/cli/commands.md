@@ -68,7 +68,8 @@ separate program with the environment from `[fourier] env`.
 - `organize install-fourier --dir D` prints its steps (clone, apply our patches, `uv sync`),
   then runs them. `D` must not exist. With `--dry-run` it only prints the steps.
 - `organize build` runs `fourier build`; with `--dry-run`, Fourier's own dry run, which
-  writes nothing. Extra Fourier arguments go after `--`.
+  writes nothing. Extra Fourier arguments go after `--`. With `--json`, each line Fourier
+  writes comes as a `log` event.
 - `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
   `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
   `FOURIER_HOME`. `export render PROFILE --stems` renders that master.

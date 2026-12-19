@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { parseDiff } from '$lib/organize';
+  import { buildLog, parseDiff } from '$lib/organize';
   import { runCli } from '$lib/sidecar';
   import recorded from '$lib/fixtures/organize-diff.jsonl?raw';
+  import recordedBuild from '$lib/fixtures/organize-build.jsonl?raw';
 
   // Kept between visits, since the old master stays put while the new one gets rebuilt.
   // shortcut: typed paths, not a file picker; a picker needs Tauri's dialog plugin, a new dependency.
@@ -19,6 +20,20 @@
     comparing = false;
   }
 
+  // A build writes the config's master, so it waits for a dry run that went through.
+  let building = $state<'dry' | 'real' | null>(null);
+  let build = $state<{ dryRun: boolean; error: string | null; lines: string[] } | null>(null);
+
+  async function runBuild(dryRun: boolean) {
+    building = dryRun ? 'dry' : 'real';
+    build = { dryRun, error: null, lines: [] };
+    const done = await runCli('organize_build', recordedBuild, (e) => {
+      if (e.type === 'log' && build) build.lines.push(e.line);
+    }, { dryRun });
+    build = { dryRun, error: done.error, lines: buildLog(done.text) };
+    building = null;
+  }
+
   let { changes, warnings, summary } = $derived(parseDiff(run?.text ?? ''));
   let categories = $derived(Object.entries(summary?.categories ?? {}));
 </script>
@@ -26,8 +41,24 @@
 <svelte:head><title>Organize · sample-shepherd</title></svelte:head>
 
 <main class="mx-auto max-w-5xl px-6 py-4">
+  <section aria-labelledby="build-heading" class="mb-8">
+    <header class="flex flex-wrap items-baseline gap-4 border-b border-rule pb-3">
+      <h1 id="build-heading" class="text-lg font-semibold">Build the master</h1>
+    </header>
+    <p class="mt-3 text-sm">Runs Fourier on the source folders in your config. Do a dry run first: it shows what the build would do and writes nothing. A build can take a long time and can't be stopped from here.</p>
+    <div class="mt-3 flex gap-3">
+      <button class="btn" disabled={building !== null} onclick={() => runBuild(true)}>{building === 'dry' ? 'Running dry run…' : 'Dry run'}</button>
+      <button class="btn" disabled={building !== null || !build?.dryRun || build.error !== null} onclick={() => runBuild(false)}>{building === 'real' ? 'Building…' : 'Build'}</button>
+    </div>
+    {#if build?.error}<p class="mt-3 text-sm text-signal" role="alert">{build.error}</p>{/if}
+    {#if build && !building && !build.error}<p class="mt-3 text-sm">{build.dryRun ? 'Dry run finished. Nothing was written.' : 'Build finished. Compare below to see what it changed.'}</p>{/if}
+    {#if build?.lines.length}
+      <pre class="mt-3 max-h-80 overflow-auto border border-rule bg-panel p-3 font-mono text-xs" aria-label="Fourier output">{build.lines.join('\n')}</pre>
+    {/if}
+  </section>
+
   <header class="flex flex-wrap items-baseline gap-4 border-b border-rule pb-3">
-    <h1 class="text-lg font-semibold">What a build changed</h1>
+    <h2 class="text-lg font-semibold">What a build changed</h2>
     {#if summary}
       <p class="label ml-auto">{summary.moved} moved, {summary.added} added, {summary.removed} removed, {summary.unchanged} unchanged</p>
     {/if}

@@ -53,7 +53,9 @@ def command(cfg, *args: str) -> list[str]:
     return [resolve_command(cfg) or cfg.fourier_command, *args]
 
 
-def run(cfg, *args: str, dry_run: bool = False, out=print) -> int:
+def run(cfg, *args: str, dry_run: bool = False, out=print, on_line=None) -> int:
+    """Runs Fourier. With `on_line`, its stdout and stderr go to `on_line` a line at a time
+    instead of the terminal, so the app can show them as they come."""
     cmd = command(cfg, *args)
     out("$ " + " ".join(_quote(c) for c in cmd))
     if dry_run:
@@ -61,7 +63,13 @@ def run(cfg, *args: str, dry_run: bool = False, out=print) -> int:
     if resolve_command(cfg) is None:
         out(f"fourier not found ({cfg.fourier_command!r}). See `sample-shepherd organize doctor`.")
         return 127
-    return subprocess.run(cmd, env=env_for(cfg)).returncode
+    if on_line is None:
+        return subprocess.run(cmd, env=env_for(cfg)).returncode
+    with subprocess.Popen(cmd, env=env_for(cfg), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors="replace") as proc:
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+    return proc.returncode
 
 
 def install_steps(target: Path, python: str | None = None) -> list[list[str]]:

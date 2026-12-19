@@ -23,3 +23,17 @@ test('the comparison lists each change and the count in each category before and
   await expect(page.getByLabel('New master')).toHaveValue('/masters/after');
   expect(errors).toEqual([]);
 });
+
+// The fixture (src/lib/fixtures/organize-build.jsonl) is a recorded `organize build --dry-run --json`
+// run against a stand-in fourier script. Build stays off until a dry run went through.
+test('a build waits for a dry run, which shows Fourier output', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/organize');
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await expect(page.getByText('Dry run finished. Nothing was written.')).toBeVisible();
+  await expect(page.getByLabel('Fourier output')).toContainText('would write 1,204 samples');
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeEnabled();
+  expect(errors).toEqual([]);
+});

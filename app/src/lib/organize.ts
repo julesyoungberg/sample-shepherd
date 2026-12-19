@@ -1,5 +1,6 @@
-// The Organize screen's data: `organize diff --json` changes, warnings and counts.
-import { parseEvents, type ChangeRow, type WarnEvent } from './events';
+// The Organize screen's data: `organize diff --json` changes, warnings and counts, and
+// `organize build --json` output.
+import { parseEvents, type ChangeRow, type LogEvent, type WarnEvent } from './events';
 
 // The `result` summary of `organize diff`. Each category maps to its count [before, after].
 export type DiffSummary = {
@@ -18,4 +19,9 @@ export function parseDiff(text: string): { changes: ChangeRow[]; warnings: strin
   const warnings = events.filter((e): e is WarnEvent => e.type === 'warn').map((e) => e.msg);
   const result = events.find((e) => e.type === 'result');
   return { changes, warnings, summary: (result?.summary as DiffSummary | undefined) ?? null };
+}
+
+// Fourier's output lines from an `organize build` run.
+export function buildLog(text: string): string[] {
+  return parseEvents(text).filter((e): e is LogEvent => e.type === 'log').map((e) => e.line);
 }

@@ -324,3 +324,15 @@ def test_organize_diff_refuses_a_file_that_is_not_a_manifest(run_json, tmp_path,
     old = _master(tmp_path / "old", {})
     code, evs, _ = run_json("organize", "diff", str(old), str(tmp_path / "x.json"))
     assert code != 0 and evs[-1]["type"] == "error" and "not a Fourier master manifest" in evs[-1]["msg"]
+
+
+def test_organize_build_streams_fouriers_output_as_log_lines(run_json, tmp_path):
+    fourier = tmp_path / "bin" / "fourier"
+    fourier.parent.mkdir()
+    fourier.write_text('#!/bin/sh\necho "args: $*"\necho "oops" >&2\n')
+    fourier.chmod(0o755)
+    (tmp_path / "sample-shepherd.toml").write_text(f'[fourier]\ncommand = "{fourier}"\n')
+    code, evs, err = run_json("organize", "build", "--dry-run")
+    assert code == 0, err
+    assert [e["line"] for e in evs if e["type"] == "log"] == ["args: build --dry-run", "oops"]
+    assert evs[-1]["type"] == "result" and evs[-1]["ok"]
