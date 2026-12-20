@@ -284,9 +284,9 @@ async fn organize_diff(app: tauri::AppHandle, old: String, new: String) -> Resul
     run_cli(&app, vec!["organize".into(), "diff".into(), old, new], None).await
 }
 
-// Writes the master the config names (with `stems`, the ingest master); the screen runs it only after a dry run. Streamed so
-// Fourier's output shows as it comes, but not stoppable: the CLI can't stop Fourier part way
-// safely, and killing the CLI would leave Fourier running.
+// Writes the master the config names (with `stems`, the ingest master); the screen runs it
+// only after a dry run. Streamed so Fourier's output shows as it comes, but not stoppable: the
+// CLI can't stop Fourier part way safely, and killing the CLI would leave Fourier running.
 #[tauri::command]
 async fn organize_build(app: tauri::AppHandle, dry_run: bool, stems: bool, on_event: Channel<String>) -> Result<String, String> {
     let mut args = vec!["organize".to_string(), "build".to_string()];
