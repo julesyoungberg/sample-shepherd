@@ -43,8 +43,10 @@ async function shell(page: import('@playwright/test').Page, stream: object[]) {
   await page.addInitScript((lines) => {
     const w = window as any;
     w.finishBuild = () => {};
-    const invoke = async (cmd: string) => {
+    w.calls = [];
+    const invoke = async (cmd: string, args: Record<string, unknown>) => {
       if (cmd !== 'organize_build') throw new Error(`unexpected ${cmd}`);
+      w.calls.push({ dryRun: args.dryRun, stems: args.stems });
       await new Promise((r) => (w.finishBuild = r));
       return lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
     };
@@ -80,4 +82,21 @@ test('leaving the screen mid-run and coming back keeps both buttons off', async 
   await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
   await page.evaluate(() => (window as any).finishBuild());
   await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeEnabled();
+});
+
+// A dry run only clears Build for the same choice of what to build.
+test('ingested loops build with --stems, and switching needs a new dry run', async ({ page }) => {
+  await shell(page, [{ v: 1, type: 'result', ok: true, exit: 0, summary: {} }]);
+  await page.goto('/organize');
+  await page.getByLabel('Ingested loops').check();
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await page.evaluate(() => (window as any).finishBuild());
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).calls)).toEqual([{ dryRun: true, stems: true }]);
+  await page.getByLabel('Ingested loops').uncheck();
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
+  await page.getByLabel('Ingested loops').check();
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  await page.evaluate(() => (window as any).finishBuild());
+  expect(await page.evaluate(() => (window as any).calls)).toEqual([{ dryRun: true, stems: true }, { dryRun: false, stems: true }]);
 });

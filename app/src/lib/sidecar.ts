@@ -10,7 +10,7 @@ export type CliRun = { text: string; error: string | null };
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
 // `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing, sync, organize_build) send any.
-// `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; organize_diff's old and new master; organize_build's dryRun; sync's typed delete count).
+// `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; organize_diff's old and new master; organize_build's dryRun and stems; sync's typed delete count).
 export async function runCli(
   command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'export_check' | 'organize_diff' | 'organize_build' | 'config_show' | 'tools',
   recorded: string,
