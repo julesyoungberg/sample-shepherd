@@ -31,11 +31,14 @@
     <header class="flex flex-wrap items-baseline gap-4 border-b border-rule pb-3">
       <h1 id="build-heading" class="text-lg font-semibold">Build the master</h1>
     </header>
-    <p class="mt-3 text-sm">Runs Fourier on the source folders in your config. Do a dry run first: it shows what the build would do and writes nothing. A build can take a long time and can't be stopped from here.</p>
-    <div class="mt-3 flex gap-3">
+    <p class="mt-3 text-sm">Runs Fourier on the source folders in your config, or with Ingested loops on, the stems and loops <code>ingest</code> wrote, into their own master. Do a dry run first: it shows what the build would do and writes nothing. A build can take a long time and can't be stopped from here.</p>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 text-sm" title="organize build --stems: the loops ingest wrote, into their own master">
+        <input type="checkbox" bind:checked={buildRun.stems} disabled={buildRun.running !== null} /> Ingested loops
+      </label>
       <button class="btn" disabled={buildRun.running !== null} onclick={() => startBuild(true)}>{buildRun.running === 'dry' ? 'Running dry run…' : 'Dry run'}</button>
-      <!-- A build writes the config's master, so it waits for a dry run that went through. -->
-      <button class="btn" disabled={buildRun.running !== null || !buildRun.last?.dryRun || !buildRun.last.ok} onclick={() => startBuild(false)}>{buildRun.running === 'real' ? 'Building…' : 'Build'}</button>
+      <!-- A build writes a master, so it waits for a dry run of the same kind that went through. -->
+      <button class="btn" disabled={buildRun.running !== null || !buildRun.last?.dryRun || !buildRun.last.ok || buildRun.last.stems !== buildRun.stems} onclick={() => startBuild(false)}>{buildRun.running === 'real' ? 'Building…' : 'Build'}</button>
     </div>
     {#if buildRun.last?.error}<p class="mt-3 text-sm text-signal" role="alert">{buildRun.last.error}</p>{/if}
     {#if buildRun.last?.ok}<p class="mt-3 text-sm">{buildRun.last.dryRun ? 'Dry run finished. Nothing was written.' : 'Build finished. Compare below to see what it changed.'}</p>{/if}

@@ -686,3 +686,17 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy?
 - Budget: 20 of 45, 25 of 30 and 30 of 30; not all under half or at the cap with work left
   at each, so no change.
+
+## 2026-12-20 (Sunday, weekend run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Build the ingested loops from the Organize screen". An Ingested loops checkbox
+  runs `organize build --stems` (dry run first). Build needs a dry run of the same kind, so
+  switching the checkbox after a dry run turns Build off.
+- Skipped: Stop for a build (still unknown whether stopping Fourier part way leaves a
+  half-written master; needs a read of Fourier's build loop).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: read Fourier's build loop to decide if a build can be stopped safely.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 25 of 30, 30 of 30 and 15 of 30; not all under half or at the cap, so no change.
