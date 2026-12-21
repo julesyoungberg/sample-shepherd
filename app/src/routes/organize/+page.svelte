@@ -45,7 +45,8 @@
     </div>
     {#if buildRun.killed}<p class="mt-3 text-sm text-signal" role="alert">The CLI didn't stop within a minute, so it was ended. Fourier may still be stopping; wait a moment before you build again.</p>{/if}
     {#if buildRun.last?.stopped}<p class="mt-3 text-sm" role="status">Stopped. Fourier's last lines below say what it kept.</p>{/if}
-    {#if buildRun.last?.error}<p class="mt-3 text-sm text-signal" role="alert">{buildRun.last.error}</p>{/if}
+    <!-- A killed CLI has no exit code; the killed warning already says what happened. -->
+    {#if buildRun.last?.error && !buildRun.killed}<p class="mt-3 text-sm text-signal" role="alert">{buildRun.last.error}</p>{/if}
     {#if buildRun.last?.ok}<p class="mt-3 text-sm">{buildRun.last.dryRun ? 'Dry run finished. Nothing was written.' : 'Build finished. Compare below to see what it changed.'}</p>{/if}
     {#if buildRun.lines.length}
       <pre class="mt-3 max-h-80 overflow-auto border border-rule bg-panel p-3 font-mono text-xs" aria-label="Fourier output">{buildRun.lines.join('\n')}</pre>
