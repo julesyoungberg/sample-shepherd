@@ -163,7 +163,7 @@
         {#if indexing && indexProgress}
           <p role="status">{indexProgress.done} of {indexProgress.total} files read, {formatSize(indexProgress.bytes)}</p>
           <button type="button" class="border border-rule px-2 py-1" disabled={stopping}
-            onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+            onclick={async () => { stopping = true; killed = await stopCli('library_index'); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
         {/if}
         {#if indexError}<p class="text-signal" role="alert">{indexError}</p>{/if}
         {#if killed}<p class="text-signal" role="alert">The CLI didn't stop within 10 seconds, so it was ended.</p>{/if}

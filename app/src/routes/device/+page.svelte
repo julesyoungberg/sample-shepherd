@@ -58,7 +58,7 @@
     </p>
     {#if progress}
       <button class="mt-2 border border-rule px-2 py-1 text-sm" disabled={stopping}
-        onclick={async () => { stopping = true; killed = await stopCli(); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
+        onclick={async () => { stopping = true; killed = await stopCli('device_listing'); }}>{stopping ? 'Stopping…' : 'Stop'}</button>
     {/if}
   {:else if rows.length === 0}
     <p class="mt-4 text-sm">{summary ? 'The +Drive is empty.' : "The listing didn't finish, so there's nothing to show."}</p>
