@@ -69,7 +69,9 @@ separate program with the environment from `[fourier] env`.
   then runs them. `D` must not exist. With `--dry-run` it only prints the steps.
 - `organize build` runs `fourier build`; with `--dry-run`, Fourier's own dry run, which
   writes nothing. Extra Fourier arguments go after `--`. With `--json`, each line Fourier
-  writes comes as a `log` event.
+  writes comes as a `log` event, and a `{"type": "stop"}` line on stdin gives Fourier a
+  Ctrl-C (it builds into `<master>.next`, so the master is unchanged unless the stop came
+  while swapping it in, which the next build finishes).
 - `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
   `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
   `FOURIER_HOME`. `export render PROFILE --stems` renders that master.

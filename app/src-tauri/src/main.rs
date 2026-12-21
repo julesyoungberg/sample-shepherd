@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -98,36 +99,38 @@ fn stop(child: &Mutex<Child>, grace: Duration) -> bool {
     true
 }
 
-/// The command the user can stop, while it runs, and how long `cancel` waits for it to stop
-/// before killing it. One is enough: the CLI's device lock already refuses a second device command.
+/// The commands the user can stop while they run, by the shell command that started each
+/// (a build and an index can run at once, and each screen's Stop must stop its own), with how
+/// long `cancel` waits for it to stop before killing it.
 #[derive(Default)]
-struct Running(Mutex<Option<(Arc<Mutex<Child>>, Duration)>>);
+struct Running(Mutex<HashMap<&'static str, (Arc<Mutex<Child>>, Duration)>>);
 
 impl Running {
-    /// Takes the slot unless another command holds it. A second streamed command started
-    /// meanwhile (the device lock refuses it) must not take Stop away from a running sync.
-    fn claim(&self, child: &Arc<Mutex<Child>>, grace: Duration) -> bool {
-        let mut slot = self.0.lock().unwrap();
-        if slot.is_some() {
+    /// Takes the command's slot unless a run of it already holds it. A second run started
+    /// meanwhile (the device lock refuses a second device command) must not take Stop away
+    /// from the first.
+    fn claim(&self, name: &'static str, child: &Arc<Mutex<Child>>, grace: Duration) -> bool {
+        let mut slots = self.0.lock().unwrap();
+        if slots.contains_key(name) {
             return false;
         }
-        *slot = Some((child.clone(), grace));
+        slots.insert(name, (child.clone(), grace));
         true
     }
 
-    /// Empties the slot only if it still holds `child`.
-    fn release(&self, child: &Arc<Mutex<Child>>) {
-        let mut slot = self.0.lock().unwrap();
-        if slot.as_ref().is_some_and(|(held, _)| Arc::ptr_eq(held, child)) {
-            *slot = None;
+    /// Empties the command's slot only if it still holds `child`.
+    fn release(&self, name: &'static str, child: &Arc<Mutex<Child>>) {
+        let mut slots = self.0.lock().unwrap();
+        if slots.get(name).is_some_and(|(held, _)| Arc::ptr_eq(held, child)) {
+            slots.remove(name);
         }
     }
 }
 
 /// Runs `sample-shepherd --json <args>` off the main thread, so the window stays responsive.
 /// With `events`, each event line is also sent to the webview as it arrives. With a grace
-/// period too, the command is the one `cancel` stops, waiting up to that long.
-async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Channel<String>, Option<Duration>)>) -> Result<String, String> {
+/// period too, `cancel` with that shell command's name stops it, waiting up to that long.
+async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Channel<String>, Option<(&'static str, Duration)>)>) -> Result<String, String> {
     let program = cli(app.path().resource_dir().ok().as_deref());
     let args: Vec<String> = ["--json".to_string()].into_iter().chain(args).collect();
     let app = app.clone();
@@ -143,15 +146,15 @@ async fn run_cli(app: &tauri::AppHandle, args: Vec<String>, events: Option<(Chan
                 }
             },
             |child| {
-                if let Some((_, Some(grace))) = &events {
-                    if app.state::<Running>().claim(&child, *grace) {
-                        claimed = Some(child);
+                if let Some((_, Some((name, grace)))) = &events {
+                    if app.state::<Running>().claim(name, &child, *grace) {
+                        claimed = Some((*name, child));
                     }
                 }
             },
         );
-        if let Some(child) = claimed {
-            app.state::<Running>().release(&child);
+        if let Some((name, child)) = claimed {
+            app.state::<Running>().release(name, &child);
         }
         out
     })
@@ -173,7 +176,7 @@ async fn library_index(app: tauri::AppHandle, library: String, on_event: Channel
         return Err("pick the library folder to index".into());
     }
     // An index reads one file at a time, so 10 s is plenty to stop.
-    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Some(Duration::from_secs(10))))).await
+    run_cli(&app, vec!["library".into(), "index".into(), library], Some((on_event, Some(("library_index", Duration::from_secs(10)))))).await
 }
 
 // The CLI reads the device under its lock. The listing CSV it must write goes in the app's
@@ -184,7 +187,7 @@ async fn device_listing(app: tauri::AppHandle, on_event: Channel<String>) -> Res
     std::fs::create_dir_all(&data).map_err(|e| format!("couldn't create {}: {e}", data.display()))?;
     let out = data.join("device-listing.csv").to_string_lossy().into_owned();
     // A listing reads one folder at a time, so 10 s is plenty; past that the device has likely stopped answering.
-    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some((on_event, Some(Duration::from_secs(10))))).await
+    run_cli(&app, vec!["device".into(), "listing".into(), "--out".into(), out], Some((on_event, Some(("device_listing", Duration::from_secs(10)))))).await
 }
 
 /// `plan`'s arguments: the listing `device_listing` wrote, the export the user picked, and the
@@ -264,7 +267,7 @@ async fn sync(app: tauri::AppHandle, used: Option<String>, deletes: Option<usize
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
     // Stop waits for the file being sent to finish, so the grace period is longer than one
     // file's transfer: a minute of 24-bit stereo takes about 4 minutes at the measured 77 KB/s.
-    run_cli(&app, sync_args(&data, used.as_deref(), deletes)?, Some((on_event, Some(Duration::from_secs(300))))).await
+    run_cli(&app, sync_args(&data, used.as_deref(), deletes)?, Some((on_event, Some(("sync", Duration::from_secs(300)))))).await
 }
 
 #[tauri::command]
@@ -285,8 +288,9 @@ async fn organize_diff(app: tauri::AppHandle, old: String, new: String) -> Resul
 }
 
 // Writes the master the config names (with `stems`, the ingest master); the screen runs it
-// only after a dry run. Streamed so Fourier's output shows as it comes, but not stoppable: the
-// CLI can't stop Fourier part way safely, and killing the CLI would leave Fourier running.
+// only after a dry run. Streamed so Fourier's output shows as it comes. Stop gives Fourier a
+// Ctrl-C, which it handles safely; a minute is plenty for that, and a kill past it leaves
+// Fourier (in its own process group) to finish stopping on its own.
 #[tauri::command]
 async fn organize_build(app: tauri::AppHandle, dry_run: bool, stems: bool, on_event: Channel<String>) -> Result<String, String> {
     let mut args = vec!["organize".to_string(), "build".to_string()];
@@ -296,7 +300,7 @@ async fn organize_build(app: tauri::AppHandle, dry_run: bool, stems: bool, on_ev
     if stems {
         args.push("--stems".into());
     }
-    run_cli(&app, args, Some((on_event, None))).await
+    run_cli(&app, args, Some((on_event, Some(("organize_build", Duration::from_secs(60)))))).await
 }
 
 // Reads the config only.
@@ -340,11 +344,11 @@ async fn audio(path: String) -> Result<tauri::ipc::Response, String> {
     .map_err(|e| e.to_string())?
 }
 
-// The Stop button. The stopped command then ends with the CLI's `stopped` error event.
-// Returns whether the CLI had to be killed, so the screen can say so.
+// A screen's Stop, for the shell command it started. The stopped command then ends with the
+// CLI's `stopped` error event. Returns whether the CLI had to be killed, so the screen can say so.
 #[tauri::command]
-async fn cancel(app: tauri::AppHandle) -> bool {
-    let running = app.state::<Running>().0.lock().unwrap().clone();
+async fn cancel(app: tauri::AppHandle, command: String) -> bool {
+    let running = app.state::<Running>().0.lock().unwrap().get(command.as_str()).cloned();
     let Some((child, grace)) = running else { return false };
     // Off the main thread: it waits up to the grace period.
     tauri::async_runtime::spawn_blocking(move || stop(&child, grace)).await.unwrap_or(false)
@@ -466,16 +470,19 @@ mod tests {
     #[test]
     fn a_second_run_does_not_clear_the_first_ones_stop() {
         let spawn = || Arc::new(Mutex::new(std::process::Command::new("true").spawn().unwrap()));
-        let (sync, listing) = (spawn(), spawn());
+        let (sync, again, build) = (spawn(), spawn(), spawn());
         let running = Running::default();
-        assert!(running.claim(&sync, Duration::from_secs(300)));
-        assert!(!running.claim(&listing, Duration::from_secs(10)));
-        running.release(&listing);
-        let held = running.0.lock().unwrap().clone().expect("the sync still holds Stop");
+        assert!(running.claim("sync", &sync, Duration::from_secs(300)));
+        assert!(!running.claim("sync", &again, Duration::from_secs(300)));
+        running.release("sync", &again);
+        // Another command gets its own Stop, and leaving it doesn't touch the sync's.
+        assert!(running.claim("organize_build", &build, Duration::from_secs(60)));
+        running.release("organize_build", &build);
+        let held = running.0.lock().unwrap().get("sync").cloned().expect("the sync still holds Stop");
         assert!(Arc::ptr_eq(&held.0, &sync));
-        running.release(&sync);
-        assert!(running.0.lock().unwrap().is_none());
-        for c in [sync, listing] {
+        running.release("sync", &sync);
+        assert!(running.0.lock().unwrap().is_empty());
+        for c in [sync, again, build] {
             let _ = c.lock().unwrap().wait();
         }
     }

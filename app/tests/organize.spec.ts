@@ -100,3 +100,52 @@ test('ingested loops build with --stems, and switching needs a new dry run', asy
   await page.evaluate(() => (window as any).finishBuild());
   expect(await page.evaluate(() => (window as any).calls)).toEqual([{ dryRun: true, stems: true }, { dryRun: false, stems: true }]);
 });
+
+// Stop asks the shell to stop organize_build (Fourier gets a Ctrl-C); the run ends with the
+// CLI's stopped error, which isn't a failure, and Fourier's last lines say what it kept.
+test('Stop stops the build and points at what Fourier kept', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.calls = [];
+    let stopped = (_: unknown) => {};
+    const line = (o: object) => JSON.stringify({ v: 1, ...o }) + '\n';
+    const invoke = async (cmd: string, args: Record<string, unknown>) => {
+      w.calls.push(cmd === 'cancel' ? `cancel ${args.command}` : cmd);
+      if (cmd === 'cancel') return stopped(null), false;
+      await new Promise((r) => (stopped = r));
+      return line({ type: 'log', line: 'Stopped (Ctrl-C). The master is unchanged.' })
+        + line({ type: 'error', code: 'stopped', msg: 'stopped. Logged work is kept; rerun to resume.', exit: 130 });
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/organize');
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('status')).toHaveText("Stopped. Fourier's last lines below say what it kept.");
+  await expect(page.getByLabel('Fourier output')).toContainText('The master is unchanged.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Build', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => (window as any).calls)).toEqual(['organize_build', 'cancel organize_build']);
+});
+
+// Past the grace period the shell kills the CLI: only the killed warning shows, not a failure.
+test('a CLI killed after Stop shows only the killed warning', async ({ page }) => {
+  await page.addInitScript(() => {
+    let ended = (_: unknown) => {};
+    const invoke = async (cmd: string) => {
+      if (cmd === 'cancel') return true;
+      await new Promise((r) => (ended = r));
+      return '';
+    };
+    (window as any).end = () => ended(null);
+    (window as any).__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  });
+  await page.goto('/organize');
+  await page.getByRole('button', { name: 'Dry run' }).click();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('alert')).toContainText("didn't stop within a minute");
+  await page.evaluate(() => (window as any).end());
+  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toContainText("didn't stop within a minute");
+});
