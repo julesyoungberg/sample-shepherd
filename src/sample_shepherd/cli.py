@@ -251,8 +251,12 @@ def cmd_organize_build(cfg, a) -> int:
     if not a.events.enabled:
         return fourier.run(cfg, *args)
     log = lambda line: a.events.emit("log", line=line)  # noqa: E731
+    stop = events.watch_for_stop(sys.stdin).is_set
     # out too, so the app also sees the command line and why Fourier couldn't run
-    return fourier.run(cfg, *args, out=log, on_line=log)
+    code = fourier.run(cfg, *args, out=log, on_line=log, stop=stop)
+    if stop() and code != 0:      # Fourier's own lines said what the stop kept
+        raise StopRequested
+    return code
 
 
 def cmd_organize_diff(cfg, a) -> int:

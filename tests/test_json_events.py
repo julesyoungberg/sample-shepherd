@@ -338,6 +338,33 @@ def test_organize_build_streams_fouriers_output_as_log_lines(run_json, tmp_path)
     assert evs[-1]["type"] == "result" and evs[-1]["ok"]
 
 
+def test_organize_build_stops_fourier_like_ctrl_c_when_asked(tmp_path):
+    """The Organize screen's Stop: Fourier gets the Ctrl-C it already handles (a build goes into
+    <master>.next and replaces the master only at the end, and the next build finishes a swap
+    that stopped), so the run ends with the usual stopped error."""
+    fourier = tmp_path / "bin" / "fourier"
+    fourier.parent.mkdir()
+    fourier.write_text("#!/bin/sh\ntrap 'echo got Ctrl-C; exit 130' INT\necho building\n"
+                       "sleep 30 & wait $!\necho finished\n")
+    fourier.chmod(0o755)
+    (tmp_path / "sample-shepherd.toml").write_text(f'[fourier]\ncommand = "{fourier}"\n')
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "xdg")}
+    env.pop("SAMPLE_SHEPHERD_CONFIG", None)
+    p = subprocess.Popen([sys.executable, "-m", "sample_shepherd", "--json", "organize", "build"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         cwd=tmp_path, env=env)
+    evs = []
+    for line in p.stdout:
+        evs.append(json.loads(line))
+        if evs[-1].get("line") == "building":
+            p.stdin.write('{"type": "stop"}\n')
+            p.stdin.flush()
+    assert p.wait(timeout=20) == 130, p.stderr.read()
+    logs = [e["line"] for e in evs if e["type"] == "log"]
+    assert "got Ctrl-C" in logs and "finished" not in logs
+    assert evs[-1]["type"] == "error" and evs[-1]["code"] == "stopped"
+
+
 def test_organize_build_logs_why_fourier_could_not_run(run_json, tmp_path):
     (tmp_path / "sample-shepherd.toml").write_text('[fourier]\ncommand = "/nowhere/fourier"\n')
     code, evs, _ = run_json("organize", "build", "--dry-run")

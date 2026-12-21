@@ -288,8 +288,9 @@ async fn organize_diff(app: tauri::AppHandle, old: String, new: String) -> Resul
 }
 
 // Writes the master the config names (with `stems`, the ingest master); the screen runs it
-// only after a dry run. Streamed so Fourier's output shows as it comes, but not stoppable: the
-// CLI can't stop Fourier part way safely, and killing the CLI would leave Fourier running.
+// only after a dry run. Streamed so Fourier's output shows as it comes. Stop gives Fourier a
+// Ctrl-C, which it handles safely; a minute is plenty for that, and a kill past it leaves
+// Fourier (in its own process group) to finish stopping on its own.
 #[tauri::command]
 async fn organize_build(app: tauri::AppHandle, dry_run: bool, stems: bool, on_event: Channel<String>) -> Result<String, String> {
     let mut args = vec!["organize".to_string(), "build".to_string()];
@@ -299,7 +300,7 @@ async fn organize_build(app: tauri::AppHandle, dry_run: bool, stems: bool, on_ev
     if stems {
         args.push("--stems".into());
     }
-    run_cli(&app, args, Some((on_event, None))).await
+    run_cli(&app, args, Some((on_event, Some(("organize_build", Duration::from_secs(60)))))).await
 }
 
 // Reads the config only.
