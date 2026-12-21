@@ -700,3 +700,20 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 25 of 30, 30 of 30 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-21 (Monday, weekday run)
+
+- Minutes used: about 25 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Stop an organize build from the Organize screen". Read Fourier's build loop
+  (fourier-samples 131ee62, `cli/build.py`, `cli/_app.py`): a build writes into
+  `<master>.next`, swaps in only at the end with a resumable swap mark, and Ctrl-C prints
+  what it kept. So on the stop line the CLI sends Fourier SIGINT (to its own process group),
+  and the screen gets a Stop button. `cancel` now takes the shell command's name, so each
+  screen's Stop stops only its own run.
+- Skipped: Windows (killpg is POSIX; marked as a shortcut in `organize/fourier.py`).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: links from each change on the Organize screen to the Library; editing config paths
+  from Settings if Jules wants it.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 30 of 30, 15 of 30 and 25 of 30; not all under half or at the cap, so no change.
