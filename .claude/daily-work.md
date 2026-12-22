@@ -717,3 +717,20 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 30 of 30, 15 of 30 and 25 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-22 (Tuesday, weekday run)
+
+- Minutes used: about 30 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Turn sync plan rows off and on from the Plan screen". Each upload and delete
+  on the Plan screen gets a Sync box that runs `plan-edit --exclude` or `--include` on that
+  row through the shell's new `plan_edit` command; the rows and totals follow, and a failed
+  edit shows the CLI's error and leaves the box as it was. The sync log is kept.
+- Skipped: excluding many rows at once (one call per box; nobody has asked for bulk), links
+  from each Organize change to the Library (the diff's source paths and the library index's
+  paths may not line up; needs a look first).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: links from each Organize change to the Library; editing config paths from Settings
+  if Jules wants it.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 15, 25 and 30 of 30; not all under half or at the cap, so no change.
