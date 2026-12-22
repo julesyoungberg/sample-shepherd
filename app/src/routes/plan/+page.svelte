@@ -17,6 +17,7 @@
     localStorage.setItem('plan.export', exportDir);
     localStorage.setItem('plan.used', used);
     making = true;
+    editError = null;
     run = await runCli('plan', recorded, undefined, { export: exportDir, used: used || null });
     latestPlan.rows = run.error ? [] : parsePlan(run.text).rows;
     making = false;
@@ -31,11 +32,14 @@
     editing = true;
     const edited = await runCli('plan_edit', recorded, undefined, { id: r.id, exclude: !r.action.startsWith('excluded-') });
     editError = edited.error;
-    if (edited.error) box.checked = !box.checked; // the click already flipped it
-    else {
+    if (!edited.error) {
       run = edited;
       latestPlan.rows = parsePlan(edited.text).rows;
     }
+    // The click already flipped the box; show the row as the plan has it now, which is
+    // unchanged after a failed edit, or in a browser, where the recorded run comes back.
+    const now = parsePlan(run?.text ?? '').rows.find((x) => x.id === r.id);
+    box.checked = !!now && !now.action.startsWith('excluded-');
     editing = false;
   }
   const editable = (a: string) => ['upload', 'delete', 'excluded-upload', 'excluded-delete'].includes(a);
@@ -67,7 +71,7 @@
   <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={make}>
     <label class="flex flex-col gap-1">Export folder <input class="field w-72" bind:value={exportDir} placeholder="~/sample-work/export/digitakt" /></label>
     <label class="flex flex-col gap-1">Used samples CSV <input class="field w-72" bind:value={used} placeholder="optional: from projects used" /></label>
-    <button class="btn" disabled={!exportDir.trim() || making}>{making ? 'Planning…' : 'Make plan'}</button>
+    <button class="btn" disabled={!exportDir.trim() || making || editing}>{making ? 'Planning…' : 'Make plan'}</button>
   </form>
   {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}
   {#if editError}<p class="mt-3 text-sm text-signal" role="alert">{editError}</p>{/if}
