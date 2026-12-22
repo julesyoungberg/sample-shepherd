@@ -17,10 +17,32 @@
     localStorage.setItem('plan.export', exportDir);
     localStorage.setItem('plan.used', used);
     making = true;
+    editError = null;
     run = await runCli('plan', recorded, undefined, { export: exportDir, used: used || null });
     latestPlan.rows = run.error ? [] : parsePlan(run.text).rows;
     making = false;
   }
+
+  // Turns one upload or delete off or back on in the plan CSV (`plan-edit`). The edited plan
+  // replaces the shown one; a failed edit leaves it as it was. In a browser there's no plan
+  // CSV, so the recorded run comes back unchanged.
+  let editing = $state(false);
+  let editError: string | null = $state(null);
+  async function toggle(r: PlanRow, box: HTMLInputElement) {
+    editing = true;
+    const edited = await runCli('plan_edit', recorded, undefined, { id: r.id, exclude: !r.action.startsWith('excluded-') });
+    editError = edited.error;
+    if (!edited.error) {
+      run = edited;
+      latestPlan.rows = parsePlan(edited.text).rows;
+    }
+    // The click already flipped the box; show the row as the plan has it now, which is
+    // unchanged after a failed edit, or in a browser, where the recorded run comes back.
+    const now = parsePlan(run?.text ?? '').rows.find((x) => x.id === r.id);
+    box.checked = !!now && !now.action.startsWith('excluded-');
+    editing = false;
+  }
+  const editable = (a: string) => ['upload', 'delete', 'excluded-upload', 'excluded-delete'].includes(a);
 
   let { rows, summary } = $derived(parsePlan(run?.text ?? ''));
   let drawn = $derived(flows(rows));
@@ -49,9 +71,10 @@
   <form class="mt-3 flex flex-wrap items-end gap-3 text-sm" onsubmit={make}>
     <label class="flex flex-col gap-1">Export folder <input class="field w-72" bind:value={exportDir} placeholder="~/sample-work/export/digitakt" /></label>
     <label class="flex flex-col gap-1">Used samples CSV <input class="field w-72" bind:value={used} placeholder="optional: from projects used" /></label>
-    <button class="btn" disabled={!exportDir.trim() || making}>{making ? 'Planning…' : 'Make plan'}</button>
+    <button class="btn" disabled={!exportDir.trim() || making || editing}>{making ? 'Planning…' : 'Make plan'}</button>
   </form>
   {#if run?.error}<p class="mt-3 text-sm text-signal" role="alert">{run.error}</p>{/if}
+  {#if editError}<p class="mt-3 text-sm text-signal" role="alert">{editError}</p>{/if}
 
   {#if !run}
     <p class="mt-4 text-sm">Pick the export to sync, then make a plan against the Device screen's last listing.</p>
@@ -82,7 +105,7 @@
     <table class="mt-4 w-full border-collapse font-mono text-xs">
       <thead>
         <tr class="h-7 border-b border-ink text-left">
-          <th class="label text-right font-normal">Id</th><th class="label pl-4 font-normal">Action</th>
+          <th class="label pr-2 text-left font-normal">Sync</th><th class="label text-right font-normal">Id</th><th class="label pl-4 font-normal">Action</th>
           <th class="label font-normal">Device path</th><th class="label text-right font-normal">Size</th>
           <th class="label pl-4 font-normal">Why</th>
         </tr>
@@ -90,6 +113,12 @@
       <tbody>
         {#each shown as r (r.id)}
           <tr class="h-7 border-b border-rule hover:bg-panel" title={r.local_path || r.device_path}>
+            <td class="pr-2">
+              {#if editable(r.action)}
+                <input type="checkbox" aria-label="Sync row {r.id}" checked={!r.action.startsWith('excluded-')} disabled={editing}
+                  onchange={(e) => toggle(r, e.currentTarget)} />
+              {/if}
+            </td>
             <td class="text-right">{r.id}</td>
             <td class="pl-4" class:text-signal={changes(r.action)}>{r.action}</td>
             <td>{r.device_path}</td>

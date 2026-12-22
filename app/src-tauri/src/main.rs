@@ -226,6 +226,25 @@ async fn plan(app: tauri::AppHandle, export: String, used: Option<String>) -> Re
     out
 }
 
+/// `plan-edit`'s arguments: turn one row of the plan the Plan screen last wrote off (exclude)
+/// or back on. The CLI checks the id and that the row is an upload or a delete.
+fn plan_edit_args(data: &Path, id: u32, exclude: bool) -> Result<Vec<String>, String> {
+    let plan = data.join("plan.csv");
+    if !plan.is_file() {
+        return Err("make a plan on the Plan screen first".into());
+    }
+    let flag = if exclude { "--exclude" } else { "--include" };
+    Ok(vec!["plan-edit".into(), plan.to_string_lossy().into_owned(), flag.into(), id.to_string()])
+}
+
+// Rewrites only the plan CSV. The sync log stays: it records what is already on the device,
+// and the CLI only deletes once every upload left in the plan is logged as done.
+#[tauri::command]
+async fn plan_edit(app: tauri::AppHandle, id: u32, exclude: bool) -> Result<String, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    run_cli(&app, plan_edit_args(&data, id, exclude)?, None).await
+}
+
 /// How many deletes the plan CSV holds. `action` is its first column and never quoted.
 /// shortcut: counts lines, so a quoted path with a newline in it could miscount; parse the CSV if paths like that ever appear.
 fn plan_deletes(plan: &str) -> usize {
@@ -357,14 +376,14 @@ async fn cancel(app: tauri::AppHandle, command: String) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, sync_deletes, sync, device_info, export_check, organize_diff, organize_build, config_show, tools, peaks, audio, cancel])
+        .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, plan_edit, sync_deletes, sync, device_info, export_check, organize_diff, organize_build, config_show, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())
         .expect("error while running the sample-shepherd app");
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{cli, plan_args, run, stop, sync_args, Running};
+    use super::{cli, plan_args, plan_edit_args, run, stop, sync_args, Running};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use std::path::{Path, PathBuf};
@@ -444,6 +463,19 @@ mod tests {
         // No used CSV, so the CLI plans no deletes.
         assert!(!plan_args(data, "/exp", Some(" ")).unwrap().contains(&"--used".to_string()));
         assert!(plan_args(data, " ", None).is_err());
+        std::fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn plan_edit_turns_one_row_of_the_last_plan_off_or_on() {
+        let dir = std::env::temp_dir().join(format!("plan-edit-args-test-{}", std::process::id()));
+        let data = dir.as_path();
+        std::fs::create_dir_all(data).unwrap();
+        assert!(plan_edit_args(data, 8, true).unwrap_err().contains("make a plan"));
+        std::fs::write(data.join("plan.csv"), "").unwrap();
+        let plan = data.join("plan.csv").to_string_lossy().into_owned();
+        assert_eq!(plan_edit_args(data, 8, true).unwrap(), ["plan-edit", &plan, "--exclude", "8"]);
+        assert_eq!(plan_edit_args(data, 8, false).unwrap(), ["plan-edit", &plan, "--include", "8"]);
         std::fs::remove_dir_all(data).unwrap();
     }
 
