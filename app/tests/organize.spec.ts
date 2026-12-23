@@ -24,6 +24,19 @@ test('the comparison lists each change and the count in each category before and
   expect(errors).toEqual([]);
 });
 
+// Each sample still in the new master links to the Library, filtered to its path there.
+test('a change links to its sample in the Library', async ({ page }) => {
+  await page.goto('/organize');
+  await page.getByLabel('Old master').fill('/masters/before');
+  await page.getByLabel('New master').fill('/masters/after');
+  await page.getByRole('button', { name: 'Compare' }).click();
+  const changes = page.getByRole('table', { name: 'Changes' }).locator('tbody tr');
+  await expect(changes.last().getByRole('link')).toHaveCount(0); // removed: nothing to show
+  await changes.first().getByRole('link', { name: 'PADS/Bright/pad_glass.wav' }).click();
+  await expect(page).toHaveURL(/\/library\?q=PADS%2FBright%2Fpad_glass\.wav$/);
+  await expect(page.getByLabel('Filter')).toHaveValue('PADS/Bright/pad_glass.wav');
+});
+
 // The fixture (src/lib/fixtures/organize-build.jsonl) is a recorded `organize build --dry-run --json`
 // run against a stand-in fourier script. Build stays off until a dry run went through.
 test('a build waits for a dry run, which shows Fourier output', async ({ page }) => {

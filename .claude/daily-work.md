@@ -734,3 +734,19 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 15, 25 and 30 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-23 (Wednesday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Link each Organize change to its sample in the Library". The After path of each
+  moved or added sample opens `/library?q=<path>`, and the Library starts with that path in
+  its filter. Both sides are master-relative paths, so the link finds the sample when the
+  Library indexes the new master. Removed samples get no link.
+- Skipped: the Before path (the old master is usually not the one indexed).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: editing config paths from Settings if Jules wants it; README screenshots and
+  `docs/app/` guides from the Playwright fixtures (roadmap). If it confuses in practice: a
+  hint on the Library when a linked path matches nothing (another master is indexed).
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 25, 30 and 15 of 30; not all under half or at the cap, so no change.

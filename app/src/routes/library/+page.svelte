@@ -4,6 +4,7 @@
   import type { ProgressEvent, SampleRow } from '$lib/events';
   import { tick } from 'svelte';
   import { invalidateAll } from '$app/navigation';
+  import { page } from '$app/state';
   import { inDesktopApp, readAudio, readPeaks, runCli, stopCli } from '$lib/sidecar';
 
   // shortcut: renders at most this many rows; add TanStack Virtual (in the plan) when real libraries make this cap bite.
@@ -45,7 +46,7 @@
     indexing = stopping = false;
   }
 
-  let filters: Required<Filters> = $state({ text: '', folder: '', category: '', channels: '', rating: '' });
+  let filters: Required<Filters> = $state({ text: page.url.searchParams.get('q') ?? '', folder: '', category: '', channels: '', rating: '' });
   let shown = $derived(filterSamples(samples, filters));
 
   let root = $derived(libraryRoot(data.text));

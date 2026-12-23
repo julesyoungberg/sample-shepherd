@@ -101,7 +101,9 @@
           <tbody>
             {#each changes as c (c.src)}
               <tr class="h-7 border-b border-rule hover:bg-panel" title={c.src}>
-                <td class="pr-4">{c.change}</td><td class="pr-4">{c.before ?? '-'}</td><td>{c.after ?? '-'}</td>
+                <!-- Master paths: the link finds the sample when the Library indexes the new master. -->
+                <td class="pr-4">{c.change}</td><td class="pr-4">{c.before ?? '-'}</td>
+                <td>{#if c.after}<a href="/library?q={encodeURIComponent(c.after)}">{c.after}</a>{:else}-{/if}</td>
               </tr>
             {/each}
           </tbody>
