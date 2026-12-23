@@ -745,7 +745,8 @@ triggers share this file). Newest last.
 - Skipped: the Before path (the old master is usually not the one indexed).
 - State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
 - Next: editing config paths from Settings if Jules wants it; README screenshots and
-  `docs/app/` guides from the Playwright fixtures (roadmap).
+  `docs/app/` guides from the Playwright fixtures (roadmap). If it confuses in practice: a
+  hint on the Library when a linked path matches nothing (another master is indexed).
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 25, 30 and 15 of 30; not all under half or at the cap, so no change.
