@@ -3,7 +3,7 @@ import pytest
 from conftest import make_wav
 from sample_shepherd.config import Transfer
 from sample_shepherd.sync.listing import Listed
-from sample_shepherd.sync.plan import PlanError, PlanRow, make_plan, set_excluded, summarize
+from sample_shepherd.sync.plan import PlanError, PlanRow, make_plan, ordered, set_excluded, summarize
 from sample_shepherd.sync.projects import UsedSample
 
 
@@ -195,9 +195,46 @@ def test_a_sample_that_moved_folders_is_moved_and_one_outside_the_synced_folders
 
 def test_manifest_renames_pair_one_name_with_one_name():
     from sample_shepherd.organize.manifest import renames
-    old = {"a.wav": "KICKS/f/BD_03.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01.wav",
+    old = {"g.wav": "KICKS/f/BD_07.wav", "a.wav": "KICKS/f/BD_03.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01.wav",
            "d.wav": "PERC/f/Loop_01.wav", "e.wav": "KICKS/f/BD_02.wav", "f.wav": "KICKS/f/BD_09.wav"}
     new = {"a.wav": "KICKS/f/BD_03_F#.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01_90.wav",
            "d.wav": "PERC/f/Loop_01_C.wav", "e.wav": "KICKS/g/BD_02_A.wav", "f.wav": "SNARES/f/BD_02_A.wav"}
     # Loop_01 was two samples; BD_02_A is two samples now: neither name says which sample it is
-    assert renames(old, new) == {"bd_03": "bd_03_f#", "bd_01": "bd_01"}
+    assert renames(old, new) == {"bd_03": "bd_03_f#", "bd_01": "bd_01", "bd_07": ""}   # BD_07 was dropped
+
+
+def test_a_path_that_now_holds_another_sample_is_set_aside_first(tmp_path):
+    r = tmp_path / "render"
+    for n in ("Loop_01", "Loop_02", "Loop_03", "Loop_04", "Gone"):
+        make_wav(r / "L" / f"{n}.wav")
+    size = (r / "L" / "Loop_01.wav").stat().st_size
+    listing = [Listed(f"/L/{n}", size, f"0000001{i}") for i, n in enumerate(("Loop_01", "Loop_02", "Loop_03", "Gone"))]
+    # a new loop took 02, the old 02 and 03 are now 03 and 04; Gone's sample was dropped and
+    # another took its name
+    renamed = {"loop_01": "loop_01", "loop_02": "loop_03", "loop_03": "loop_04", "gone": ""}
+    rows = ordered(make_plan(listing, USED, r, prune=True, renamed=renamed))
+    assert [(x.action, x.device_path, x.to) for x in rows if x.action in ("rename", "upload", "delete")] == [
+        ("rename", "/L/Gone", "/L/Gone_old"), ("rename", "/L/Loop_02", "/L/Loop_02_old"),
+        ("rename", "/L/Loop_03", "/L/Loop_03_old"),
+        ("rename", "/L/Loop_02_old", "/L/Loop_03"), ("rename", "/L/Loop_03_old", "/L/Loop_04"),
+        ("upload", "/L/Gone", ""), ("upload", "/L/Loop_02", ""),
+        ("delete", "/L/Gone_old", "")]
+    assert by_action(rows)["skip-exists"] == ["/L/Loop_01"]
+
+
+def test_a_used_file_under_a_name_another_sample_now_has_stays_and_blocks_the_upload(tmp_path):
+    r = tmp_path / "render"
+    make_wav(r / "L" / "Loop_02.wav")
+    size = (r / "L" / "Loop_02.wav").stat().st_size
+    used = [UsedSample("/L/loop_02", size, "00000002")]
+    rows = make_plan([Listed("/L/Loop_02", size, "00000002")], used, r, prune=True, renamed={"loop_02": "loop_03"})
+    assert [(x.action, x.device_path) for x in rows] == [("excluded-upload", "/L/Loop_02")]
+
+
+def test_a_name_twice_in_the_export_is_never_a_rename_target(tmp_path):
+    r = tmp_path / "render"
+    for rel in ("A/Vox_01_C.wav", "B/Vox_01_C.wav"):      # B: a folder the new master doesn't have
+        make_wav(r / rel)
+    size = (r / "A/Vox_01_C.wav").stat().st_size
+    rows = make_plan([Listed("/A/Vox_01", size, "00000021")], USED, r, renamed={"vox_01": "vox_01_c"})
+    assert "rename" not in by_action(rows)

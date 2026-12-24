@@ -242,7 +242,18 @@ the device.
   numbers can shift. Without `--masters`, a new path is an upload.
   Renames also need `--used`: a file a project uses stays where it is, since the project
   would lose it. Its new path becomes an `excluded-upload` row instead, so there's no
-  duplicate. The plan's `reason` says `renamed` or `moved`.
+  duplicate. The plan's `reason` says `renamed` or `moved`. A new name that's in the export
+  twice (say, a folder from another build) is an upload, since neither copy can be told
+  apart.
+- **A path that now holds another sample.** Fourier gives a file name to a new sample once
+  its owner moved to another folder or was dropped, so a device path the export still has
+  can hold the old sample's audio. With `--masters`, the plan sees this: the old file is
+  renamed aside first (`<name>_old`, reason `makes way for another sample`), then moved on
+  to its sample's new path, or deleted after the uploads with `--prune` (without it, it
+  stays as `<name>_old`). The path's new sample is then moved in or uploaded. Every such
+  file goes aside before any other rename runs, so swaps and shifted numbers work in any
+  order. If a project uses the old file, it stays, and the new sample's upload there is
+  `excluded-upload`.
 - **Delete candidates** come only from what you ask for: `--prune` (device files inside the
   synced folders that the export doesn't have), and `--replace CSV` (a list of device paths,
   for example from your own matching). Without either, the plan only uploads.

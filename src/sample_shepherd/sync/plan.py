@@ -15,6 +15,13 @@ Rules:
   can't tell two same-length loops apart once a folder's numbering shifts, so without the
   manifests it's an upload. A sample a project uses stays where it is, and its new copy
   isn't uploaded (excluded-upload), so the device never holds both.
+- A device path the export still has can hold another sample now: Fourier gives a name to a
+  new sample once its owner moved out of the folder or was dropped. When the manifests show
+  that, the old file is renamed aside first (name_old), then moved to its sample's new path
+  or, with --prune, deleted after the uploads; the path's new sample is uploaded or moved
+  in. Setting every such file aside before any other rename means no rename waits on
+  another, swaps included. If a project uses the old file, it stays and the new sample
+  isn't uploaded there (excluded-upload).
 
 A row's id is its number in the plan CSV, counting from 1 after the header. Editing a plan
 by id can only turn an upload, delete or rename off (excluded-upload, excluded-delete,
@@ -38,6 +45,8 @@ ACTIONS = ("upload", "delete", "rename")
 # and the device may not keep the WAV header. shortcut: 2% is a guess not yet checked against
 # a real listing; a looser match only means an upload instead of a rename.
 SIZE_SLACK = 0.02
+ASIDE = "makes way for another sample"
+NAME_MAX = 32          # the Digitakt's file name limit, for names set aside
 EXCLUDED = "excluded-"
 
 
@@ -119,8 +128,8 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
               replace: list[str] | None = None, protected: list[str] = (),
               renamed: dict[str, str] | None = None) -> list[PlanRow]:
-    """`renamed` is old file name -> new file name, lowercase, from the masters' manifests
-    (organize.manifest.renames). Only those pairs can be renames."""
+    """`renamed` is old file name -> new file name ("" if dropped), lowercase, from the
+    masters' manifests (organize.manifest.renames). Only those pairs can be renames."""
     on_device = {norm(r.path): r for r in listing}
     exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
@@ -141,7 +150,16 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
 
     roots = [norm(join(dest, t)) + "/" for t in tops]
     if used and renamed:
-        _renames(rows, listing, Guard(used, protected), export_paths, renamed, roots)
+        guard = Guard(used, protected)
+        olds = _set_aside(rows, on_device, guard, renamed, export_paths)
+        olds += [(norm(r.path).rpartition("/")[2], r) for r in listing
+                 if any(norm(r.path).startswith(root) for root in roots)
+                 and not any(norm(r.path) == norm(a.device_path) for a in rows if a.reason == ASIDE)]
+        _renames(rows, olds, guard, export_paths, renamed)
+        moved_out = {norm(r.device_path) for r in rows if r.action == "rename"}
+        for a in [r for r in rows if r.reason == ASIDE and norm(r.to) not in moved_out]:
+            if prune:       # its sample is gone from the export: deleted once the uploads are in
+                rows.append(PlanRow("delete", a.to, "", a.size, "set aside, its sample isn't in the export", a.hash))
 
     candidates: dict[str, str] = {}
     if prune:
@@ -179,21 +197,57 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
     return rows
 
 
-def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_paths: set[str],
-             renamed: dict[str, str], roots: list[str]) -> None:
+def _set_aside(rows: list[PlanRow], on_device: dict[str, Listed], guard: Guard,
+               renamed: dict[str, str], export_paths: set[str]) -> list[tuple[str, Listed]]:
+    """Each `skip-exists` path whose device file the manifests say is another sample becomes
+    an upload, after a rename of that file aside (module rules). Returns the set-aside files
+    under their old names, for _renames to move on."""
+    taken = set(on_device) | export_paths
+    aside = []
+    for i, row in enumerate(list(rows)):
+        if row.action != "skip-exists":
+            continue
+        d = on_device[norm(row.device_path)]
+        name = norm(d.path).rpartition("/")[2]
+        if renamed.get(name, name) == name:            # the same sample, or the manifests can't say
+            continue
+        no = guard.refusal(d.path, d.hash or "")
+        if no:
+            rows[i] = PlanRow(EXCLUDED + "upload", row.device_path, row.local_path, row.size,
+                              f"the device file here is another sample, kept: {no}")
+            continue
+        folder, _, stem = d.path.rpartition("/")
+        stem = stem[:NAME_MAX - 6]
+        tmp, k = f"{folder}/{stem}_old", 2
+        while norm(tmp) in taken:
+            tmp, k = f"{folder}/{stem}_old{k}", k + 1
+        taken.add(norm(tmp))
+        rows.append(PlanRow("rename", d.path, "", d.size, ASIDE, d.hash or "", tmp))
+        rows[i] = PlanRow("upload", row.device_path, row.local_path, row.size,
+                          "the device file here is another sample")
+        aside.append((name, Listed(tmp, d.size, d.hash)))
+    return aside
+
+
+def _renames(rows: list[PlanRow], olds_by_name: list[tuple[str, Listed]], guard: Guard,
+             export_paths: set[str], renamed: dict[str, str]) -> None:
     """Turn an upload into a rename (or move) of the device file the masters say is the same
-    sample (module rules). The old name must be on the device once, under the synced
-    folders (`roots`), so a device file can't stand for two samples."""
+    sample (module rules). `olds_by_name`: the device files under the synced folders, by
+    their name in the old master. That name must be there once, so a device file can't
+    stand for two samples."""
     olds: dict[str, list[Listed]] = collections.defaultdict(list)
-    for r in listing:
-        key = norm(r.path)
-        if any(key.startswith(root) for root in roots):
-            olds[key.rpartition("/")[2]].append(r)
-    new_of = {b: a for a, b in renamed.items()}      # names are unique, so this is one to one
+    for name, r in olds_by_name:
+        olds[name].append(r)
+    new_of = {b: a for a, b in renamed.items() if b}  # names are unique, so this is one to one
+    # the export can hold files the new master doesn't (another build's folders): a name in
+    # it twice can't say which is the sample
+    in_export = collections.Counter(norm(r.device_path).rpartition("/")[2] for r in rows if r.local_path)
     for i, row in enumerate(rows):
         if row.action != "upload":
             continue
         name = norm(row.device_path).rpartition("/")[2]
+        if in_export[name] > 1:
+            continue
         found = olds.get(new_of.get(name, "\0"), [])
         if len(found) != 1:
             continue
@@ -201,7 +255,7 @@ def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_pa
         if norm(old.path) in export_paths or not (old.size and row.size) \
                 or abs(old.size - row.size) > SIZE_SLACK * row.size:
             continue
-        no = guard.refusal(old.path, old.hash)
+        no = guard.refusal(old.path, old.hash or "")
         if no:
             row.action, row.reason = EXCLUDED + "upload", f"on the device as {old.path}, kept: {no}"
             continue
@@ -245,9 +299,10 @@ def summarize(rows: list[PlanRow], transfer) -> str:
 
 
 def ordered(rows: list[PlanRow]) -> list[PlanRow]:
-    """Renames, uploads, then deletes, then everything else; by device path within each."""
+    """Renames (files set aside first), uploads, then deletes, then everything else; by
+    device path within each."""
     order = {"rename": 0, "upload": 1, "delete": 2}
-    return sorted(rows, key=lambda r: (order.get(r.action, 3), r.device_path))
+    return sorted(rows, key=lambda r: (order.get(r.action, 3), r.reason != ASIDE, r.device_path))
 
 
 def write_plan(rows: list[PlanRow], out: Path) -> None:

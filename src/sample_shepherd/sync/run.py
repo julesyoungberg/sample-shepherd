@@ -108,7 +108,11 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 if not new:
                     raise DeviceError(f"no new path for {r.device_path}")
                 present = names_in(folder)
-                target = names_in(new_folder) if old in present else set()   # no folder made for nothing
+                parent, _, leaf = new_folder.rpartition("/")
+                # no folder made for a file that's gone; a move that went through before a
+                # dropped connection still shows as done (skipped-exists)
+                target = names_in(new_folder) if old in present or new_folder == "/" \
+                    or leaf in names_in(parent or "/") else set()
                 if new in target or old not in present:
                     why = "skipped-exists" if new in target else "skipped-missing"
                     log.write("rename", r.device_path, r.to, r.size or "", "", why)
