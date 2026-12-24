@@ -110,8 +110,9 @@ separate program with the environment from `[fourier] env`.
     stab, a vocal and an FX. Only one-shots (`kind:loop` is skipped); each pick takes from
     the pack used least so far, so a kit mixes packs. The picks are the same on every run
     with the same inputs.
-  - File names start with the slot, role and choice (`01 KICK a ...`), cut to the device's
-    32 characters, so a slot's choices sit together. `D/kits.csv` lists every pick with its
+  - File names start with the slot, role and choice (`01 KICK a ...`), so a slot's choices sit
+    together. A name past the device's 32 characters is cut from the middle, keeping its last
+    two words, where the library puts a BPM, key or note (`12 BASS b A_very_lo_124_Dm`). `D/kits.csv` lists every pick with its
     pack and render path. A slot no tagged pack can fill stays short.
   - `D` must be new or empty, and outside the render (only read). `--dry-run` lists every
     pick and the total size and writes nothing.
