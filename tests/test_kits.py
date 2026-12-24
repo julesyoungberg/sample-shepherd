@@ -82,8 +82,8 @@ def test_cli_dry_run_writes_nothing_and_a_run_copies_named_kits(tmp_path, capsys
     files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav"))
     assert files == [f"GENRES/UKG/{('01 KICK ' + long)[:32]}.wav", "GENRES/UKG/03 SNARE s1.wav"]
     assert (out / "kits.csv").read_text().count("\n") == 1 + 2 * 16
-    assert cli.main(args) == 2      # never written over
-    assert "isn't empty" in capsys.readouterr().err
+    for again in (args, [*args, "--dry-run"]):     # never written over, and a dry run says so
+        assert cli.main(again) == 2 and "isn't empty" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("text, error", [
@@ -97,12 +97,14 @@ def test_bad_genres_files_are_errors(tmp_path, text, error):
         kits.load_genres(tmp_path / "g.toml")
 
 
-def test_out_inside_the_render_is_refused(tmp_path, capsys):
+@pytest.mark.parametrize("inside", ["render", "master"])
+def test_out_inside_the_render_or_master_is_refused(tmp_path, capsys, inside):
     render, master, genres = _library(tmp_path, [("DRUMS/01_KICKS/a/k.wav", "UK Garage", [])])
-    code = cli.main(["export", "kits", str(render), "--master", str(master), "--genres", str(genres),
-                     "--out", str(render / "kits")])
+    out = tmp_path / inside / "kits"
+    code = cli.main(["export", "kits", str(render), "--master", str(master / "manifest.json"),
+                     "--genres", str(genres), "--out", str(out)])
     assert code == 2 and "only read" in capsys.readouterr().err
-    assert not (render / "kits").exists()
+    assert not out.exists()
 
 
 def test_example_genres_file_loads():

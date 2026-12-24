@@ -356,9 +356,11 @@ def cmd_export_kits(cfg, a) -> int:
     master = Path(a.master).expanduser()
     if not render.is_dir():
         raise UserError(f"{a.render} is not a folder")
-    for src in (render, master):
+    for src in (render, master if master.is_dir() else master.parent):
         if out.resolve() == src.resolve() or src.resolve() in out.resolve().parents:
             raise UserError(f"--out {out} is inside {src}, which is only read; give a folder outside it")
+    if out.exists() and any(out.iterdir()):     # checked here too, so a dry run says so
+        raise UserError(f"{out} isn't empty; give a new folder (kits are never written over)")
     try:
         manifest.load(master)    # checks its shape
         man = json.loads(((master / "manifest.json") if master.is_dir() else master).read_text(encoding="utf-8"))
@@ -381,8 +383,6 @@ def cmd_export_kits(cfg, a) -> int:
         for p in mine:
             if a.dry_run or a.verbose:
                 _out(f"  {p.slot:2} {p.role:6} " + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(none in these packs)"))
-            a.events.emit("row", kind="kit", genre=genre, slot=p.slot, role=p.role,
-                          src=p.sample.rel if p.sample else None, pack=p.sample.pack if p.sample else None)
         missing = [p.role for p in mine if not p.sample]
         if missing and not (a.dry_run or a.verbose):
             _out(f"  missing: {', '.join(missing)}")
