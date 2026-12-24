@@ -218,3 +218,21 @@ def test_cli_says_why_when_no_match_is_in_the_render(tmp_path, monkeypatch, caps
     got = capsys.readouterr()
     assert "1 library sounds matched; 0 are in the master" in got.out
     assert "differ from the master's manifest.json" in got.err and not (tmp_path / "kits").exists()
+
+
+def test_cli_stops_when_fourier_finds_nothing(tmp_path, monkeypatch, capsys):
+    args = _cli_setup(tmp_path, monkeypatch, [])
+    assert cli.main(["--work-dir", str(tmp_path / "work"), *args]) == 2
+    assert "CLAP index" in capsys.readouterr().err and not (tmp_path / "kits").exists()
+
+
+def test_cli_checks_fourier_before_splitting_any_song(tmp_path, monkeypatch, capsys):
+    args = _cli_setup(tmp_path, monkeypatch, [])
+
+    def no_fourier(cfg):
+        raise RuntimeError("this Fourier has no `search --json` (patch 0015)")
+    split = []
+    monkeypatch.setattr(song_kits, "check_fourier", no_fourier)
+    monkeypatch.setattr(song_kits, "stems_for", lambda *a, **kw: split.append(a))
+    assert cli.main(["--work-dir", str(tmp_path / "work"), *args]) == 2
+    assert "patch 0015" in capsys.readouterr().err and not split

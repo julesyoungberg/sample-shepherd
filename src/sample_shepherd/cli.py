@@ -473,7 +473,10 @@ def cmd_export_song_kits(cfg, a) -> int:
     _out(f"{matched} library sounds matched; {in_master} are in the master, {in_render} in this render")
     if unmatched:
         _out(f"{unmatched} render files left out: no single index row by category and name")
-    if matched and not in_render:
+    if not matched:
+        raise UserError("Fourier found no library sounds like these hits: is its CLAP index built "
+                        "(`fourier build`)?")
+    if not in_render:
         raise UserError("none of Fourier's matches are in this render: "
                         + ("the paths in Fourier's index differ from the master's manifest.json (a symlinked "
                            "library folder, or accented names stored differently?)" if not in_master else
