@@ -140,6 +140,22 @@ Copy 16 slots of one-shots per genre from a render into GENRES/<genre>/ (reads t
 | `--out OUT` | new or empty folder to write GENRES/ and kits.csv into (required) |
 | `--verbose` | list every pick (a dry run always does) |
 
+### `export song-kits`
+
+A kit of the library sounds closest to the hits in some songs, into ARTISTS/<name>/ (the songs are only read, never added to a library).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `songs ...` | songs or folders of songs to match (only read) |
+| `--name NAME` | the kit's folder name, e.g. the artist (required) |
+| `--render RENDER` | the rendered folder to pick from (only read) (required) |
+| `--db DB` | library index of the master it was rendered from (default: &lt;work_dir&gt;/library.sqlite) |
+| `--choices CHOICES` | sounds per slot to pick from by ear (default 3) |
+| `--hits HITS` | loudest hits taken from each stem of each song (default 16) |
+| `--out OUT` | new or empty folder to write ARTISTS/ and kits.csv into (required) |
+| `--verbose` | list every pick |
+
 ## `library`
 
 Index a curated library for browsing.

@@ -1,0 +1,195 @@
+From 089426d39eef278507b8e3b262fa094f283ce9bb Mon Sep 17 00:00:00 2001
+From: Jules Youngberg <julesdayoungberg@gmail.com>
+Date: Wed, 23 Dec 2026 20:47:10 -0700
+Subject: [PATCH] Search by sound for scripts: --json, and --like-file more
+ than once
+
+`fourier search --json` prints one JSON line per query, {query, results:
+[{path, sim}]}, instead of the table, and with --json --like-file can be
+given more than once: each file is searched in turn, loading the CLAP
+model once. Without --json a second --like-file is a usage error, since
+the table shows one query.
+---
+ src/fourier/cli/search.py     | 45 ++++++++++++++++++++++++++++++-----
+ tests/data/cli_tree.json      | 20 ++++++++++++++--
+ tests/test_public_commands.py | 30 +++++++++++++++++++++++
+ 3 files changed, 87 insertions(+), 8 deletions(-)
+
+diff --git a/src/fourier/cli/search.py b/src/fourier/cli/search.py
+index cd05653..666d2e5 100644
+--- a/src/fourier/cli/search.py
++++ b/src/fourier/cli/search.py
+@@ -15,6 +15,27 @@ from ._app import _table_cols, console, log, main, tools  # noqa: F401
+ 
+ # ---------------------------------------------------------------------------
+ 
++def _print_json(session, like_text, like_files, top, allowed_ids) -> None:
++    """One JSON line per query, for scripts: the text, or each file in turn (the model loads
++    once). A file that can't be read embeds as zeros, so its results are empty."""
++    import json
++
++    import numpy as np
++
++    from ..db.models import Sample as SampleModel
++    from fourier.analysis.clap_features import embed_audio_file, embed_text, search_index
++
++    queries = [(like_text, None)] if like_text else [(None, f) for f in like_files]
++    for text, path in queries:
++        vec = embed_text(text) if text else embed_audio_file(path)
++        hits = search_index(vec, top_k=top, allowed_ids=allowed_ids) if np.any(vec) else []
++        paths = dict(session.query(SampleModel.id, SampleModel.path)
++                     .filter(SampleModel.id.in_([i for i, _ in hits])).all()) if hits else {}
++        click.echo(json.dumps({"query": text if text else str(path),
++                               "results": [{"path": paths[i], "sim": round(sim, 4)}
++                                           for i, sim in hits if i in paths]}))
++
++
+ @main.command("search", short_help="Search the library by sound (CLAP) or by filters.")
+ @click.argument("query", nargs=-1)
+ @click.option("--class", "cls", default=None, type=click.Choice(["OneShot", "Loop"]),
+@@ -40,11 +61,16 @@ from ._app import _table_cols, console, log, main, tools  # noqa: F401
+ @click.option("--top", default=20, show_default=True, help="How many results to show")
+ @click.option("--like", "like_text", default=None,
+               help="Text describing the sound (CLAP), the same as QUERY. E.g. 'dark sub kick'")
+-@click.option("--like-file", "like_file", default=None, type=click.Path(exists=True),
+-              help="An audio file to find similar sounds to (CLAP)")
++@click.option("--like-file", "like_file", multiple=True, type=click.Path(exists=True),
++              help="An audio file to find similar sounds to (CLAP). With --json, give it "
++                   "more than once to search for each file in one run")
++@click.option("--json", "as_json", is_flag=True,
++              help="Print one JSON line per query, {query, results: [{path, sim}]}, "
++                   "instead of the table")
+ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_max,
+            noisiness_min, noisiness_max, harmonicity_min, harmonicity_max,
+-           bpm_min, bpm_max, bpm_octave, peak_min, favorites_only, top, like_text, like_file):
++           bpm_min, bpm_max, bpm_octave, peak_min, favorites_only, top, like_text, like_file,
++           as_json):
+     """Search the library: by words that describe the sound, by a reference file, or by
+     filters.
+ 
+@@ -71,6 +97,10 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+         raise click.UsageError("give the text once: as QUERY or as --like, not both")
+     if query and like_file:
+         raise click.UsageError("QUERY and --like-file both describe the sound: give one")
++    if len(like_file) > 1 and not as_json:
++        raise click.UsageError("--like-file more than once needs --json (a table shows one query)")
++    if as_json and not (query or like_text or like_file):
++        raise click.UsageError("--json needs a query to search by sound: QUERY, --like or --like-file")
+     like_text = " ".join(query) or like_text
+     using_semantic = bool(like_text or like_file)
+     from ..demo import REAL_ONLY, active
+@@ -172,6 +202,9 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+                 allowed_ids = None  # no restriction — search full index
+ 
+             ids_ordered: list[int] = []  # will be set from CLAP results
++            if as_json:
++                _print_json(session, like_text, like_file, top, allowed_ids)
++                return
+         else:
+             _limit = "" if bpm_ids is not None else f" LIMIT {top * 5}"
+             ids_ordered = [
+@@ -201,8 +234,8 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+                     console.print(f"[cyan]Encoding text query: '{like_text}'…[/cyan]")
+                     query_vec = embed_text(like_text)
+                 else:
+-                    console.print(f"[cyan]Encoding reference audio: {like_file}…[/cyan]")
+-                    query_vec = embed_audio_file(like_file)
++                    console.print(f"[cyan]Encoding reference audio: {like_file[0]}…[/cyan]")
++                    query_vec = embed_audio_file(like_file[0])
+             except ImportError:
+                 console.print("[red]Searching by sound needs the CLAP model (the \\[clap] extra: "
+                               "PyTorch and Transformers): `fourier setup` installs it.[/red]")
+@@ -252,7 +285,7 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+         filter_parts.append(f'like="{like_text[:40]}"')
+     if like_file:
+         import os
+-        filter_parts.append(f"like-file={os.path.basename(like_file)}")
++        filter_parts.append(f"like-file={os.path.basename(like_file[0])}")
+     if cls:
+         filter_parts.append(f"class={cls}")
+     if categories:
+diff --git a/tests/data/cli_tree.json b/tests/data/cli_tree.json
+index 6ffd7e9..1a1bc8c 100644
+--- a/tests/data/cli_tree.json
++++ b/tests/data/cli_tree.json
+@@ -1916,11 +1916,11 @@
+    },
+    {
+     "default": "None",
+-    "help": "An audio file to find similar sounds to (CLAP)",
++    "help": "An audio file to find similar sounds to (CLAP). With --json, give it more than once to search for each file in one run",
+     "hidden": false,
+     "is_flag": false,
+     "kind": "Option",
+-    "multiple": false,
++    "multiple": true,
+     "name": "like_file",
+     "nargs": 1,
+     "opts": [
+@@ -1929,6 +1929,22 @@
+     "required": false,
+     "show_default": false,
+     "type": "path"
++   },
++   {
++    "default": "False",
++    "help": "Print one JSON line per query, {query, results: [{path, sim}]}, instead of the table",
++    "hidden": false,
++    "is_flag": true,
++    "kind": "Option",
++    "multiple": false,
++    "name": "as_json",
++    "nargs": 1,
++    "opts": [
++     "--json"
++    ],
++    "required": false,
++    "show_default": false,
++    "type": "boolean"
+    }
+   ],
+   "short_help": "Search the library by sound (CLAP) or by filters."
+diff --git a/tests/test_public_commands.py b/tests/test_public_commands.py
+index 8ec0268..285bca0 100644
+--- a/tests/test_public_commands.py
++++ b/tests/test_public_commands.py
+@@ -96,6 +96,36 @@ def test_search_takes_a_free_text_query(monkeypatch, tmp_path):
+     assert r.exit_code == 2 and "not both" in r.output
+ 
+ 
++
++def test_search_json_takes_several_files_and_needs_json_for_them(monkeypatch, tmp_path):
++    a, b = tmp_path / "a.wav", tmp_path / "b.wav"
++    a.write_bytes(b""), b.write_bytes(b"")
++    db = ["--db", str(tmp_path / "t.duckdb")]
++    r = CliRunner().invoke(main, [*db, "search", "--like-file", str(a), "--like-file", str(b)])
++    assert r.exit_code == 2 and "needs --json" in r.output
++    r = CliRunner().invoke(main, [*db, "search", "--json", "--min-dur", "1"])
++    assert r.exit_code == 2 and "needs a query" in r.output
++
++
++def test_search_json_prints_a_line_per_file(monkeypatch, capsys):
++    import numpy as np
++
++    from fourier.analysis import clap_features as C
++    from fourier.cli import search as S
++    vecs = {"a.wav": np.ones(4), "bad.wav": np.zeros(4)}
++    monkeypatch.setattr(C, "embed_audio_file", lambda p: vecs[p])
++    monkeypatch.setattr(C, "search_index", lambda v, top_k, allowed_ids: [(7, 0.91234), (9, 0.5)])
++
++    class Session:                     # id 9 isn't in the database any more: left out
++        def query(self, *cols): return self
++        def filter(self, *a): return self
++        def all(self): return [(7, "/lib/kick.wav")]
++
++    S._print_json(Session(), None, ("a.wav", "bad.wav"), 2, None)
++    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
++    assert lines == [{"query": "a.wav", "results": [{"path": "/lib/kick.wav", "sim": 0.9123}]},
++                     {"query": "bad.wav", "results": []}]
++
+ def _record(monkeypatch, module, name, result=None):
+     """Replace module.name with a function that records its arguments."""
+     calls = []
+-- 
+2.55.0
+

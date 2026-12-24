@@ -1,4 +1,4 @@
-From d7a73de5cd044a6b403e5bdc12ca6a612ad17fce Mon Sep 17 00:00:00 2001
+From a743c067ee39160ca3270530bcad6e2e16b06a3e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 03:39:29 +0000
 Subject: [PATCH] Loop tempo in names: a loop's name ends with its BPM, then
@@ -7,17 +7,17 @@ Subject: [PATCH] Loop tempo in names: a loop's name ends with its BPM, then
 In NAME_NOTE_CATS a loop whose name has no tempo-like number gets its whole BPM
 before the key tag ("Bass_Loop_03_124_Dm"). Not with names = "keep", which adds its own.
 ---
- docs/curation.md                   |  6 +++---
- src/fourier/packs/curate.py        | 23 +++++++++++++++--------
- src/fourier/packs/curate_config.py | 13 +++++++------
- tests/test_name_tags.py            | 11 +++++++++--
- 4 files changed, 34 insertions(+), 19 deletions(-)
+ docs/curation.md                   |  8 +++++---
+ src/fourier/packs/curate.py        | 32 +++++++++++++++++++++---------
+ src/fourier/packs/curate_config.py | 13 ++++++------
+ tests/test_name_tags.py            | 19 ++++++++++++++++--
+ 4 files changed, 52 insertions(+), 20 deletions(-)
 
 diff --git a/docs/curation.md b/docs/curation.md
-index d260311..ee882ae 100644
+index d260311..e217f80 100644
 --- a/docs/curation.md
 +++ b/docs/curation.md
-@@ -1230,9 +1230,9 @@ Then:
+@@ -1230,9 +1230,11 @@ Then:
  
  ### Note and key tags
  
@@ -26,15 +26,17 @@ index d260311..ee882ae 100644
 -  "Bass_Loop_124_Dm". The end survives a middle cut to the name limit, and a clash's counter
 +- **What**: in `NAME_NOTE_CATS` (empty by default) a name ends with what it doesn't already
 +  say, after the separator the name uses: a loop's whole BPM (where the name has no
-+  tempo-like number), then the note or key ("Kick_Deep_03_F#", "Bass_Loop_03_124_Dm"). The end survives a middle cut to the name limit, and a clash's counter
++  tempo-like number), then the note or key ("Kick_Deep_03_F#", "Bass_Loop_03_124_Dm"). The
++  BPM is the one the loop is filed at (its folded tempo). Any number from 60 to 249 counts as a
++  stated tempo, so "Loop 100" gets none: left out, never wrong. The end survives a middle cut to the name limit, and a clash's counter
    goes before it ("Kick_Deep_03_2_F#": "_F#_2" would read as F#2).
  - **One-shots**: a retuned file's note (its root plus its retune: C), else a steady pYIN pitch
    (`_detect_pitch`: `PITCH_VOICED_MIN` of the frames voiced, spread under `PITCH_SPREAD_MAX`)
 diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
-index 5effbe5..36f949f 100644
+index 5effbe5..ff93f32 100644
 --- a/src/fourier/packs/curate.py
 +++ b/src/fourier/packs/curate.py
-@@ -6144,18 +6144,24 @@ def _name_tag(category, kind, r):
+@@ -6144,18 +6144,30 @@ def _name_tag(category, kind, r):
      return None if midi is None else _PC_NAMES[int(round(midi)) % 12]
  
  
@@ -43,6 +45,12 @@ index 5effbe5..36f949f 100644
 -    dashes; " F#" with NAMES = "keep" and a spaced name), or "" when there's no tag or the
 -    name already names a note, chord or key. It goes after any _2 counter (_own_names), so
 -    "..._2_F#" never reads as F#2."""
++def _name_bpm(category, kind, r):
++    """The tempo a loop's name says in NAME_NOTE_CATS (_tag_tail): the one it's filed at, so a
++    half-time break folded into a 170 folder says 172, not 86 (_loop_tempo)."""
++    return _loop_tempo(r) if category in NAME_NOTE_CATS and kind == "loop" else None
++
++
 +def _tag_tail(stem, tag, bpm=None):
 +    """What a name ends with to say its tempo and its note or key ("_124_Dm", "_F#"; "-F#" for
 +    a name that uses only dashes; " F#" with NAMES = "keep" and a spaced name), or "". The
@@ -53,7 +61,7 @@ index 5effbe5..36f949f 100644
 -    if not tag or not stem or _note_word(stem, bare=True) is not None or name_key(stem):
 +    parts = []
 +    if bpm and NAMES != "keep" and not _BPM_IN_NAME.search(stem or ""):
-+        parts.append(str(int(round(float(bpm)))))
++        parts.append(str(int(float(bpm) + 0.5)))      # half up: 86.5 says 87
 +    if tag and stem and _note_word(stem, bare=True) is None and not name_key(stem):
 +        parts.append(tag)
 +    if not parts or not stem:
@@ -66,16 +74,33 @@ index 5effbe5..36f949f 100644
  
  
  def _renoted_stem(stem, midi):
-@@ -6990,7 +6996,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+@@ -6976,7 +6988,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+     _fb = _fallback(session)                    # without Sononym: names read with bare notes
+ 
+     def export_one(src, dest, pinned=False, retune=None, root_src=None, prev_name=None, root_midi=None,
+-                   bpm=None, renote=None, cap=None, tag=None):
++                   bpm=None, renote=None, cap=None, tag=None, tag_bpm=None):
+         b = os.path.basename(src); stem, ext = os.path.splitext(b)
+         _was = _note_word(stem, bare=_fb) if (_fb and root_src is not None and retune is not None) else None
+         if renote is not None:
+@@ -6990,7 +7002,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
          # not a number that reads as an octave)
          taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
          out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm), alt=_was,
 -                                     tail=_tag_tail(stem, tag))    # the note or key it plays (NAME_NOTE_CATS)
 +                                     # its tempo and the note or key it plays (NAME_NOTE_CATS)
-+                                     tail=_tag_tail(stem, tag, bpm if category in NAME_NOTE_CATS else None))
++                                     tail=_tag_tail(stem, tag, tag_bpm))
  
          try:
              _wide = sf.info(src).channels > 2      # folded to stereo (exporter.fold_to_stereo)
+@@ -7101,6 +7114,7 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+                                   bpm=rec[i].get("bpm") if cfg["kind"] == "loop" else None,
+                                   renote=rec[i].get("renote"),
+                                   tag=_name_tag(category, cfg["kind"], rec[i]),
++                                  tag_bpm=_name_bpm(category, cfg["kind"], rec[i]),
+                                   # a sustained note past the instrument's length cap: cut to it
+                                   cap=cfg["dur_max"] if cfg["kind"] == "instrument" and cfg.get("dur_max")
+                                   and (rec[i].get("dur") or 0) > cfg["dur_max"] else None)
 diff --git a/src/fourier/packs/curate_config.py b/src/fourier/packs/curate_config.py
 index da34c7c..c25645f 100644
 --- a/src/fourier/packs/curate_config.py
@@ -101,7 +126,7 @@ index da34c7c..c25645f 100644
  # Stereo only where it's real: kicks and bass are mono (stereo lows are
  # mud), and a stereo file whose sides are under NEAR_MONO_SIDE_DB of its middle is mono in
 diff --git a/tests/test_name_tags.py b/tests/test_name_tags.py
-index dfd834c..acbb835 100644
+index dfd834c..f72ab08 100644
 --- a/tests/test_name_tags.py
 +++ b/tests/test_name_tags.py
 @@ -25,8 +25,8 @@ def _r(name, **kw):
@@ -115,7 +140,7 @@ index dfd834c..acbb835 100644
  
  
  def test_a_tag_ends_the_name_after_its_own_separator():
-@@ -41,6 +41,13 @@ def test_a_name_that_already_names_a_note_chord_or_key_keeps_it():
+@@ -41,6 +41,21 @@ def test_a_name_that_already_names_a_note_chord_or_key_keeps_it():
      assert C._tag_tail("Kick Deep 03", None) == ""
  
  
@@ -124,6 +149,14 @@ index dfd834c..acbb835 100644
 +    assert _name("Bass Loop 124 03", "Dm", bpm=124) == "Bass_Loop_124_03_Dm.wav"    # tempo stated
 +    assert _name("Bass Loop Am 03", None, bpm=124) == "Bass_Loop_Am_03_124.wav"     # key stated
 +    assert _name("Bass Loop 124 Am", "Am", bpm=124) == "Bass_Loop_124_Am.wav"       # both
++
++
++def test_a_loop_says_the_tempo_it_is_filed_at():
++    folded = dict(path=os.path.join(PACK, "Break 03.wav"), bpm=86.0, bpm_fold=172.0)
++    assert C._name_bpm("PHRASES", "loop", folded) == 172.0      # a half-time break in a 170 folder
++    assert C._name_bpm("PHRASES", "loop", dict(folded, bpm_fold=None)) == 86.0
++    assert C._name_bpm("HATS", "loop", folded) is None
++    assert C._tag_tail("Break 03", None, 86.5) == "_87"
 +
 +
  def test_a_counter_goes_before_the_tag():

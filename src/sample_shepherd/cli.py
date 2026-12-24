@@ -395,6 +395,73 @@ def cmd_export_kits(cfg, a) -> int:
     return 0
 
 
+def cmd_export_song_kits(cfg, a) -> int:
+    from sample_shepherd.export import kits, song_kits
+    from sample_shepherd.ingest import pipeline
+    from sample_shepherd.organize import library
+    render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
+    db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
+    cache = cfg.work_dir / "reference"
+    name = a.name.strip()
+    if not name or name != pipeline.safe(name):
+        raise UserError(f"--name {a.name!r}: use letters, numbers and spaces (it's a folder on the device)")
+    if not 1 <= a.choices <= 26 or a.hits < 1:      # before any song is split
+        raise UserError("--choices must be 1 to 26 and --hits at least 1")
+    if not render.is_dir():
+        raise UserError(f"{a.render} is not a folder")
+    if out.resolve() == render.resolve() or render.resolve() in out.resolve().parents:
+        raise UserError(f"--out {out} is inside {render}, which is only read; give a folder outside it")
+    if out.exists() and any(out.iterdir()):
+        raise UserError(f"{out} isn't empty; give a new folder (kits are never written over)")
+    try:
+        songs = pipeline.find_sources([Path(s).expanduser() for s in a.songs])
+        samples, _unmatched = kits.render_samples(render, library.samples(db))
+        by_source = song_kits.sources(Path(library.root(db)))
+    except (ValueError, FileNotFoundError) as e:
+        raise UserError(str(e)) from None
+    if not songs:
+        raise UserError("no songs found in what you gave (wav, aif, flac or mp3)")
+    for song in songs:
+        if cache.resolve() in song.resolve().parents:
+            raise UserError(f"{song} is in the reference cache {cache}; give the song itself")
+    if a.dry_run:
+        for song in songs:
+            _out(f"  {song}")
+        _out(f"(dry run) would split {len(songs)} songs into stems (kept in {cache}, never in a library), "
+             f"cut up to {a.hits} hits from each stem, find the closest sounds in {render} and copy "
+             f"up to {16 * a.choices} of them to {out / song_kits.TOP / name}")
+        return 0
+    hits = []
+    for i, song in enumerate(songs, 1):
+        _out(f"[{i}/{len(songs)}] {song.name}")
+        try:
+            stems = song_kits.stems_for(song, cache, model=cfg.ingest.model, runner=cfg.ingest.runner)
+            for wav in stems.values():
+                hits += song_kits.cut_hits(wav, wav.parent.parent / "hits", song_kits.essentia_onsets(wav), a.hits)
+        except Exception as e:      # one bad song shouldn't lose the others' hits
+            _out(f"  skipped: {e}")
+    if not hits:
+        raise UserError("no hits found in any song")
+    _out(f"searching the library for {len(hits)} hits (Fourier, CLAP)")
+    try:
+        results = song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)
+        picks = song_kits.pick(name, samples, song_kits.scores(results, by_source, samples), a.choices)
+    except (RuntimeError, ValueError) as e:
+        raise UserError(str(e)) from None
+    found = [p for p in picks if p.sample]
+    _out(f"{name}: {len(found)} of {len(picks)} sounds")
+    for p in picks:
+        if a.verbose:
+            _out(f"  {p.slot:2} {p.role:6} {p.choice + 1} "
+                 + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(nothing close)"))
+    size = kits.write(picks, render, out)
+    a.events.summary.update(kits=1, files=len(found), bytes=size)
+    _out(f"copied {len(found)} files, {fmt_bytes(size)}, to {out / song_kits.TOP / name}; "
+         f"picks listed in {out / 'kits.csv'}")
+    _out(f"next: sample-shepherd plan --export {out} --folders {song_kits.TOP} ...")
+    return 0
+
+
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
@@ -963,6 +1030,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--choices", type=int, default=3, help="sounds per slot to pick from by ear (default 3)")
     p.add_argument("--out", required=True, help="new or empty folder to write GENRES/ and kits.csv into")
     p.add_argument("--verbose", action="store_true", help="list every pick (a dry run always does)")
+
+    p = add(e, "song-kits", cmd_export_song_kits,
+            "a kit of the library sounds closest to the hits in some songs, into ARTISTS/<name>/ "
+            "(the songs are only read, never added to a library)", dry=True)
+    p.add_argument("songs", nargs="+", help="songs or folders of songs to match (only read)")
+    p.add_argument("--name", required=True, help="the kit's folder name, e.g. the artist")
+    p.add_argument("--render", required=True, help="the rendered folder to pick from (only read)")
+    p.add_argument("--db", help="library index of the master it was rendered from "
+                                "(default: <work_dir>/library.sqlite)")
+    p.add_argument("--choices", type=int, default=3, help="sounds per slot to pick from by ear (default 3)")
+    p.add_argument("--hits", type=int, default=16, help="loudest hits taken from each stem of each song (default 16)")
+    p.add_argument("--out", required=True, help="new or empty folder to write ARTISTS/ and kits.csv into")
+    p.add_argument("--verbose", action="store_true", help="list every pick")
 
     lib = sub.add_parser("library", help="index a curated library for browsing").add_subparsers(dest="sub", required=True)
     p = add(lib, "index", cmd_library_index,

@@ -71,8 +71,9 @@ Build what's asked, in a shape that's cheap to change later. Minimize scope, nev
   coding, and ask when something is ambiguous instead of guessing.
 - Define done as something verifiable (a test, a command and its output) and check it
   before you say it's done.
-- If you spot something worth building later, note it in the PR description or as an issue
-  on this repo rather than building it now.
+- If you spot something worth building later, note it in the PR description rather than
+  building it now. Don't open GitHub issues: follow-ups live on Jules's private Trello board
+  (its link is in the project's agent memory). Add a card there when you can reach Trello.
 
 ## Where code goes
 

@@ -1,0 +1,145 @@
+"""`export song-kits`: a kit of the library sounds closest to the hits in reference songs."""
+import json
+import subprocess
+import wave
+from pathlib import Path
+
+import pytest
+
+from conftest import make_wav
+from sample_shepherd import cli
+from sample_shepherd.export import kits, song_kits
+from sample_shepherd.organize import library
+from test_tags import make_master
+
+RATE = 1000
+
+
+def _render(tmp_path, files):
+    """An indexed master and its render: files are (render path, pack). Each master file's
+    library source is /lib/<pack>/x/<name>, as make_master writes it."""
+    entries = []
+    for rel, pack in files:
+        make_wav(tmp_path / "render" / rel)
+        entries.append((kits.category_of(rel), f"fam/{Path(rel).name}", pack, [], "fam"))
+    make_master(tmp_path / "master", entries)
+    db = tmp_path / "lib.sqlite"
+    assert cli.main(["library", "index", str(tmp_path / "master"), "--db", str(db)]) == 0
+    return tmp_path / "render", db
+
+
+def test_hits_are_the_loudest_onsets_cut_at_the_next_one(tmp_path):
+    stem = tmp_path / "drums.wav"
+    with wave.open(str(stem), "wb") as w:      # 2 s at 1 kHz: bursts at 0.1 s (loud), 0.5 s, 1.0 s (quiet)
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
+        level = {100: 20000, 500: 8000, 1000: 1000}
+        w.writeframes(b"".join(int(next((v for k, v in level.items() if k <= i < k + 50), 0))
+                               .to_bytes(2, "little", signed=True) for i in range(2000)))
+    hits = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.5, 1.0, 1.98, 1.999], keep=2)
+    assert [h.name for h in hits] == ["drums-100.wav", "drums-500.wav"]     # in time order
+    lengths = [wave.open(str(h)).getnframes() for h in hits]
+    assert lengths == [400, 500]          # cut at the next onset, else at HIT_S (0.6 s)
+    assert song_kits.cut_hits(stem, tmp_path / "hits", [1.98, 1.999], keep=5) == []   # too short
+
+
+def test_stems_are_split_once_per_song_and_reused(tmp_path):
+    song = make_wav(tmp_path / "song.wav")
+    calls = []
+
+    def split(src, out, model, runner):
+        calls.append(src)
+        return {s: make_wav(out / f"{s}.wav") for s in ("drums", "bass", "other", "vocals", "guitar")}
+
+    first = song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
+    again = song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
+    assert first == again and sorted(first) == ["bass", "drums", "other", "vocals"] and len(calls) == 1
+    first["bass"].unlink()             # a split stopped midway: split again, not reuse a part
+    song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
+    assert len(calls) == 2
+
+
+def test_a_master_without_a_readable_manifest_is_a_clear_error(tmp_path):
+    with pytest.raises(ValueError, match="no readable Fourier master manifest"):
+        song_kits.sources(tmp_path)
+    (tmp_path / "manifest.json").write_text('{"categories": {"KICKS": {"entries": [{"src": "a"}]}}}')
+    with pytest.raises(ValueError, match="no readable Fourier master manifest"):
+        song_kits.sources(tmp_path)
+
+
+def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
+    render, db = _render(tmp_path, [
+        ("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P2"),
+        ("DRUMS/01_KICKS/a/k3.wav", "P1"), ("DRUMS/02_SNARES/a/s1.wav", "P1"),
+        ("TONAL/10_SUB/a/b1.wav", "P3"),
+    ])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    results = [   # per hit: what Fourier found, by library path
+        [("/lib/P1/x/k1.wav", 0.7), ("/lib/P2/x/k2.wav", 0.9), ("/elsewhere/k9.wav", 0.99)],
+        [("/lib/P1/x/k1.wav", 0.95), ("/lib/P1/x/s1.wav", 0.6)],
+        [("/lib/P3/x/b1.wav", 0.8)],
+    ]
+    score = song_kits.scores(results, song_kits.sources(tmp_path / "master"), samples)
+    assert score == {"DRUMS/01_KICKS/a/k1.wav": 0.95, "DRUMS/01_KICKS/a/k2.wav": 0.9,
+                     "DRUMS/02_SNARES/a/s1.wav": 0.6, "TONAL/10_SUB/a/b1.wav": 0.8}
+    picks = song_kits.pick("MIRACLES", samples, score, choices=2)
+    got = {(p.slot, p.choice): p.sample and Path(p.sample.rel).name for p in picks}
+    assert len(picks) == 16 * 2 and got[(1, 0)] == "k1.wav" and got[(1, 1)] == "k2.wav"
+    assert got[(2, 0)] is None             # k3 was never close to a hit
+    assert got[(3, 0)] == "s1.wav" and got[(13, 0)] == "b1.wav"
+    assert picks[0].name == "ARTISTS/MIRACLES/01 KICK a k1.wav"
+
+
+def _fake_run(stdout, code=0, stderr=""):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, code, stdout, stderr)
+    return run, calls
+
+
+def test_fourier_search_reads_a_json_line_per_hit_and_explains_an_old_fourier(tmp_path):
+    from sample_shepherd.config import Config
+    cfg = Config(work_dir=tmp_path)
+    lines = "Loading…\n" + "\n".join(json.dumps({"query": q, "results": [{"path": "/lib/k.wav", "sim": s}]})
+                                       for q, s in (("/h/b.wav", 0.5), ("/h/a.wav", 0.8)))
+    run, calls = _fake_run(lines)
+    got = song_kits.fourier_search(cfg, run)([Path("/h/a.wav"), Path("/h/b.wav")], 300)
+    assert got == [[("/lib/k.wav", 0.8)], [("/lib/k.wav", 0.5)]]
+    assert calls[0][1:] == ["search", "--json", "--top", "300", "--like-file", "/h/a.wav", "--like-file", "/h/b.wav"]
+    run, _ = _fake_run("", 2, "Error: No such option: --json")
+    with pytest.raises(RuntimeError, match="patched build"):
+        song_kits.fourier_search(cfg, run)([Path("/h/a.wav")], 300)
+    run, _ = _fake_run(lines)
+    with pytest.raises(RuntimeError, match="no results line"):
+        song_kits.fourier_search(cfg, run)([Path("/h/c.wav")], 300)
+
+
+def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, monkeypatch, capsys):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/02_SNARES/a/s1.wav", "P1")])
+    songs = tmp_path / "songs"
+    make_wav(songs / "one.wav"), make_wav(songs / "two.flac")
+    work = tmp_path / "work"
+
+    def stems_for(song, cache, model, runner):
+        return {"drums": make_wav(cache / song.stem / "stems" / "drums.wav", level=1000, frames=48000)}
+    monkeypatch.setattr(song_kits, "stems_for", stems_for)
+    monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [
+        [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/s1.wav", 0.7)] for _ in hits])
+    out = tmp_path / "kits"
+    args = ["--work-dir", str(work), "export", "song-kits", str(songs), "--name", "MIRACLES",
+            "--render", str(render), "--db", str(db), "--out", str(out), "--choices", "1"]
+    assert cli.main([*args, "--dry-run"]) == 0
+    assert "would split 2 songs" in capsys.readouterr().out
+    assert not out.exists() and not work.exists()
+    assert cli.main(args) == 0
+    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav"))
+    assert files == ["ARTISTS/MIRACLES/01 KICK k1.wav", "ARTISTS/MIRACLES/03 SNARE s1.wav"]
+    assert (out / "kits.csv").read_text().startswith("kit,slot,role")
+    assert cli.main(args) == 2 and "isn't empty" in capsys.readouterr().err
+    bad = [x if x != "MIRACLES" else "A/B" for x in args]
+    assert cli.main(bad) == 2 and "--name 'A/B'" in capsys.readouterr().err
+    for flag, value in (("--choices", "30"), ("--hits", "0")):     # refused before any split, dry run too
+        bad = [*args[:-2], "--out", str(tmp_path / "y"), flag, value, "--dry-run"]
+        assert cli.main(bad) == 2 and "must be 1 to 26" in capsys.readouterr().err

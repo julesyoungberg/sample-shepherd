@@ -13,7 +13,7 @@ advanced:
             SYNTH: 100000, PADS: 100000, STABS: 100000, BLIPS: 100000, VOX: 100000,
             PIANO: 100000, WAVES: 100000, ACOUSTIC: 100000}
   # file names end in what they don't already say: a loop's BPM, then the note or key
-  # ("Kick_Deep_03_F#", "Bass_Loop_03_124_Dm"; patches 0014, 0015). Hats, cymbals, FX and
+  # ("Kick_Deep_03_F#", "Bass_Loop_03_124_Dm"; patches 0014, 0016). Hats, cymbals, FX and
   # waves left out: their pitch doesn't help pick a sound.
   # Files already on the Digitakt keep their names (Fourier's device lock) until a rename step.
   NAME_NOTE_CATS: [KICKS, SNARES, TOMS, CLAPS, PERC, SUB, SYNTH, STABS, PADS, BLIPS, PIANO,
