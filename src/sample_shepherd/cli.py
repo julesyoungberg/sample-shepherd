@@ -395,6 +395,72 @@ def cmd_export_kits(cfg, a) -> int:
     return 0
 
 
+def cmd_export_ref_kit(cfg, a) -> int:
+    import tempfile
+    from sample_shepherd.export import refkit
+    from sample_shepherd.ingest import pipeline, split
+    from sample_shepherd.organize import fourier
+    songs = [Path(s).expanduser() for s in a.songs]
+    render, master, out = (Path(x).expanduser() for x in (a.render, a.master, a.out))
+    for s in songs:
+        if not s.is_file():
+            raise UserError(f"{s} is not a file")
+    if not render.is_dir():
+        raise UserError(f"{a.render} is not a folder")
+    if _inside(render, out):
+        raise UserError(f"--out {out} is inside {render}, which is only read; give a folder outside it")
+    if (out / refkit.TOP / a.name).exists():
+        raise UserError(f"{out / refkit.TOP / a.name} exists; give another --name (kits are never written over)")
+    if not 1 <= a.choices <= 26:
+        raise UserError("--choices must be 1 to 26")
+    ing = cfg.ingest
+    _out(f"{len(songs)} reference songs -> {out / refkit.TOP / a.name} ({ing.model}, {ing.runner}); "
+         f"songs, stems and hits are never kept")
+    if a.dry_run:
+        secs = sum(pipeline.estimate(s, ing.model, ing.runner)[0] for s in songs)
+        _out(f"would split each song, find up to {a.hits} hits per stem, ask `fourier search` for "
+             f"the nearest samples, and copy up to {16 * a.choices} files")
+        _out(f"about {fmt_duration(secs)} (rough: splitting is most of it)")
+        _out("(dry run: nothing written)")
+        return 0
+    try:
+        to_render = refkit.render_by_source(master, render)
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    if fourier.resolve_command(cfg) is None:
+        raise UserError(f"fourier not found ({cfg.fourier_command!r}). See `sample-shepherd organize doctor`.")
+    with tempfile.TemporaryDirectory(prefix="ref-kit-") as tmp:
+        tmp = Path(tmp)
+        stem_of: dict[str, str] = {}
+        for i, song in enumerate(songs):
+            _out(f"  splitting {song.name}")
+            try:
+                stems = split.split(song, tmp / f"{i}-stems", model=ing.model, runner=ing.runner)
+            except (RuntimeError, ValueError) as e:
+                raise UserError(str(e)) from None
+            for name, wav in sorted(stems.items()):
+                if name in refkit.STEM_CATEGORIES:
+                    for h in refkit.hits(wav, tmp / f"{i}-hits", name, a.hits):
+                        stem_of[str(h)] = name
+        _out(f"  {len(stem_of)} hits; asking fourier search for the nearest samples")
+        try:
+            matches = refkit.search(fourier.command(cfg), [Path(h) for h in stem_of], a.top,
+                                    env=fourier.env_for(cfg))
+        except RuntimeError as e:
+            raise UserError(str(e)) from None
+    picks = refkit.pick(matches, stem_of, to_render, a.choices)
+    for p in picks:
+        if a.verbose or p.choice == 0:
+            _out(f"  {p.slot:2} {p.role:6} {p.choice + 1} "
+                 + (f"{p.rel}  (score {p.score}, {p.hits} hits)" if p.rel else "(nothing matched)"))
+    size = refkit.write(a.name, picks, a.choices, songs, render, out)
+    count = sum(1 for p in picks if p.rel)
+    a.events.summary.update(files=count, bytes=size)
+    _out(f"copied {count} files, {fmt_bytes(size)}, to {out / refkit.TOP / a.name}; picks listed in {out / (a.name + '.csv')}")
+    _out(f"next: sample-shepherd plan --export {out} --folders {refkit.TOP} ...")
+    return 0
+
+
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
@@ -963,6 +1029,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--choices", type=int, default=3, help="sounds per slot to pick from by ear (default 3)")
     p.add_argument("--out", required=True, help="new or empty folder to write GENRES/ and kits.csv into")
     p.add_argument("--verbose", action="store_true", help="list every pick (a dry run always does)")
+
+    p = add(e, "ref-kit", cmd_export_ref_kit,
+            "build a kit of library one-shots that sound like the hits in reference songs into REFS/<name>/ "
+            "(songs, render and master are only read)", dry=True)
+    p.add_argument("songs", nargs="+", help="the reference songs (only read; never kept or sampled)")
+    p.add_argument("--name", required=True, help="the kit's folder name, e.g. GEODE")
+    p.add_argument("--render", required=True, help="the rendered folder to copy from, e.g. from `export render`")
+    p.add_argument("--master", required=True, help="the Fourier master it was rendered from (its manifest.json maps "
+                                                   "library files to render files)")
+    p.add_argument("--out", required=True, help="folder to write REFS/<name>/ and <name>.csv into")
+    p.add_argument("--choices", type=int, default=3, help="sounds per slot to pick from by ear (default 3)")
+    p.add_argument("--hits", type=int, default=24, help="loudest hits per stem per song to match (default 24)")
+    p.add_argument("--top", type=int, default=20, help="nearest library samples per hit (default 20)")
+    p.add_argument("--verbose", action="store_true", help="list every choice, not only the first of each slot")
 
     lib = sub.add_parser("library", help="index a curated library for browsing").add_subparsers(dest="sub", required=True)
     p = add(lib, "index", cmd_library_index,

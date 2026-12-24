@@ -140,6 +140,23 @@ Copy 16 slots of one-shots per genre from a render into GENRES/<genre>/ (reads t
 | `--out OUT` | new or empty folder to write GENRES/ and kits.csv into (required) |
 | `--verbose` | list every pick (a dry run always does) |
 
+### `export ref-kit`
+
+Build a kit of library one-shots that sound like the hits in reference songs into REFS/<name>/ (songs, render and master are only read).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `songs ...` | the reference songs (only read; never kept or sampled) |
+| `--name NAME` | the kit's folder name, e.g. GEODE (required) |
+| `--render RENDER` | the rendered folder to copy from, e.g. from `export render` (required) |
+| `--master MASTER` | the Fourier master it was rendered from (its manifest.json maps library files to render files) (required) |
+| `--out OUT` | folder to write REFS/&lt;name&gt;/ and &lt;name&gt;.csv into (required) |
+| `--choices CHOICES` | sounds per slot to pick from by ear (default 3) |
+| `--hits HITS` | loudest hits per stem per song to match (default 24) |
+| `--top TOP` | nearest library samples per hit (default 20) |
+| `--verbose` | list every choice, not only the first of each slot |
+
 ## `library`
 
 Index a curated library for browsing.

@@ -7,7 +7,7 @@ for curation rules, so our changes to it are kept as `git format-patch` files in
 
 - **Base:** `bvk7787/fourier-samples` at `131ee62` (v0.1.2, still upstream `main` on 2026-11-07).
 - **Branch name used locally:** `local/adaptive-folders`.
-- **All 14 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-14).
+- **All 15 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-24).
 
 ## Install the patched build
 
@@ -56,6 +56,7 @@ Then update the base commit here and in `src/sample_shepherd/organize/fourier.py
 | 0012 | Ordered favor: with several `sources.favor` patterns, a file gets the nudge of the first one it matches, full for the first and 1/n less for each place after (`FAVORED_ORDER`). One pattern works as before | Only with a `favor` list | Generic. Small, good candidate |
 | 0013 | Adaptive folders split by the files the budget gives a group, not its pool, and the largest folders give way when floors add up to more than the budget. Fixes verify failures (over budget, too many folders) with a `size` budget far under the pool ([#66](https://github.com/julesyoungberg/sample-shepherd/issues/66)) | **Yes:** with 0004, under a `size` budget | Fix to 0004; goes up with it |
 | 0014 | Note and key tags: in `NAME_NOTE_CATS` a file whose name names no note, chord or key gets one at its end ("Kick_Deep_03_F#", "Bass_Loop_124_Dm"). A one-shot's is the note it plays once retuned, else a steady pYIN pitch that agrees with any root it has (a root alone never tags; a noisy snare gets none); a loop's only the key its pack states. A middle cut to the name limit keeps it, and a clash's `_2` goes before it | **Yes:** `config/overlay.yaml` | Generic, off by default. Good candidate |
+| 0015 | `fourier search --json` with `--like-file` given several times: one CLAP model load, and each file's nearest library samples (absolute path and score) as JSON | **Yes:** `export ref-kit` | Generic, small. Good candidate |
 
 ## Offering them upstream
 

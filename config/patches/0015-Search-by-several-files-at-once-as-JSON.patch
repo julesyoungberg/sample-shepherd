@@ -1,0 +1,184 @@
+From f1614d9a72b21ffaeb722fde44d5d705b1e3f273 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:39:15 +0000
+Subject: [PATCH] Search by several files at once, as JSON
+
+`fourier search --json --like-file A --like-file B` loads CLAP once and prints each file's
+nearest library samples (absolute path and cosine score) as JSON, and nothing else, for
+programs that run fourier as a command. Several --like-file need --json; --json needs
+--like-file. One --like-file without --json prints the table as before.
+---
+ src/fourier/cli/search.py | 36 +++++++++++++++++++++++++++++-------
+ tests/data/cli_tree.json  | 20 ++++++++++++++++++--
+ tests/test_search_json.py | 33 +++++++++++++++++++++++++++++++++
+ 3 files changed, 80 insertions(+), 9 deletions(-)
+ create mode 100644 tests/test_search_json.py
+
+diff --git a/src/fourier/cli/search.py b/src/fourier/cli/search.py
+index cd05653..16bb055 100644
+--- a/src/fourier/cli/search.py
++++ b/src/fourier/cli/search.py
+@@ -1,6 +1,8 @@
+ """fourier search, and fourier tools dedup: exploring the library."""
+ from __future__ import annotations
+ 
++import json
++
+ import click
+ from rich.table import Table
+ 
+@@ -40,11 +42,15 @@ from ._app import _table_cols, console, log, main, tools  # noqa: F401
+ @click.option("--top", default=20, show_default=True, help="How many results to show")
+ @click.option("--like", "like_text", default=None,
+               help="Text describing the sound (CLAP), the same as QUERY. E.g. 'dark sub kick'")
+-@click.option("--like-file", "like_file", default=None, type=click.Path(exists=True),
+-              help="An audio file to find similar sounds to (CLAP)")
++@click.option("--like-file", "like_file", multiple=True, type=click.Path(exists=True),
++              help="An audio file to find similar sounds to (CLAP). Give it again for several "
++                   "files, with --json")
++@click.option("--json", "as_json", is_flag=True,
++              help="With --like-file: print each file's matches as JSON (absolute path and "
++                   "score), for other programs, and nothing else")
+ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_max,
+            noisiness_min, noisiness_max, harmonicity_min, harmonicity_max,
+-           bpm_min, bpm_max, bpm_octave, peak_min, favorites_only, top, like_text, like_file):
++           bpm_min, bpm_max, bpm_octave, peak_min, favorites_only, top, like_text, like_file, as_json):
+     """Search the library: by words that describe the sound, by a reference file, or by
+     filters.
+ 
+@@ -71,6 +77,10 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+         raise click.UsageError("give the text once: as QUERY or as --like, not both")
+     if query and like_file:
+         raise click.UsageError("QUERY and --like-file both describe the sound: give one")
++    if as_json and (not like_file or like_text):
++        raise click.UsageError("--json goes with --like-file (and no text query)")
++    if len(like_file) > 1 and not as_json:
++        raise click.UsageError("several --like-file need --json")
+     like_text = " ".join(query) or like_text
+     using_semantic = bool(like_text or like_file)
+     from ..demo import REAL_ONLY, active
+@@ -197,17 +207,29 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+             )
+ 
+             try:
+-                if like_text:
++                if as_json:
++                    # one model load for every file: each one's matches, in the files' order
++                    found = [(f, search_index(embed_audio_file(f), top_k=top, allowed_ids=allowed_ids))
++                             for f in like_file]
++                elif like_text:
+                     console.print(f"[cyan]Encoding text query: '{like_text}'…[/cyan]")
+                     query_vec = embed_text(like_text)
+                 else:
+-                    console.print(f"[cyan]Encoding reference audio: {like_file}…[/cyan]")
+-                    query_vec = embed_audio_file(like_file)
++                    console.print(f"[cyan]Encoding reference audio: {like_file[0]}…[/cyan]")
++                    query_vec = embed_audio_file(like_file[0])
+             except ImportError:
+                 console.print("[red]Searching by sound needs the CLAP model (the \\[clap] extra: "
+                               "PyTorch and Transformers): `fourier setup` installs it.[/red]")
+                 raise SystemExit(1) from None
+ 
++            if as_json:
++                paths = dict(session.execute(sql_text(
++                    "SELECT id, path FROM samples WHERE id IN "
++                    f"({','.join(str(i) for _, r in found for i, _s in r) or 'NULL'})")).fetchall())
++                click.echo(json.dumps([
++                    {"file": f, "matches": [{"path": paths[i], "score": round(float(sc), 4)}
++                                            for i, sc in r if i in paths]} for f, r in found]))
++                return
+             try:
+                 clap_results = search_index(query_vec, top_k=top, allowed_ids=allowed_ids)
+             except FileNotFoundError as exc:
+@@ -252,7 +274,7 @@ def search(query, cls, categories, min_dur, max_dur, brightness_min, brightness_
+         filter_parts.append(f'like="{like_text[:40]}"')
+     if like_file:
+         import os
+-        filter_parts.append(f"like-file={os.path.basename(like_file)}")
++        filter_parts.append(f"like-file={os.path.basename(like_file[0])}")
+     if cls:
+         filter_parts.append(f"class={cls}")
+     if categories:
+diff --git a/tests/data/cli_tree.json b/tests/data/cli_tree.json
+index 6ffd7e9..307a0c4 100644
+--- a/tests/data/cli_tree.json
++++ b/tests/data/cli_tree.json
+@@ -1916,11 +1916,11 @@
+    },
+    {
+     "default": "None",
+-    "help": "An audio file to find similar sounds to (CLAP)",
++    "help": "An audio file to find similar sounds to (CLAP). Give it again for several files, with --json",
+     "hidden": false,
+     "is_flag": false,
+     "kind": "Option",
+-    "multiple": false,
++    "multiple": true,
+     "name": "like_file",
+     "nargs": 1,
+     "opts": [
+@@ -1929,6 +1929,22 @@
+     "required": false,
+     "show_default": false,
+     "type": "path"
++   },
++   {
++    "default": "False",
++    "help": "With --like-file: print each file's matches as JSON (absolute path and score), for other programs, and nothing else",
++    "hidden": false,
++    "is_flag": true,
++    "kind": "Option",
++    "multiple": false,
++    "name": "as_json",
++    "nargs": 1,
++    "opts": [
++     "--json"
++    ],
++    "required": false,
++    "show_default": false,
++    "type": "boolean"
+    }
+   ],
+   "short_help": "Search the library by sound (CLAP) or by filters."
+diff --git a/tests/test_search_json.py b/tests/test_search_json.py
+new file mode 100644
+index 0000000..47b32e4
+--- /dev/null
++++ b/tests/test_search_json.py
+@@ -0,0 +1,33 @@
++"""`fourier search --json` with several --like-file: one CLAP model load, each file's nearest
++library samples as JSON (absolute path, score), for programs that run fourier as a command.
++Uses the sandbox and stand-in CLAP of tests/test_first_run.py."""
++from __future__ import annotations
++
++import json
++import sys
++from pathlib import Path
++
++import pytest
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++from test_first_run import Sandbox  # noqa: E402
++
++
++@pytest.mark.slow
++def test_json_gives_each_files_nearest_samples(tmp_path):
++    b = Sandbox(tmp_path)
++    b.run("setup", "--yes", "--library", str(b.lib), "--device", "digitakt_2", "--preset",
++          "balanced", "--no-clap")
++    b.run("tools", "scan")
++    b.run("tools", "analyze", "--only", "clap")
++    assert (b.home / "clap_index.npz").exists()
++    kick, snare = sorted(b.lib.rglob("Kick*.wav"))[0], sorted(b.lib.rglob("Snare*.wav"))[0]
++    out = b.run("search", "--json", "--top", "3", "--like-file", str(kick), "--like-file", str(snare))
++    got = json.loads(out)
++    assert [g["file"] for g in got] == [str(kick), str(snare)]
++    assert [g["matches"][0]["path"] for g in got] == [str(kick), str(snare)]   # itself first
++    assert all(len(g["matches"]) == 3 and g["matches"][0]["score"] > 0.9 for g in got)
++    # several files need --json, and --json needs a file
++    assert "several --like-file need --json" in b.run(
++        "search", "--like-file", str(kick), "--like-file", str(snare), ok=False)
++    assert "--json goes with --like-file" in b.run("search", "--json", "kick", ok=False)
+-- 
+2.43.0
+

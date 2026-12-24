@@ -20,6 +20,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `export render PROFILE` | Runs `fourier render` with our profiles | the output folder |
 | `export check RENDER --profile P` | Checks a render against the profile's limits | nothing |
 | `export kits RENDER --out D` | 16 slots of one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
+| `export ref-kit SONG... --name N --render R --master M --out D` | 16 slots of library one-shots that sound like the hits in reference songs, into `REFS/<N>/` | `D/REFS/<N>/`, `D/<N>.csv` |
 | `library index LIBRARY` | Indexes a library into SQLite for browsing, with tags from a master | the index file |
 | `library ls` | Lists the indexed samples (`--tag` to filter) | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
@@ -115,6 +116,27 @@ separate program with the environment from `[fourier] env`.
   - `D` must be new or empty, and outside the render (only read). `--dry-run` lists every
     pick and the total size and writes nothing.
   - To put kits on the device: `plan --export D --folders GENRES ...`, then `sync`.
+- `export ref-kit SONG... --name N --render R --master M --out D` builds a kit from
+  reference songs: the same 16 slots as `export kits`, filled with library one-shots that
+  sound like the hits in the songs, into `D/REFS/<N>/`.
+  - The songs are only read and never kept: they aren't sampled, ingested or copied. Stems
+    and hits go to a temporary folder that's deleted at the end.
+  - Each song is split into stems with ingest's Demucs step (the `[ingest]` extra; `model`
+    and `runner` from `[ingest]`). The `--hits` loudest hits of the drums, bass, vocals and
+    other stems (default 24 each) are cut half a second long.
+  - One `fourier search --json` run (patch 0015) finds the `--top` nearest library samples to
+    every hit by their CLAP embedding, a vector Fourier stores for each sample that describes
+    how it sounds. A drums hit only matches drum categories, a bass hit `SUB`, a vocal hit
+    `VOX`, and an other hit `STABS` or `FX`.
+  - A sample's score is its similarity summed over the hits it was near, so a sound that
+    matches many hits ranks first. Each slot takes the best scorers of its category that are
+    in the render `R`. `M` is the master `R` was rendered from: its `manifest.json` maps each
+    library file to its render file.
+  - File names are as in `export kits`. `D/<N>.csv` lists each pick with its score, hit count
+    and the songs. A slot nothing matched stays short.
+  - `D/REFS/<N>` must not exist yet. `--dry-run` estimates the time (mostly splitting, about a
+    minute a song on a Mac's GPU) and writes nothing.
+  - To put kits on the device: `plan --export D --folders REFS ...`, then `sync`.
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)
