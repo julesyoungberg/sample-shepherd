@@ -258,7 +258,7 @@ Compare listing, project usage and an export; write upload/delete plan.
 | `--dest DEST` | device folder to sync into (default /) |
 | `--prune` | delete device files in the synced folders that the export doesn't have |
 | `--replace REPLACE` | CSV of device paths to delete once replaced (path or '+Drive path' column) |
-| `--masters ('OLD', 'NEW')` | the masters (or their manifest.json) the device's files and the export came from: rename a device file whose name gained a tag, when both name the same sample |
+| `--masters ('OLD', 'NEW')` | the masters (or their manifest.json) the device's files and the export came from: rename or move a device file instead of uploading it again, when both name the same sample |
 | `--out OUT` | plan CSV to write (required) |
 
 ## `plan-edit`

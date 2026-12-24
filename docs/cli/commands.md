@@ -229,20 +229,20 @@ the device.
 - **Upload** each export file whose device path (folder plus name, no extension) isn't on the
   device. `--folders` limits it to some top-level folders, and `--dest` puts them under a device
   folder.
-- **Rename** a device file in place, instead of uploading its new name, when the export's
-  name is the device name plus a tag at the end (`BD_03` becomes `BD_03_F#`, `Loop_07`
-  becomes `Loop_07_124_Dm`). A tag is a note or key (`F#`, `Dm`), a tempo (60 to 249), or
-  a tempo then a key. Renames need `--masters OLD NEW`: the master the device's files came
-  from and the one the export came from (each a folder or its `manifest.json`). A file is
-  renamed only when both manifests say it's the same sample under the old and new name,
-  since same-length loops have the same size and a folder's numbers can shift. Both files
-  must also be in the same folder and about the same size (within 2%). Without `--masters`,
-  a new name is an upload.
-  Renames also need `--used`: a file a project uses is never renamed, since the project
-  would lose it. Its new name becomes an `excluded-upload` row instead, so there's no
-  duplicate.
-  A name that Fourier cut in the middle to fit 32 characters no longer starts with the old
-  name, so it's an upload too.
+- **Rename or move** a device file instead of uploading it again, when a rebuild gave the
+  same sample a new name (`BD_03` became `BD_03_F#`), a new folder, or both. This needs
+  `--masters OLD NEW`: the master the device's files came from and the one the export came
+  from (each a folder or its `manifest.json`). A file is renamed or moved only when:
+  - both manifests name the same sample under the old and new file name, and no other sample
+    shares either name in its master;
+  - the old name is on the device once, under the synced folders;
+  - both files are about the same size (within 2%).
+
+  Names and sizes alone aren't enough: same-length loops have the same size, and a folder's
+  numbers can shift. Without `--masters`, a new path is an upload.
+  Renames also need `--used`: a file a project uses stays where it is, since the project
+  would lose it. Its new path becomes an `excluded-upload` row instead, so there's no
+  duplicate. The plan's `reason` says `renamed` or `moved`.
 - **Delete candidates** come only from what you ask for: `--prune` (device files inside the
   synced folders that the export doesn't have), and `--replace CSV` (a list of device paths,
   for example from your own matching). Without either, the plan only uploads.
@@ -292,7 +292,10 @@ Carries out a plan on the device.
   is refused, so a stale or hand-edited plan can't slip one through. Refused deletes are
   logged and skipped, and don't change the exit code. `--no-delete` runs only the uploads.
 - **Renames need `--used`** and are checked again like deletes. A rename never replaces a
-  file already at the new name, and is skipped if the old file is gone.
+  file already at the new path, and is skipped if the old file is gone. A missing target
+  folder is created. The first rename within a folder and the first move to another folder
+  are each checked on the device (at the new path, gone from the old); if that check or that
+  rename fails, `sync` stops.
 - **Resumable.** Each step is logged to `<plan>-log.csv` (or `--log`). Stop it any time
   (Ctrl-C, a dropped cable) and run the same command again: it skips what the log lists as
   done. After 20 failed steps it stops; fix the cause and rerun.

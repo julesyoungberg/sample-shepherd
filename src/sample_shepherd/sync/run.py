@@ -3,9 +3,12 @@
 Every action is appended to a log CSV as it happens. A rerun with the same log skips what's
 done, so a stopped sync (unplugged cable, closed laptop) just continues.
 
-Renames run first. Each is checked again like a delete (a project may have started using the
-file since the plan), never replaces a file already at the new name, and is skipped when
-the old file is gone.
+Renames (and moves to another folder) run first. Each is checked again like a delete (a
+project may have started using the file since the plan), never replaces a file already at
+the new path, and is skipped when the old file is gone. The first rename within a folder and
+the first move to another folder are each checked on the device (there at the new path, gone
+from the old), and a failure there stops the sync: neither has been tried on every device,
+and a wrong result would repeat.
 
 Deletes run only after every upload in the plan has succeeded (the replacements are on the
 device first), and each delete is checked again, as `plan` checks it: protected paths, paths
@@ -87,6 +90,7 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
         stats["already_done"] += len(renames) - len(todo_r)
         if renames:
             out(f"renames: {len(todo_r)} to do, {len(renames) - len(todo_r)} already done")
+        checked: set[bool] = set()        # kinds the device has shown to work: moved or not
         for r in todo_r:
             if stop():
                 raise StopRequested
@@ -98,13 +102,15 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 continue
             folder, _, old = r.device_path.rpartition("/")
             new_folder, _, new = r.to.rpartition("/")
+            folder, new_folder = folder or "/", new_folder or "/"
             t = clock()
             try:
-                if not new or (new_folder or "/") != (folder or "/"):
-                    raise DeviceError(f"rename stays in its folder: {r.device_path} -> {r.to!r}")
-                present = names_in(folder or "/")
-                if new in present or old not in present:
-                    why = "skipped-exists" if new in present else "skipped-missing"
+                if not new:
+                    raise DeviceError(f"no new path for {r.device_path}")
+                present = names_in(folder)
+                target = names_in(new_folder) if old in present else set()   # no folder made for nothing
+                if new in target or old not in present:
+                    why = "skipped-exists" if new in target else "skipped-missing"
                     log.write("rename", r.device_path, r.to, r.size or "", "", why)
                     if why == "skipped-missing":
                         out(f"skipped rename {r.device_path}: it's gone from the device; the next plan uploads {r.to}")
@@ -115,11 +121,24 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 stats["failed"] += 1
                 log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1), f"FAILED {e}"[:300])
                 out(f"FAIL rename {r.device_path}: {e}")
+                if (folder != new_folder) not in checked:
+                    raise SyncStopped(f"the first {'move' if folder != new_folder else 'rename'} failed: "
+                                      f"stopping before any other rename") from None
                 if stats["failed"] >= MAX_FAILURES:
                     raise SyncStopped(f"{MAX_FAILURES} failures, stopping. Rerun to resume.") from None
                 continue
             present.discard(old)
-            present.add(new)
+            target.add(new)
+            if (folder != new_folder) not in checked:
+                there = {e.name for e in device.ls(new_folder)}
+                left = {e.name for e in device.ls(folder)}
+                if new not in there or old in left:
+                    log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1),
+                              "FAILED the device doesn't show the move")
+                    raise SyncStopped(f"moved {r.device_path} to {r.to}, but the device shows it "
+                                      f"{'still at the old path' if old in left else 'missing'}: "
+                                      f"stopping before any other rename")
+                checked.add(folder != new_folder)
             stats["renamed"] += 1
             log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1), "ok")
 

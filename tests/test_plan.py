@@ -162,7 +162,7 @@ def test_without_the_projects_list_or_the_manifests_nothing_is_renamed(tagged):
     assert "rename" not in by_action(make_plan(listing, USED, tagged))
 
 
-def test_same_size_loops_whose_numbers_shifted_are_not_renamed_into_each_other(tmp_path):
+def test_same_size_loops_whose_numbers_shifted_get_the_names_the_manifests_give(tmp_path):
     r = tmp_path / "render"
     for n in ("Loop_01_124", "Loop_02_124", "Loop_03_124"):
         make_wav(r / "DRUMLOOPS" / f"{n}.wav")
@@ -171,8 +171,26 @@ def test_same_size_loops_whose_numbers_shifted_are_not_renamed_into_each_other(t
     # a new loop took number 02; the old Loop_02 is now Loop_03_124
     renamed = {"loop_01": "loop_01_124", "loop_02": "loop_03_124"}
     rows = make_plan(listing, USED, r, renamed=renamed)
-    assert {x.device_path: x.to for x in rows if x.action == "rename"} == {"/DRUMLOOPS/Loop_01": "/DRUMLOOPS/Loop_01_124"}
-    assert by_action(rows)["upload"] == ["/DRUMLOOPS/Loop_02_124", "/DRUMLOOPS/Loop_03_124"]
+    assert {x.device_path: x.to for x in rows if x.action == "rename"} == {
+        "/DRUMLOOPS/Loop_01": "/DRUMLOOPS/Loop_01_124", "/DRUMLOOPS/Loop_02": "/DRUMLOOPS/Loop_03_124"}
+    assert by_action(rows)["upload"] == ["/DRUMLOOPS/Loop_02_124"]
+
+
+def test_a_sample_that_moved_folders_is_moved_and_one_outside_the_synced_folders_is_not(tmp_path):
+    r = tmp_path / "render"
+    for rel in ("VOX/chops/Vox_01.wav", "VOX/phrases/Vox_02_Am.wav", "VOX/phrases/Vox_03.wav"):
+        make_wav(r / rel)
+    size = (r / "VOX/chops/Vox_01.wav").stat().st_size
+    listing = [Listed("/VOX/phrases/Vox_01", size, "00000001"),     # same name, new folder
+               Listed("/VOX/chops/Vox_02", size, "00000002"),       # new folder and a tag
+               Listed("/WALTON/Vox_03", size, "00000003")]          # hand-copied: not ours to move
+    renamed = {"vox_01": "vox_01", "vox_02": "vox_02_am", "vox_03": "vox_03"}
+    rows = make_plan(listing, USED, r, folders=["VOX"], prune=True, renamed=renamed)
+    assert {(x.device_path, x.to, x.reason) for x in rows if x.action == "rename"} == {
+        ("/VOX/phrases/Vox_01", "/VOX/chops/Vox_01", "moved"),
+        ("/VOX/chops/Vox_02", "/VOX/phrases/Vox_02_Am", "moved")}
+    assert by_action(rows)["upload"] == ["/VOX/phrases/Vox_03"]
+    assert "delete" not in by_action(rows)
 
 
 def test_manifest_renames_pair_one_name_with_one_name():
@@ -182,4 +200,4 @@ def test_manifest_renames_pair_one_name_with_one_name():
     new = {"a.wav": "KICKS/f/BD_03_F#.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01_90.wav",
            "d.wav": "PERC/f/Loop_01_C.wav", "e.wav": "KICKS/g/BD_02_A.wav", "f.wav": "SNARES/f/BD_02_A.wav"}
     # Loop_01 was two samples; BD_02_A is two samples now: neither name says which sample it is
-    assert renames(old, new) == {"bd_03": "bd_03_f#"}
+    assert renames(old, new) == {"bd_03": "bd_03_f#", "bd_01": "bd_01"}

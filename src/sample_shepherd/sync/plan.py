@@ -9,12 +9,12 @@ Rules:
 - Never delete a sample a project uses, matched by path (case-insensitive) or by the
   device's content hash; never delete under a protected path; never delete with no
   project-usage list at all.
-- Rename instead of uploading again when an export file is a device file whose name only
-  gained a tag at its end (Fourier's note, key or loop tempo: "BD_03" -> "BD_03_F#") in the
-  same folder, at the same size, and the old and new masters' manifests say it's the same
-  sample under both names. Names and sizes alone can't tell two same-length loops apart once
-  a folder's numbering shifts. Without the manifests' word, it's an upload. A sample a project uses keeps its old name, and its tagged
-  copy isn't uploaded (excluded-upload), so the device never holds both.
+- Rename (or move) a device file instead of uploading its new path, when the old and new
+  masters' manifests name the same sample under the old and new file names, the old name is
+  on the device once under the synced folders, and the sizes match. Names and sizes alone
+  can't tell two same-length loops apart once a folder's numbering shifts, so without the
+  manifests it's an upload. A sample a project uses stays where it is, and its new copy
+  isn't uploaded (excluded-upload), so the device never holds both.
 
 A row's id is its number in the plan CSV, counting from 1 after the header. Editing a plan
 by id can only turn an upload, delete or rename off (excluded-upload, excluded-delete,
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import collections
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,8 +34,6 @@ from sample_shepherd.util import read_csv, write_csv
 HEADER = ["action", "device_path", "local_path", "size", "reason", "hash", "to"]
 AUDIO = (".wav", ".aif", ".aiff", ".flac")
 ACTIONS = ("upload", "delete", "rename")
-# what Fourier's NAME_NOTE_CATS adds to a name's end: "_F#", "_Dm", "_124", "_124_Dm"
-TAG = re.compile(r"[ _-](?:\d{2,3}(?:[ _-][A-G]#?m?)?|[A-G]#?m?)")
 # the device's size against the export file's: elektroid-cli rounds to 4 significant digits,
 # and the device may not keep the WAV header. shortcut: 2% is a guess not yet checked against
 # a real listing; a looser match only means an upload instead of a rename.
@@ -142,14 +139,14 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
             else:
                 rows.append(PlanRow("upload", dpath, str(local), size))
 
+    roots = [norm(join(dest, t)) + "/" for t in tops]
     if used and renamed:
-        _renames(rows, listing, Guard(used, protected), export_paths, renamed)
+        _renames(rows, listing, Guard(used, protected), export_paths, renamed, roots)
 
     candidates: dict[str, str] = {}
     if prune:
         if render is None:
             raise PlanError("--prune needs an export folder to compare with")
-        roots = [norm(join(dest, t)) + "/" for t in tops]
         for r in listing:
             key = norm(r.path)
             if any(key.startswith(root) for root in roots) and key not in export_paths:
@@ -183,33 +180,35 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
 
 
 def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_paths: set[str],
-             renamed: dict[str, str]) -> None:
-    """Turn an upload into a rename of the device file it only adds a tag to (module rules).
-    `renamed` pairs each name with one other, so only case twins on the device can make a
-    match ambiguous, and then it stays an upload."""
-    by_folder: dict[str, list[Listed]] = collections.defaultdict(list)
+             renamed: dict[str, str], roots: list[str]) -> None:
+    """Turn an upload into a rename (or move) of the device file the masters say is the same
+    sample (module rules). The old name must be on the device once, under the synced
+    folders (`roots`), so a device file can't stand for two samples."""
+    olds: dict[str, list[Listed]] = collections.defaultdict(list)
     for r in listing:
-        if norm(r.path) not in export_paths:          # a file the export still wants keeps its name
-            by_folder[norm(r.path).rpartition("/")[0]].append(r)
+        key = norm(r.path)
+        if any(key.startswith(root) for root in roots):
+            olds[key.rpartition("/")[2]].append(r)
+    new_of = {b: a for a, b in renamed.items()}      # names are unique, so this is one to one
     for i, row in enumerate(rows):
         if row.action != "upload":
             continue
-        folder = norm(row.device_path).rpartition("/")[0]
-        name = row.device_path.rpartition("/")[2]
-        olds = [r for r in by_folder.get(folder, [])
-                if renamed.get(n := r.path.rpartition("/")[2].lower()) == name.lower()
-                and name.lower().startswith(n) and TAG.fullmatch(name[len(n):])
-                and r.size and row.size and abs(r.size - row.size) <= SIZE_SLACK * row.size]
-        if len(olds) != 1:
+        name = norm(row.device_path).rpartition("/")[2]
+        found = olds.get(new_of.get(name, "\0"), [])
+        if len(found) != 1:
             continue
-        old = olds[0]
+        old = found[0]
+        if norm(old.path) in export_paths or not (old.size and row.size) \
+                or abs(old.size - row.size) > SIZE_SLACK * row.size:
+            continue
         no = guard.refusal(old.path, old.hash)
         if no:
             row.action, row.reason = EXCLUDED + "upload", f"on the device as {old.path}, kept: {no}"
-        else:
-            rows[i] = PlanRow("rename", old.path, row.local_path, old.size, "name gained a tag",
-                              old.hash or "", row.device_path)
-            export_paths.add(norm(old.path))          # renamed, so never a delete candidate
+            continue
+        moved = norm(old.path).rpartition("/")[0] != norm(row.device_path).rpartition("/")[0]
+        rows[i] = PlanRow("rename", old.path, row.local_path, old.size, "moved" if moved else "renamed",
+                          old.hash or "", row.device_path)
+        export_paths.add(norm(old.path))          # renamed, so never a delete candidate
 
 
 def totals(rows: list[PlanRow], transfer) -> dict[str, int | float]:
