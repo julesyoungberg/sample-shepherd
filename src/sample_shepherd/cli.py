@@ -438,12 +438,18 @@ def cmd_export_song_kits(cfg, a) -> int:
         if _inside(r, cache) or _inside(cache, r):
             raise UserError(f"the reference cache {cache} and the library or stems folder {r} must not "
                             f"contain each other (song stems would end up as samples); set work_dir elsewhere")
+    try:
+        song_kits.check_fourier(cfg)
+    except RuntimeError as e:
+        raise UserError(str(e)) from None
     if a.dry_run:
         for song in songs:
             _out(f"  {song}")
         _out(f"(dry run) would split {len(songs)} songs into stems (kept in {cache}, never in a library), "
              f"cut up to {a.hits} hits from each stem, find the closest sounds in {render} and copy "
              f"up to {16 * a.choices} of them to {out / song_kits.TOP / name}")
+        secs = sum(pipeline.estimate(s, cfg.ingest.model, cfg.ingest.runner)[0] for s in songs)
+        _out(f"about {fmt_duration(secs)} at most (splitting is most of it; songs already split are quicker)")
         return 0
     hits = []
     for i, song in enumerate(songs, 1):
@@ -459,14 +465,18 @@ def cmd_export_song_kits(cfg, a) -> int:
     _out(f"searching the library for {len(hits)} hits (Fourier, CLAP)")
     try:
         results = song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)
-        picks = song_kits.pick(name, samples, song_kits.scores(results, by_source, samples), a.choices)
+        score = song_kits.scores(results, [song_kits.stem_of(h) for h in hits], by_source, samples)
+        picks = song_kits.pick(name, samples, score, a.choices)
     except (RuntimeError, ValueError) as e:
         raise UserError(str(e)) from None
     matched, in_master, in_render = song_kits.traced(results, by_source, samples)
     _out(f"{matched} library sounds matched; {in_master} are in the master, {in_render} in this render")
     if unmatched:
         _out(f"{unmatched} render files left out: no single index row by category and name")
-    if matched and not in_render:
+    if not matched:
+        raise UserError("Fourier found no library sounds like these hits: is its CLAP index built "
+                        "(`fourier build`)?")
+    if not in_render:
         raise UserError("none of Fourier's matches are in this render: "
                         + ("the paths in Fourier's index differ from the master's manifest.json (a symlinked "
                            "library folder, or accented names stored differently?)" if not in_master else

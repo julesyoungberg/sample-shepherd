@@ -6,7 +6,8 @@ their single hits cut into a cache of their own (`<work_dir>/reference/<sha256>/
 it goes into a library, a master, a render or the device. Each hit is matched against the
 library with Fourier's CLAP index (`fourier search --json --like-file ...`, our patch 0015),
 and each library sound found is traced back to its file in the render through the master's
-manifest. Slots then take the best match of their role, as genre kits do.
+manifest. Each hit votes for its closest sounds among the categories its stem can fill, and
+slots take the sounds of their role with the most votes, weighted by likeness.
 """
 from __future__ import annotations
 
@@ -28,6 +29,16 @@ TOP = "ARTISTS"            # the device folder, next to GENRES
 HIT_S = 0.6                # longest hit cut from a stem; the next onset cuts it sooner
 MIN_HIT_S = 0.05           # shorter than this is a flam or noise, not a hit
 STEMS = ("drums", "bass", "other", "vocals")
+#: the categories a stem's hits may fill: a kick bleeding into the bass stem, or a breath in the
+#: vocals, never lands in a drum slot
+STEM_CATEGORIES = {
+    "drums": {"KICKS", "SNARES", "CLAPS", "HATS", "PERC", "TOMS"},
+    "bass": {"SUB"},
+    "vocals": {"VOX"},
+    "other": {"STABS", "FX"},
+}
+PER_HIT = 10    # a hit votes for its closest sounds in the render only, so a sound that's
+                # vaguely like everything can't add up a score from far matches
 SEARCH_TOP = 300         # library matches read per hit; most are outside the master
 
 Onsets = Callable[[Path], list[float]]          # a WAV's onset times in seconds
@@ -92,18 +103,39 @@ def sources(master: Path) -> dict[str, tuple[str, str]]:
     return out
 
 
-def scores(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[str, str]],
+def stem_of(hit: Path) -> str:
+    """The stem a hit was cut from: cut_hits names it <stem>-<frame>.wav."""
+    return hit.name.rsplit("-", 1)[0]
+
+
+def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
            samples: list[kits.Sample]) -> dict[str, float]:
-    """Each render one-shot's best likeness to any hit, by render path. Library sounds the
-    render left out (or the master never took) don't count."""
-    by_key = {(s.category, Path(s.rel).stem): s.rel for s in samples}
-    best: dict[str, float] = defaultdict(float)
-    for hit in results:
+    """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
+    sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
+    A hit only counts for the categories its stem can fill (STEM_CATEGORIES). Library sounds
+    the render left out (or the master never took) don't count."""
+    by_key = {(s.category, Path(s.rel).stem): s for s in samples}
+    total: dict[str, float] = defaultdict(float)
+    for hit, stem in zip(results, stems):
+        allowed = STEM_CATEGORIES.get(stem, set())
+        found: dict[str, float] = {}
         for path, sim in hit:
-            rel = by_key.get(by_source.get(path, ("", "")))
-            if rel and sim > best[rel]:
-                best[rel] = sim
-    return dict(best)
+            s = by_key.get(by_source.get(path, ("", "")))
+            if s and s.category in allowed and sim > found.get(s.rel, -1.0):
+                found[s.rel] = sim
+        for rel, sim in sorted(found.items(), key=lambda x: -x[1])[:PER_HIT]:
+            total[rel] += sim
+    return {rel: round(v, 4) for rel, v in total.items()}
+
+
+def traced(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[str, str]],
+           samples: list[kits.Sample]) -> tuple[int, int, int]:
+    """(library sounds Fourier matched, how many of them the master took, how many are in the
+    render): so a kit that comes out empty says where the trail broke."""
+    in_render = {(s.category, Path(s.rel).stem) for s in samples}
+    found = {path for hit in results for path, _sim in hit}
+    keys = [by_source[p] for p in found if p in by_source]
+    return len(found), len(keys), sum(k in in_render for k in keys)
 
 
 def traced(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[str, str]],
@@ -139,6 +171,18 @@ def essentia_onsets(wav: Path) -> list[float]:
     mono = es.MonoLoader(filename=str(wav), sampleRate=44100)()
     onsets, _rate = es.OnsetRate()(mono)
     return [float(t) for t in onsets]
+
+
+def check_fourier(cfg, run=subprocess.run) -> None:
+    """Fail now, not after splitting every song, when Fourier is missing or has no `search
+    --json` (patch 0015)."""
+    if fourier.resolve_command(cfg) is None:
+        raise RuntimeError(f"fourier not found ({cfg.fourier_command!r}); see `sample-shepherd organize doctor`")
+    r = run(fourier.command(cfg, "search", "--help"), env=fourier.env_for(cfg), capture_output=True,
+            text=True, stdin=subprocess.DEVNULL)
+    if "--json" not in r.stdout:
+        raise RuntimeError("this Fourier has no `search --json` (patch 0015): install the patched "
+                           "build, see docs/fourier-patches.md")
 
 
 def fourier_search(cfg, run=subprocess.run) -> Search:
