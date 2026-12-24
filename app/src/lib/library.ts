@@ -70,20 +70,29 @@ export function icicle(samples: SampleRow[]): Band[] {
   });
 }
 
+// Does a sample have this tag? `wanted` is a whole tag (genre:UKG) or its value (UKG), in any
+// case, as `library ls --tag` matches.
+export function hasTag(s: SampleRow, wanted: string): boolean {
+  const w = wanted.trim().toLowerCase();
+  return s.tags.some((t) => t.toLowerCase() === w || t.slice(t.indexOf(':') + 1).toLowerCase() === w);
+}
+
 // Samples that match every filter that's set. `folder` includes its subfolders; `text`
 // matches the path, case-insensitively; `channels` is 'mono' or 'stereo'; `rating` is a
-// verdict or 'unrated'.
-export type Filters = { text?: string; folder?: string; category?: string; channels?: '' | 'mono' | 'stereo'; rating?: string };
+// verdict or 'unrated'; `tags` are tags the sample must have all of (a list, since tag names
+// can hold commas: pack folders do).
+export type Filters = { text?: string; folder?: string; category?: string; channels?: '' | 'mono' | 'stereo'; rating?: string; tags?: string[] };
 
 export function filterSamples(
   samples: SampleRow[],
-  { text = '', folder = '', category = '', channels = '', rating = '' }: Filters = {}
+  { text = '', folder = '', category = '', channels = '', rating = '', tags = [] }: Filters = {}
 ): SampleRow[] {
   const needle = text.trim().toLowerCase();
   return samples.filter(
     (s) =>
       (!folder || s.folder === folder || s.folder.startsWith(folder + '/')) &&
       (!needle || s.path.toLowerCase().includes(needle)) &&
+      tags.every((t) => hasTag(s, t)) &&
       (!category || s.category === category) &&
       (!channels || (channels === 'mono' ? s.channels === 1 : (s.channels ?? 0) >= 2)) &&
       (!rating || (s.rating ?? 'unrated') === rating)

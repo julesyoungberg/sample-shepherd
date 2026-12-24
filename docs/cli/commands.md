@@ -19,9 +19,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `export profiles` | Lists device profiles | nothing |
 | `export render PROFILE` | Runs `fourier render` with our profiles | the output folder |
 | `export check RENDER --profile P` | Checks a render against the profile's limits | nothing |
-| `export kits RENDER --master M --genres G --out D` | 16 one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
-| `library index LIBRARY` | Indexes a library into SQLite for browsing | the index file |
-| `library ls` | Lists the indexed samples | nothing |
+| `export kits RENDER --out D` | 16 slots of one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
+| `library index LIBRARY` | Indexes a library into SQLite for browsing, with tags from a master | the index file |
+| `library ls` | Lists the indexed samples (`--tag` to filter) | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
 | `device listing --out CSV` | Lists the sample storage: `path,size,hash` | reads the device; writes `CSV` |
 | `projects ls` | Lists project slots | reads the device |
@@ -97,24 +97,24 @@ separate program with the environment from `[fourier] env`.
   anything, so it works in scripts, and 2 if the render folder isn't there. With `--json`, each issue is a `row` event (kind
   `issue`, with `path` and `problem`), all of them whatever `--show` says; the app's Export
   screen lists these.
-- `export kits RENDER --master M --genres G --out D` builds genre kits: one folder per genre,
-  `GENRES/<genre>/`, of 16 one-shots to load onto a Digitakt's 16 tracks. Copies come from
-  the render, so they're already in the device's format.
-  - A sample's genre is its pack's: the pack folder from the master's `manifest.json`.
-    The genres file (start from [`examples/genres.toml`](../../examples/genres.toml)) gives
-    each genre keywords to find at the start of a word in pack names (`amen` finds "Amen
-    Breaks", not "Flamenco"), and a `[packs]` list for packs whose name doesn't say.
-    Sub-genres are just more genres, each its own kit.
-  - Each kit: 2 kicks, 2 snares, a clap, a closed and an open hat, 4 percs, a tom, a bass,
-    a stab, a vocal and an FX. Only one-shots; each pick takes from the pack used least so
-    far, so a kit mixes packs. The picks are the same on every run with the same inputs.
-  - File names start with the slot and role (`01 KICK ...`), cut to the device's 32
-    characters. `D/kits.csv` lists every pick with its pack and render path, and a role no
-    tagged pack has stays empty.
-  - `D` must be new or empty, and outside the render and master (only read). `--dry-run`
-    lists every pick and the total size and writes nothing.
+- `export kits RENDER --out D` builds genre kits: one folder per genre, `GENRES/<genre>/`,
+  of 16 slots to load onto a Digitakt's 16 tracks, with `--choices` sounds a slot (default
+  3) to pick from by ear. Copies come from the render, so they're already in the device's
+  format.
+  - Genres come from the `genre:` tags in the library index (`--db`, default
+    `<work_dir>/library.sqlite`). Index the master the render came from with
+    `library index MASTER --genres FILE` first. Each render file is matched to its index row
+    by category and file name.
+  - Slots: 2 kicks, 2 snares, a clap, a closed and an open hat, 4 percs, a tom, a bass, a
+    stab, a vocal and an FX. Only one-shots (`kind:loop` is skipped); each pick takes from
+    the pack used least so far, so a kit mixes packs. The picks are the same on every run
+    with the same inputs.
+  - File names start with the slot, role and choice (`01 KICK a ...`), cut to the device's
+    32 characters, so a slot's choices sit together. `D/kits.csv` lists every pick with its
+    pack and render path. A slot no tagged pack can fill stays short.
+  - `D` must be new or empty, and outside the render (only read). `--dry-run` lists every
+    pick and the total size and writes nothing.
   - To put kits on the device: `plan --export D --folders GENRES ...`, then `sync`.
-
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)
@@ -136,10 +136,24 @@ separate program with the environment from `[fourier] env`.
   verdict (`keep`, `drop` or `misfiled`), matched by the master path each rating records.
   The file is only read. Ratings are applied on every run that passes the flag, so a new
   rating reaches files that didn't change; a run without it keeps the ratings already there.
-- `--dry-run` prints how many files it would add, update and remove, how many are rated,
-  and how much it would read to hash them, and writes nothing.
+- Tags: when the library is a Fourier master (it has `manifest.json`), every sample gets
+  tags, written `source:value`. `pack:` is its source pack folder; `kind:` Fourier's labels
+  (`oneshot`, `loop`, `pad`, ...); `ableton:` the Ableton tags in the file; `sound:` the
+  words of Fourier's family name (`clicky`, `long-tail`, `dark`). With `--genres FILE`,
+  `genre:` tags too: the file (start from
+  [`examples/genres.toml`](../../examples/genres.toml)) gives each genre keywords to find at
+  the start of a word in pack names (`amen` finds "Amen Breaks", not "Flamenco"), and a
+  `[packs]` list for packs whose name doesn't say; a `[packs]` name that's no pack in the
+  manifest gets a warning. Sub-genres are just more genres. Tags are rebuilt on every run of
+  a master, except that a run without `--genres` keeps the genre tags already there (the
+  app's Index button runs without it). Tags match the master's `CATEGORY/...` layout; the
+  "N tagged" count shows if a master's files didn't match.
+- `--dry-run` prints how many files it would add, update and remove, how many are rated
+  and tagged, and how much it would read to hash them, and writes nothing.
 - `library ls` prints every indexed sample, one per line, sorted by path: path, category,
-  duration, channels, rating and size. It only reads the index (`--db`, same default).
+  duration, channels, rating, size and tags. It only reads the index (`--db`, same default).
+  `--tag T` keeps only samples with that tag, whole (`genre:UKG`) or by value (`ukg`), in
+  any case; repeat it to need all of several.
   With `--json`, each sample is a `row` event with every column but the modification
   time; the app's library browser loads its table from these. The `result` summary has
   `samples` (the count) and `root`, the indexed folder each `path` is relative to.

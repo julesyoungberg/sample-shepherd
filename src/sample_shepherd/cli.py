@@ -349,53 +349,47 @@ def cmd_export_render(cfg, a) -> int:
 
 
 def cmd_export_kits(cfg, a) -> int:
-    import json
     from sample_shepherd.export import kits
-    from sample_shepherd.organize import manifest
+    from sample_shepherd.organize import library
     render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
-    master = Path(a.master).expanduser()
+    db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     if not render.is_dir():
         raise UserError(f"{a.render} is not a folder")
-    for src in (render, master if master.is_dir() else master.parent):
-        if out.resolve() == src.resolve() or src.resolve() in out.resolve().parents:
-            raise UserError(f"--out {out} is inside {src}, which is only read; give a folder outside it")
+    if out.resolve() == render.resolve() or render.resolve() in out.resolve().parents:
+        raise UserError(f"--out {out} is inside {render}, which is only read; give a folder outside it")
     if out.exists() and any(out.iterdir()):     # checked here too, so a dry run says so
         raise UserError(f"{out} isn't empty; give a new folder (kits are never written over)")
     try:
-        manifest.load(master)    # checks its shape
-        man = json.loads(((master / "manifest.json") if master.is_dir() else master).read_text(encoding="utf-8"))
-        genres = kits.load_genres(Path(a.genres).expanduser())
+        samples, unmatched = kits.render_samples(render, library.samples(db))
+        picks = kits.pick(samples, a.choices)
     except ValueError as e:
         raise UserError(str(e)) from None
-    samples, unmatched = kits.render_samples(render, man)
-    picks = kits.pick(samples, genres)
-    packs = {s.pack for s in samples}
-    for pack in sorted(set(genres.packs) - packs):
-        _err(f"warning: [packs] {pack!r} has no one-shots in this render; check the spelling")
+    genres = kits.genres_of(samples)
+    if not genres:
+        raise UserError(f"no sample in {db} has a genre tag; index the master with "
+                        f"`library index MASTER --genres FILE` first")
     if unmatched:
-        _out(f"{unmatched} render files left out: no single manifest entry by category and name "
+        _out(f"{unmatched} render files left out: no single index row by category and name "
              f"(slices, Fourier's own kits, files that share a name)")
-    for genre in genres.keywords:
+    for genre in genres:
         mine = [p for p in picks if p.genre == genre]
         found = [p for p in mine if p.sample]
-        n_packs = len({s.pack for s in samples if genre in genres.of(s.pack)})
+        n_packs = len({s.pack for s in samples if genre in s.genres})
         _out(f"{genre}: {len(found)} of {len(mine)} sounds, from {n_packs} packs")
         for p in mine:
             if a.dry_run or a.verbose:
-                _out(f"  {p.slot:2} {p.role:6} " + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(none in these packs)"))
-        missing = [p.role for p in mine if not p.sample]
+                _out(f"  {p.slot:2} {p.role:6} {p.choice + 1} "
+                     + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(none in these packs)"))
+        missing = sorted({p.role for p in mine if not p.sample}, key=[r[0] for r in kits.ROLES].index)
         if missing and not (a.dry_run or a.verbose):
-            _out(f"  missing: {', '.join(missing)}")
+            _out(f"  short of: {', '.join(missing)}")
     size = sum(p.sample.size for p in picks if p.sample)
     count = sum(1 for p in picks if p.sample)
-    a.events.summary.update(kits=len(genres.keywords), files=count, bytes=size)
+    a.events.summary.update(kits=len(genres), files=count, bytes=size)
     if a.dry_run:
         _out(f"(dry run) would copy {count} files, {fmt_bytes(size)}, to {out / kits.TOP}")
         return 0
-    try:
-        kits.write(picks, render, out)
-    except ValueError as e:
-        raise UserError(str(e)) from None
+    kits.write(picks, render, out)
     _out(f"copied {count} files, {fmt_bytes(size)}, to {out / kits.TOP}; picks listed in {out / 'kits.csv'}")
     _out(f"next: sample-shepherd plan --export {out} --folders {kits.TOP} ...")
     return 0
@@ -828,14 +822,38 @@ def cmd_eval_sample(cfg, a) -> int:
 
 # ----------------------------------------------------------------------------- library
 
+def _library_tags(root: Path, genres_file: str | None) -> dict[str, set[str]] | None:
+    """Tags from the library's manifest.json (a Fourier master's), or None when it has none."""
+    import json
+    from sample_shepherd.organize import manifest, tags
+    man_path = root / "manifest.json"
+    if not man_path.is_file():
+        if genres_file:
+            raise UserError(f"--genres needs a Fourier master: no manifest.json in {root}")
+        return None
+    try:
+        manifest.load(man_path)    # checks its shape
+        genres = tags.load_genres(Path(genres_file).expanduser()) if genres_file else None
+        man = json.loads(man_path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    if genres:
+        for pack in sorted(set(genres.packs) - tags.packs(man)):
+            _err(f"warning: [packs] {pack!r} isn't a pack in {man_path}; check the spelling")
+    return tags.from_manifest(man, genres)
+
+
 def cmd_library_index(cfg, a) -> int:
     from sample_shepherd.organize import library
     root = Path(a.library).expanduser()
     db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     ratings = library.load_ratings(Path(a.ratings).expanduser()) if a.ratings else None
+    tags = _library_tags(root, a.genres)
     ch = library.scan(root, db)
     c = ch.counts()
     rated = f", {len(ratings.keys() & ch.stats.keys())} rated" if ratings is not None else ""
+    if tags is not None:
+        rated += f", {len(tags.keys() & ch.stats.keys())} tagged"
     a.events.summary.update(c, db=str(db))
     if a.dry_run:
         for s in ch.skipped:
@@ -850,7 +868,7 @@ def cmd_library_index(cfg, a) -> int:
         a.events.emit("progress", done=done, total=total, bytes=read, eta_s=eta_s)
 
     stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
-    c = library.index(root, db, ch, ratings, progress, stop)
+    c = library.index(root, db, ch, ratings, tags, not a.genres, progress, stop)
     a.events.summary.update(c)
     for s in ch.skipped:
         _err(f"skipped {s}")
@@ -863,12 +881,14 @@ def cmd_library_ls(cfg, a) -> int:
     from sample_shepherd.organize import library
     db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     n = 0
-    for n, r in enumerate(library.samples(db), 1):
+    from sample_shepherd.organize.tags import matches
+    rows = (r for r in library.samples(db) if all(matches(r["tags"], t) for t in a.tag))
+    for n, r in enumerate(rows, 1):
         a.events.emit("row", kind="sample", **r)
         if not a.events.enabled:
             dur = f"{r['duration']:.2f}s" if r["duration"] is not None else "-"
             _out(f"{r['path']}\t{r['category'] or '-'}\t{dur}\t{str(r['channels']) + 'ch' if r['channels'] else '-'}\t"
-                 f"{r['rating'] or '-'}\t{fmt_bytes(r['size'])}")
+                 f"{r['rating'] or '-'}\t{fmt_bytes(r['size'])}\t{' '.join(r['tags']) or '-'}")
     a.events.summary.update(samples=n, root=library.root(db))
     _err(f"{n} samples in {db}")
     return 0
@@ -936,10 +956,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="flag longer sample names (default: 32 for Elektron profiles; 0 turns it off)")
 
     p = add(e, "kits", cmd_export_kits,
-            "copy 16 one-shots per genre from a render into GENRES/<genre>/ (reads the render and master only)", dry=True)
+            "copy 16 slots of one-shots per genre from a render into GENRES/<genre>/ (reads the render and index only)", dry=True)
     p.add_argument("render", help="the rendered folder to pick from, e.g. from `export render` (only read)")
-    p.add_argument("--master", required=True, help="the master it was rendered from, or its manifest.json (only read)")
-    p.add_argument("--genres", required=True, help="genres TOML: keywords per genre, and genres per pack")
+    p.add_argument("--db", help="library index of the master it was rendered from, built with --genres "
+                                "(default: <work_dir>/library.sqlite)")
+    p.add_argument("--choices", type=int, default=3, help="sounds per slot to pick from by ear (default 3)")
     p.add_argument("--out", required=True, help="new or empty folder to write GENRES/ and kits.csv into")
     p.add_argument("--verbose", action="store_true", help="list every pick (a dry run always does)")
 
@@ -949,8 +970,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("library", help="the library folder, e.g. a Fourier master (only read)")
     p.add_argument("--db", help="the index file to create or update (default: <work_dir>/library.sqlite)")
     p.add_argument("--ratings", help="$FOURIER_HOME/ratings.json: fill each file's rating from it (only read)")
-    p = add(lib, "ls", cmd_library_ls, "list the indexed samples: path, category, duration, channels, rating, size")
+    p.add_argument("--genres", help="genres TOML (keywords per genre, genres per pack): add genre tags "
+                                    "(needs the library's manifest.json)")
+    p = add(lib, "ls", cmd_library_ls, "list the indexed samples: path, category, duration, channels, rating, size, tags")
     p.add_argument("--db", help="the index file (default: <work_dir>/library.sqlite)")
+    p.add_argument("--tag", action="append", default=[], metavar="TAG",
+                   help="only samples with this tag, whole (genre:UKG) or its value (UKG); repeat for all of several")
 
     d = sub.add_parser("device", help="connected devices and their sample storage").add_subparsers(dest="sub", required=True)
     add(d, "ls", cmd_device_ls, "list connected devices", dry=True)

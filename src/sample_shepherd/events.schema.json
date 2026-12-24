@@ -79,9 +79,10 @@
               "channels": {"type": ["integer", "null"]},
               "size": {"type": "integer"},
               "sha256": {"type": "string"},
-              "rating": {"type": ["string", "null"], "description": "Fourier's review verdict (keep, drop, misfiled); null if unrated"}
+              "rating": {"type": ["string", "null"], "description": "Fourier's review verdict (keep, drop, misfiled); null if unrated"},
+              "tags": {"type": "array", "items": {"type": "string"}, "description": "source:value, sorted, e.g. genre:UKG, sound:clicky; empty if untagged"}
             },
-            "required": ["path", "folder", "category", "duration", "sample_rate", "channels", "size", "sha256", "rating"]
+            "required": ["path", "folder", "category", "duration", "sample_rate", "channels", "size", "sha256", "rating", "tags"]
           }
         },
         {
