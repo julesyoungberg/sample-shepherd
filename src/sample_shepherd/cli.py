@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import sys
 from pathlib import Path
 
@@ -148,8 +149,14 @@ def cmd_tools(cfg, a) -> int:
 # ----------------------------------------------------------------------------- ingest
 
 def _inside(a: Path, b: Path) -> bool:
-    a, b = a.resolve(), b.resolve()
-    return a == b or b in a.parents
+    """Whether a is b or inside it. By file identity, not spelling: a symlink, and on a Mac disk
+    a different case or accent form, still name the same folder. A path that doesn't exist yet
+    is checked through its existing parents; a b that doesn't exist, by spelling."""
+    if not b.exists():      # nothing to compare identity with: by spelling
+        a, b = a.resolve(), b.resolve()
+        return a == b or b in a.parents
+    a = Path(os.path.abspath(a))
+    return any(p.exists() and os.path.samefile(p, b) for p in (a, *a.parents))
 
 
 def cmd_ingest(cfg, a) -> int:

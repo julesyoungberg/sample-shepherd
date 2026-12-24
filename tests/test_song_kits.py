@@ -1,5 +1,6 @@
 """`export song-kits`: a kit of the library sounds closest to the hits in reference songs."""
 import json
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -202,6 +203,13 @@ def test_cli_refuses_a_song_cache_inside_a_library_or_stems_folder(tmp_path, mon
     assert cli.main(["--config", str(conf), "--work-dir", str(tmp_path / "work"), *args]) == 2
     assert "must not contain each other" in capsys.readouterr().err
     assert not (tmp_path / "kits").exists() and not (tmp_path / "lib").exists() and not (tmp_path / "work").exists()
+    # the same folder by another name: a symlink here; on a Mac, also case or accent forms
+    (tmp_path / "real").mkdir()
+    os.symlink(tmp_path / "real", tmp_path / "link")
+    m["src_roots"] = [str(tmp_path / "real")]
+    man.write_text(json.dumps(m))
+    assert cli.main(["--work-dir", str(tmp_path / "link" / "work"), *args]) == 2
+    assert "must not contain each other" in capsys.readouterr().err
 
 
 def test_cli_says_why_when_no_match_is_in_the_render(tmp_path, monkeypatch, capsys):
