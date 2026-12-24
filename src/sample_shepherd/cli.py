@@ -465,8 +465,10 @@ def cmd_export_song_kits(cfg, a) -> int:
     _out(f"searching the library for {len(hits)} hits (Fourier, CLAP)")
     try:
         results = song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)
-        score = song_kits.scores(results, [song_kits.stem_of(h) for h in hits], by_source, samples)
-        picks = song_kits.pick(name, samples, score, a.choices)
+        stems = [song_kits.stem_of(h) for h in hits]
+        score = song_kits.scores(results, stems, by_source, samples)
+        fill = song_kits.fill_scores(results, stems, by_source, samples)
+        picks = song_kits.pick(name, samples, score, a.choices, fill)
     except (RuntimeError, ValueError) as e:
         raise UserError(str(e)) from None
     matched, in_master, in_render = song_kits.traced(results, by_source, samples)

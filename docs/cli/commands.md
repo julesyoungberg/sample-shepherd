@@ -130,10 +130,13 @@ separate program with the environment from `[fourier] env`.
     16), each cut from its onset to the next one (at most 0.6 s), are searched for in
     Fourier's CLAP index, which needs Fourier patch 0015 (`fourier search --json`, see
     [Fourier patches](../fourier-patches.md)).
-  - Each hit votes for its 10 closest sounds of each role in the render (so open hats and
-    toms get votes too), among the categories its stem can fill: drums hits for drum categories, bass for `SUB`, vocals for `VOX`, other for `STABS`
+  - Each hit votes for its 10 closest sounds in the render, among the categories its stem can
+    fill: drums hits for drum categories, bass for `SUB`, vocals for `VOX`, other for `STABS`
     and `FX`. A sound's score is its likeness summed over its votes, so a sound like many
     hits in the songs beats one like a single hit, and a slot takes its role's top scorers.
+  - Roles that are rarely a hit's closest match (open hats, toms) can run short. Their
+    remaining slots take sounds from a second vote, where each hit votes for its 10 closest
+    sounds of each role. These only come after every sound the main vote ranked.
   - Library sounds the render doesn't hold don't count; the index (`--db`) and the master's
     manifest trace each one to its render file. A role no hit came close to stays short. The run says how
     many matched sounds are in the master and in the render, and stops with the likely cause
