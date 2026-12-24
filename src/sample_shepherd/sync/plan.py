@@ -9,15 +9,22 @@ Rules:
 - Never delete a sample a project uses, matched by path (case-insensitive) or by the
   device's content hash; never delete under a protected path; never delete with no
   project-usage list at all.
+- Rename instead of uploading again when an export file is a device file whose name only
+  gained a tag at its end (Fourier's note, key or loop tempo: "BD_03" -> "BD_03_F#") in the
+  same folder, at the same size, and the old and new masters' manifests say it's the same
+  sample under both names. Names and sizes alone can't tell two same-length loops apart once
+  a folder's numbering shifts. Without the manifests' word, it's an upload. A sample a project uses keeps its old name, and its tagged
+  copy isn't uploaded (excluded-upload), so the device never holds both.
 
 A row's id is its number in the plan CSV, counting from 1 after the header. Editing a plan
-by id can only turn an upload or delete off (excluded-upload, excluded-delete) and back on,
-so it never adds work the plan didn't choose.
+by id can only turn an upload, delete or rename off (excluded-upload, excluded-delete,
+excluded-rename) and back on, so it never adds work the plan didn't choose.
 """
 from __future__ import annotations
 
 import collections
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,25 +32,32 @@ from sample_shepherd.sync.listing import Listed
 from sample_shepherd.sync.projects import UsedSample
 from sample_shepherd.util import read_csv, write_csv
 
-HEADER = ["action", "device_path", "local_path", "size", "reason", "hash"]
+HEADER = ["action", "device_path", "local_path", "size", "reason", "hash", "to"]
 AUDIO = (".wav", ".aif", ".aiff", ".flac")
-ACTIONS = ("upload", "delete")
+ACTIONS = ("upload", "delete", "rename")
+# what Fourier's NAME_NOTE_CATS adds to a name's end: "_F#", "_Dm", "_124", "_124_Dm"
+TAG = re.compile(r"[ _-](?:\d{2,3}(?:[ _-][A-G]#?m?)?|[A-G]#?m?)")
+# the device's size against the export file's: elektroid-cli rounds to 4 significant digits,
+# and the device may not keep the WAV header. shortcut: 2% is a guess not yet checked against
+# a real listing; a looser match only means an upload instead of a rename.
+SIZE_SLACK = 0.02
 EXCLUDED = "excluded-"
 
 
 @dataclass
 class PlanRow:
-    action: str        # upload | delete | skip-exists | keep-used | keep-protected | skip-missing
-                       # | excluded-upload | excluded-delete
+    action: str        # upload | delete | rename | skip-exists | keep-used | keep-protected
+                       # | skip-missing | excluded-upload | excluded-delete | excluded-rename
     device_path: str
     local_path: str = ""
     size: int | None = None
     reason: str = ""
-    hash: str = ""     # the device's content hash from the listing (delete/keep rows)
+    hash: str = ""     # the device's content hash from the listing (delete/keep/rename rows)
+    to: str = ""       # a rename's new device path
 
     def as_list(self) -> list:
         return [self.action, self.device_path, self.local_path, "" if self.size is None else self.size,
-                self.reason, self.hash]
+                self.reason, self.hash, self.to]
 
 
 class PlanError(ValueError):
@@ -106,7 +120,10 @@ def export_files(render: Path, folders: list[str] | None) -> list[tuple[Path, st
 
 def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path | None = None,
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
-              replace: list[str] | None = None, protected: list[str] = ()) -> list[PlanRow]:
+              replace: list[str] | None = None, protected: list[str] = (),
+              renamed: dict[str, str] | None = None) -> list[PlanRow]:
+    """`renamed` is old file name -> new file name, lowercase, from the masters' manifests
+    (organize.manifest.renames). Only those pairs can be renames."""
     on_device = {norm(r.path): r for r in listing}
     exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
@@ -124,6 +141,9 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
                 rows.append(PlanRow("skip-exists", dpath, str(local), size, "already on the device"))
             else:
                 rows.append(PlanRow("upload", dpath, str(local), size))
+
+    if used and renamed:
+        _renames(rows, listing, Guard(used, protected), export_paths, renamed)
 
     candidates: dict[str, str] = {}
     if prune:
@@ -162,18 +182,49 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
     return rows
 
 
+def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_paths: set[str],
+             renamed: dict[str, str]) -> None:
+    """Turn an upload into a rename of the device file it only adds a tag to (module rules).
+    `renamed` pairs each name with one other, so only case twins on the device can make a
+    match ambiguous, and then it stays an upload."""
+    by_folder: dict[str, list[Listed]] = collections.defaultdict(list)
+    for r in listing:
+        if norm(r.path) not in export_paths:          # a file the export still wants keeps its name
+            by_folder[norm(r.path).rpartition("/")[0]].append(r)
+    for i, row in enumerate(rows):
+        if row.action != "upload":
+            continue
+        folder = norm(row.device_path).rpartition("/")[0]
+        name = row.device_path.rpartition("/")[2]
+        olds = [r for r in by_folder.get(folder, [])
+                if renamed.get(n := r.path.rpartition("/")[2].lower()) == name.lower()
+                and name.lower().startswith(n) and TAG.fullmatch(name[len(n):])
+                and r.size and row.size and abs(r.size - row.size) <= SIZE_SLACK * row.size]
+        if len(olds) != 1:
+            continue
+        old = olds[0]
+        no = guard.refusal(old.path, old.hash)
+        if no:
+            row.action, row.reason = EXCLUDED + "upload", f"on the device as {old.path}, kept: {no}"
+        else:
+            rows[i] = PlanRow("rename", old.path, row.local_path, old.size, "name gained a tag",
+                              old.hash or "", row.device_path)
+            export_paths.add(norm(old.path))          # renamed, so never a delete candidate
+
+
 def totals(rows: list[PlanRow], transfer) -> dict[str, int | float]:
     """Counts per action, upload and delete bytes, upload folders, and the estimated time."""
     from sample_shepherd.util import estimate_seconds
     counts = collections.Counter(r.action for r in rows)
     up = [r for r in rows if r.action == "upload"]
     dl = [r for r in rows if r.action == "delete"]
+    rn = [r for r in rows if r.action == "rename"]
     up_bytes = sum(r.size or 0 for r in up)
     folders = {r.device_path.rsplit("/", 1)[0] for r in up}
-    est = estimate_seconds(up_bytes, len(up) + len(folders) * 2 + len(dl), transfer.bytes_per_second,
+    est = estimate_seconds(up_bytes, len(up) + len(folders) * 2 + len(dl) + len(rn), transfer.bytes_per_second,
                            transfer.seconds_per_call)
     return {"upload": len(up), "upload_bytes": up_bytes, "folders": len(folders),
-            "delete": len(dl), "delete_bytes": sum(r.size or 0 for r in dl),
+            "delete": len(dl), "delete_bytes": sum(r.size or 0 for r in dl), "rename": len(rn),
             **{k: counts[k] for k in ("skip-exists", "keep-used", "keep-protected", "skip-missing")},
             "excluded": sum(n for a, n in counts.items() if a.startswith(EXCLUDED)),
             "est_seconds": est}
@@ -184,6 +235,8 @@ def summarize(rows: list[PlanRow], transfer) -> str:
     t = totals(rows, transfer)
     lines = [f"upload {t['upload']} files ({fmt_bytes(t['upload_bytes'])}) into {t['folders']} folders",
              f"delete {t['delete']} files (about {fmt_bytes(t['delete_bytes'])})"]
+    if t["rename"]:
+        lines.append(f"rename {t['rename']} files in place")
     for k in ("skip-exists", "keep-used", "keep-protected", "skip-missing", "excluded"):
         if t[k]:
             lines.append(f"{k}: {t[k]}")
@@ -193,9 +246,9 @@ def summarize(rows: list[PlanRow], transfer) -> str:
 
 
 def ordered(rows: list[PlanRow]) -> list[PlanRow]:
-    """Uploads, then deletes, then everything else; by device path within each."""
-    order = {"upload": 0, "delete": 1}
-    return sorted(rows, key=lambda r: (order.get(r.action, 2), r.device_path))
+    """Renames, uploads, then deletes, then everything else; by device path within each."""
+    order = {"rename": 0, "upload": 1, "delete": 2}
+    return sorted(rows, key=lambda r: (order.get(r.action, 3), r.device_path))
 
 
 def write_plan(rows: list[PlanRow], out: Path) -> None:
@@ -215,7 +268,7 @@ def set_excluded(rows: list[PlanRow], ids: list[int], excluded: bool) -> None:
             raise PlanError(f"no row {i}: the plan has {len(rows)} rows")
         action = rows[i - 1].action.removeprefix(EXCLUDED)
         if action not in ACTIONS:
-            raise PlanError(f"row {i} is {rows[i - 1].action}: only upload and delete rows can be "
+            raise PlanError(f"row {i} is {rows[i - 1].action}: only upload, delete and rename rows can be "
                             f"excluded or included")
     for i in ids:
         r = rows[i - 1]
@@ -228,7 +281,7 @@ def load_plan(path: Path) -> list[PlanRow]:
     for r in read_csv(path):
         rows.append(PlanRow(r["action"], r["device_path"], r.get("local_path", ""),
                             int(r["size"]) if r.get("size") else None, r.get("reason", ""),
-                            (r.get("hash") or "").lower()))
+                            (r.get("hash") or "").lower(), r.get("to") or ""))
     return rows
 
 

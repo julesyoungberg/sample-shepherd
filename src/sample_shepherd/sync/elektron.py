@@ -172,6 +172,9 @@ class ElektronDevice(Device):
     def delete(self, path: str) -> None:
         self._run(f"elektron:{self.sample_fs}:rm", self._p(path), tries=1)
 
+    def rename(self, old: str, new: str) -> None:
+        self._run(f"elektron:{self.sample_fs}:mv", self._p(old), self._p(new), tries=1)
+
     def list_projects(self) -> list[ProjectSlot]:
         return parse_project_ls(self._run(f"elektron:{self.project_fs}:ls", self._p("/")))
 

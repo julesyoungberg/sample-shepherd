@@ -228,6 +228,20 @@ the device.
 - **Upload** each export file whose device path (folder plus name, no extension) isn't on the
   device. `--folders` limits it to some top-level folders, and `--dest` puts them under a device
   folder.
+- **Rename** a device file in place, instead of uploading its new name, when the export's
+  name is the device name plus a tag at the end (`BD_03` becomes `BD_03_F#`, `Loop_07`
+  becomes `Loop_07_124_Dm`). A tag is a note or key (`F#`, `Dm`), a tempo (60 to 249), or
+  a tempo then a key. Renames need `--masters OLD NEW`: the master the device's files came
+  from and the one the export came from (each a folder or its `manifest.json`). A file is
+  renamed only when both manifests say it's the same sample under the old and new name,
+  since same-length loops have the same size and a folder's numbers can shift. Both files
+  must also be in the same folder and about the same size (within 2%). Without `--masters`,
+  a new name is an upload.
+  Renames also need `--used`: a file a project uses is never renamed, since the project
+  would lose it. Its new name becomes an `excluded-upload` row instead, so there's no
+  duplicate.
+  A name that Fourier cut in the middle to fit 32 characters no longer starts with the old
+  name, so it's an upload too.
 - **Delete candidates** come only from what you ask for: `--prune` (device files inside the
   synced folders that the export doesn't have), and `--replace CSV` (a list of device paths,
   for example from your own matching). Without either, the plan only uploads.
@@ -236,7 +250,7 @@ the device.
   `--prune` and `--replace` need `--used`: without it, or with an empty one, `plan` stops
   with an error.
 - Every row is in the CSV with its reason (and, for delete candidates, the device's content
-  hash): `upload`, `delete`, `skip-exists`, `keep-used`, `keep-protected`, `skip-missing`.
+  hash): `upload`, `delete`, `rename` (with the new path in `to`), `skip-exists`, `keep-used`, `keep-protected`, `skip-missing`.
   You can delete rows before syncing. A delete row you add by hand needs its `hash` from the
   listing, or `sync` refuses it.
 
@@ -256,7 +270,8 @@ number in the CSV, counting from 1 after the header (`--json` row events carry i
 sample-shepherd plan-edit plan.csv --exclude 4 7 --include 2
 ```
 
-- `--exclude` turns an `upload` or `delete` row into `excluded-upload` or `excluded-delete`.
+- `--exclude` turns an `upload`, `delete` or `rename` row into `excluded-upload`,
+  `excluded-delete` or `excluded-rename`.
   `sync` skips excluded rows.
 - `--include` turns an excluded row back on.
 - Any other row is an error, so editing can only drop work the plan chose, never add it. A
@@ -267,7 +282,7 @@ sample-shepherd plan-edit plan.csv --exclude 4 7 --include 2
 
 Carries out a plan on the device.
 
-- **Uploads first, deletes last.** Deletes run only after every upload in the plan has
+- **Renames first, then uploads, deletes last.** Deletes run only after every upload in the plan has
   succeeded.
 - **Uploads never overwrite.** A file whose name is already in its device folder is skipped.
 - **Deletes need `--yes` and `--used`.** Without `--yes`, `sync` lists the deletes and
@@ -275,6 +290,8 @@ Carries out a plan on the device.
   content hashes projects use), and a delete row without the content hash from the listing
   is refused, so a stale or hand-edited plan can't slip one through. Refused deletes are
   logged and skipped, and don't change the exit code. `--no-delete` runs only the uploads.
+- **Renames need `--used`** and are checked again like deletes. A rename never replaces a
+  file already at the new name, and is skipped if the old file is gone.
 - **Resumable.** Each step is logged to `<plan>-log.csv` (or `--log`). Stop it any time
   (Ctrl-C, a dropped cable) and run the same command again: it skips what the log lists as
   done. After 20 failed steps it stops; fix the cause and rerun.

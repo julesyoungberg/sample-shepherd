@@ -42,7 +42,7 @@
     box.checked = !!now && !now.action.startsWith('excluded-');
     editing = false;
   }
-  const editable = (a: string) => ['upload', 'delete', 'excluded-upload', 'excluded-delete'].includes(a);
+  const editable = (a: string) => ['upload', 'delete', 'rename', 'excluded-upload', 'excluded-delete', 'excluded-rename'].includes(a);
 
   let { rows, summary } = $derived(parsePlan(run?.text ?? ''));
   let drawn = $derived(flows(rows));
@@ -51,7 +51,7 @@
   let shown = $derived(action ? rows.filter((r) => r.action === action) : rows);
 
   // Uploads and deletes change the device, so they get the signal color; deletes also the hatch.
-  const changes = (a: string) => a === 'upload' || a === 'delete';
+  const changes = (a: string) => a === 'upload' || a === 'delete' || a === 'rename';
 </script>
 
 <svelte:head><title>Plan · sample-shepherd</title></svelte:head>
@@ -123,7 +123,7 @@
             </td>
             <td class="text-right">{r.id}</td>
             <td class="pl-4" class:text-signal={changes(r.action)}>{r.action}</td>
-            <td>{r.device_path}</td>
+            <td>{r.device_path}{#if r.to}<span class="text-signal"> → {r.to.split('/').pop()}</span>{/if}</td>
             <td class="text-right">{r.size === null ? '-' : formatSize(r.size)}</td>
             <td class="pl-4">{r.reason}</td>
           </tr>

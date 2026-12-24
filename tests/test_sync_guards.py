@@ -105,3 +105,24 @@ def test_a_stop_request_ends_the_sync_between_files_and_a_rerun_resumes(tmp_path
     assert [r["result"] for r in read_csv(tmp_path / "log.csv")] == ["ok"]
     stats = run_sync(dev, rows, tmp_path / "log.csv", None, do_delete=False, out=lambda m: None)
     assert dev.uploaded == ["BD 01.wav", "BD 02.wav", "BD 03.wav"] and stats["already_done"] == 1
+
+
+class RenamingDevice(MemoryDevice):
+    def rename(self, old, new):
+        if new in self.files:
+            raise DeviceError("File exists")
+        self.files[new] = self.files.pop(old)
+
+
+def test_renames_are_rechecked_and_never_overwrite(tmp_path):
+    dev = RenamingDevice({"/K/BD_03": "00000003", "/K/BD_04": "00000004", "/K/BD_05": "00000005",
+                          "/K/BD_05_C": "00000009"})
+    rows = [PlanRow("rename", "/K/BD_03", hash="00000003", to="/K/BD_03_F#"),
+            PlanRow("rename", "/K/BD_04", hash="00000004", to="/K/BD_04_A"),   # a project uses it now
+            PlanRow("rename", "/K/BD_05", hash="00000005", to="/K/BD_05_C")]   # the new name is taken
+    used = [UsedSample("/elsewhere/x", 100, "00000004")]
+    stats = run_sync(dev, rows, tmp_path / "log.csv", used, do_delete=False, out=lambda m: None)
+    assert set(dev.files) == {"/K/BD_03_F#", "/K/BD_04", "/K/BD_05", "/K/BD_05_C"}
+    assert stats["renamed"] == 1 and stats["refused"] == 1 and stats["skipped"] == 1
+    with pytest.raises(Exception, match="project-usage list"):
+        run_sync(dev, rows, tmp_path / "log2.csv", None, do_delete=False, out=lambda m: None)

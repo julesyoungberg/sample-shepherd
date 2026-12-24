@@ -123,3 +123,63 @@ def test_case_only_twins_on_the_device_are_both_deletable(render):
     twins = [Listed("/01_KICKS/Old", 100, "000000a1"), Listed("/01_KICKS/old", 100, "000000a2")]
     rows = make_plan(twins, USED, render, prune=True)
     assert sorted(by_action(rows)["delete"]) == ["/01_KICKS/Old", "/01_KICKS/old"]
+
+
+@pytest.fixture
+def tagged(tmp_path):
+    """A render whose names gained a note or tempo tag since the device was synced."""
+    r = tmp_path / "tagged"
+    for n in ("BD_03_F#", "BD_04_A", "BD_05_C", "Loop_07_124_Dm"):
+        make_wav(r / "01_KICKS" / f"{n}.wav")
+    return r
+
+
+# old name -> new name, as organize.manifest.renames reads them from the two masters
+RENAMED = {"bd_03": "bd_03_f#", "bd_04": "bd_04_a", "bd_05": "bd_05_c", "loop_07": "loop_07_124_dm"}
+
+
+def test_a_sample_whose_name_gained_a_tag_is_renamed_not_uploaded_again(tagged):
+    size = (tagged / "01_KICKS" / "BD_03_F#.wav").stat().st_size
+    listing = [Listed("/01_KICKS/BD_03", size, "00000031"),
+               Listed("/01_KICKS/BD_04", size, "00000041"),            # a project uses it
+               Listed("/01_KICKS/BD_05", size * 3, "00000051"),        # sizes differ: not the same file
+               Listed("/01_KICKS/Loop_07", size, "00000071")]
+    used = [UsedSample("/01_KICKS/bd_04", size, "00000041")]
+    rows = make_plan(listing, used, tagged, prune=True, renamed=RENAMED)
+    a = by_action(rows)
+    renames = {r.device_path: r.to for r in rows if r.action == "rename"}
+    assert renames == {"/01_KICKS/BD_03": "/01_KICKS/BD_03_F#", "/01_KICKS/Loop_07": "/01_KICKS/Loop_07_124_Dm"}
+    assert a["upload"] == ["/01_KICKS/BD_05_C"]
+    assert a["excluded-upload"] == ["/01_KICKS/BD_04_A"]     # no second copy next to the used one
+    assert a["keep-used"] == ["/01_KICKS/BD_04"]
+    assert a["delete"] == ["/01_KICKS/BD_05"]
+
+
+def test_without_the_projects_list_or_the_manifests_nothing_is_renamed(tagged):
+    size = (tagged / "01_KICKS" / "BD_03_F#.wav").stat().st_size
+    listing = [Listed("/01_KICKS/BD_03", size, "00000031")]
+    assert "rename" not in by_action(make_plan(listing, None, tagged, renamed=RENAMED))
+    assert "rename" not in by_action(make_plan(listing, USED, tagged))
+
+
+def test_same_size_loops_whose_numbers_shifted_are_not_renamed_into_each_other(tmp_path):
+    r = tmp_path / "render"
+    for n in ("Loop_01_124", "Loop_02_124", "Loop_03_124"):
+        make_wav(r / "DRUMLOOPS" / f"{n}.wav")
+    size = (r / "DRUMLOOPS" / "Loop_01_124.wav").stat().st_size
+    listing = [Listed("/DRUMLOOPS/Loop_01", size, "00000001"), Listed("/DRUMLOOPS/Loop_02", size, "00000002")]
+    # a new loop took number 02; the old Loop_02 is now Loop_03_124
+    renamed = {"loop_01": "loop_01_124", "loop_02": "loop_03_124"}
+    rows = make_plan(listing, USED, r, renamed=renamed)
+    assert {x.device_path: x.to for x in rows if x.action == "rename"} == {"/DRUMLOOPS/Loop_01": "/DRUMLOOPS/Loop_01_124"}
+    assert by_action(rows)["upload"] == ["/DRUMLOOPS/Loop_02_124", "/DRUMLOOPS/Loop_03_124"]
+
+
+def test_manifest_renames_pair_one_name_with_one_name():
+    from sample_shepherd.organize.manifest import renames
+    old = {"a.wav": "KICKS/f/BD_03.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01.wav",
+           "d.wav": "PERC/f/Loop_01.wav", "e.wav": "KICKS/f/BD_02.wav", "f.wav": "KICKS/f/BD_09.wav"}
+    new = {"a.wav": "KICKS/f/BD_03_F#.wav", "b.wav": "KICKS/f/BD_01.wav", "c.wav": "LOOPS/f/Loop_01_90.wav",
+           "d.wav": "PERC/f/Loop_01_C.wav", "e.wav": "KICKS/g/BD_02_A.wav", "f.wav": "SNARES/f/BD_02_A.wav"}
+    # Loop_01 was two samples; BD_02_A is two samples now: neither name says which sample it is
+    assert renames(old, new) == {"bd_03": "bd_03_f#"}

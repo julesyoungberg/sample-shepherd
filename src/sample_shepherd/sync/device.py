@@ -86,6 +86,10 @@ class Device(ABC):
     def delete(self, path: str) -> None:
         """Delete one sample-storage file."""
 
+    def rename(self, old: str, new: str) -> None:
+        """Rename a sample on the device, never replacing an existing file."""
+        raise DeviceError(f"{type(self).__name__} can't rename files")
+
     @abstractmethod
     def list_projects(self) -> list[ProjectSlot]: ...
 
