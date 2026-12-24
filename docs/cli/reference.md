@@ -127,6 +127,19 @@ Check a render against its profile's limits (reads only).
 | `--show SHOW` | issues to print (default `30`) |
 | `--max-name-length MAX_NAME_LENGTH` | flag longer sample names (default: 32 for Elektron profiles; 0 turns it off) |
 
+### `export kits`
+
+Copy 16 one-shots per genre from a render into GENRES/<genre>/ (reads the render and master only).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `render` | the rendered folder to pick from, e.g. from `export render` (only read) |
+| `--master MASTER` | the master it was rendered from, or its manifest.json (only read) (required) |
+| `--genres GENRES` | genres TOML: keywords per genre, and genres per pack (required) |
+| `--out OUT` | new or empty folder to write GENRES/ and kits.csv into (required) |
+| `--verbose` | list every pick (a dry run always does) |
+
 ## `library`
 
 Index a curated library for browsing.

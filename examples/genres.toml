@@ -1,0 +1,52 @@
+# Genres for `sample-shepherd export kits`: each [genres.NAME] becomes one kit folder,
+# GENRES/NAME/, of 16 one-shots. The name is the device folder name (at most 32 characters).
+#
+# A sample belongs to a genre when its pack does: a keyword appears in the pack's folder name
+# (any case, at the start of a word: "amen" finds "Amen Breaks", not "Flamenco"), or [packs] lists the pack under that genre. Sub-genres are just more genres,
+# for example [genres."DUBSTEP HALFTIME"] next to [genres."DUBSTEP DEEP"].
+
+[genres."DEEP DUBSTEP"]
+keywords = ["dubstep"]
+
+[genres."DUB TECHNO"]
+keywords = ["dub techno", "dubtechno"]
+
+[genres.UKG]
+keywords = ["garage", "2step", "2-step"]
+
+[genres.BREAKS]
+keywords = ["break", "jungle", "amen"]
+
+[genres."UK BASS"]
+keywords = ["bass music", "uk bass"]
+
+[genres.DANCEHALL]
+keywords = ["dancehall", "riddim"]
+
+[genres."LATIN CLUB"]
+keywords = ["latin", "cumbia", "tropical", "tropic"]
+
+[genres.DEMBOW]
+keywords = ["dembow", "reggaeton"]
+
+[genres."BAILE FUNK"]
+keywords = ["baile", "funk br", "brazil"]
+
+[genres."AFRO CLUB"]
+keywords = ["afro", "africa"]
+
+[genres.AMAPIANO]
+keywords = ["amapiano", "afropiano", "log drum"]
+
+[genres.GQOM]
+keywords = ["gqom"]
+
+[genres.ELECTRO]
+keywords = ["808", "909", "drum machine"]
+
+[genres.LEFTFIELD]
+keywords = ["club utilities", "clubhead", "club stylings"]
+
+# Packs whose name doesn't say their genre, by folder name exactly as on disk.
+[packs]
+# "Some Artist - Sample Pack" = ["LEFTFIELD", "UK BASS"]
