@@ -122,6 +122,9 @@ separate program with the environment from `[fourier] env`.
   - The songs are only references. They're read, never copied into a library, a master, a
     render or the device. Their stems and hits are kept in `<work_dir>/reference/<sha256>/`,
     so a second kit from the same song doesn't split it again.
+    The command refuses to run when that folder is inside, or holds, a library source folder
+    (the master's `src_roots`) or `[ingest] stems_dir`, since the next `organize` would take
+    the stems in as samples.
   - Each song is split into stems with ingest's Demucs settings (`[ingest] model` and
     `runner`; needs the `[ingest]` extra). The `--hits` loudest hits of each stem (default
     16), each cut from its onset to the next one (at most 0.6 s), are searched for in
@@ -129,7 +132,9 @@ separate program with the environment from `[fourier] env`.
     [Fourier patches](../fourier-patches.md)).
   - A slot takes the sounds of its role with the highest likeness to any hit. Library sounds
     the render doesn't hold don't count; the index (`--db`) and the master's manifest trace
-    each one to its render file. A role no hit came close to stays short.
+    each one to its render file. A role no hit came close to stays short. The run says how
+    many matched sounds are in the master and in the render, and stops with the likely cause
+    when none are in the render.
   - `--dry-run` lists the songs and writes nothing. To put the kit on the device:
     `plan --export D --folders ARTISTS ...`, then `sync`.
 ## library

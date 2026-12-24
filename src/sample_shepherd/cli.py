@@ -398,7 +398,7 @@ def cmd_export_kits(cfg, a) -> int:
 def cmd_export_song_kits(cfg, a) -> int:
     from sample_shepherd.export import kits, song_kits
     from sample_shepherd.ingest import pipeline
-    from sample_shepherd.organize import library
+    from sample_shepherd.organize import library, manifest
     render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
     db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     cache = cfg.work_dir / "reference"
@@ -415,8 +415,9 @@ def cmd_export_song_kits(cfg, a) -> int:
         raise UserError(f"{out} isn't empty; give a new folder (kits are never written over)")
     try:
         songs = pipeline.find_sources([Path(s).expanduser() for s in a.songs])
-        samples, _unmatched = kits.render_samples(render, library.samples(db))
+        samples, unmatched = kits.render_samples(render, library.samples(db))
         by_source = song_kits.sources(Path(library.root(db)))
+        roots = [Path(r).expanduser() for r in manifest.load(Path(library.root(db)))[1]]
     except (ValueError, FileNotFoundError) as e:
         raise UserError(str(e)) from None
     if not songs:
@@ -424,6 +425,12 @@ def cmd_export_song_kits(cfg, a) -> int:
     for song in songs:
         if cache.resolve() in song.resolve().parents:
             raise UserError(f"{song} is in the reference cache {cache}; give the song itself")
+    # The cache holds the songs' stems and hits: inside a library or stems folder, the next
+    # organize would take them in as samples.
+    for r in roots + ([cfg.ingest.stems_dir] if cfg.ingest.stems_dir else []):
+        if _inside(r, cache) or _inside(cache, r):
+            raise UserError(f"the reference cache {cache} and the library or stems folder {r} must not "
+                            f"contain each other (song stems would end up as samples); set work_dir elsewhere")
     if a.dry_run:
         for song in songs:
             _out(f"  {song}")
@@ -448,6 +455,15 @@ def cmd_export_song_kits(cfg, a) -> int:
         picks = song_kits.pick(name, samples, song_kits.scores(results, by_source, samples), a.choices)
     except (RuntimeError, ValueError) as e:
         raise UserError(str(e)) from None
+    matched, in_master, in_render = song_kits.traced(results, by_source, samples)
+    _out(f"{matched} library sounds matched; {in_master} are in the master, {in_render} in this render")
+    if unmatched:
+        _out(f"{unmatched} render files left out: no single index row by category and name")
+    if matched and not in_render:
+        raise UserError("none of Fourier's matches are in this render: "
+                        + ("the paths in Fourier's index differ from the master's manifest.json (a symlinked "
+                           "library folder, or accented names stored differently?)" if not in_master else
+                           f"is {render} rendered from the master {library.root(db)}?"))
     found = [p for p in picks if p.sample]
     _out(f"{name}: {len(found)} of {len(picks)} sounds")
     for p in picks:

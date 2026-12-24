@@ -79,6 +79,8 @@ def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
         [("/lib/P3/x/b1.wav", 0.8)],
     ]
     score = song_kits.scores(results, song_kits.sources(tmp_path / "master"), samples)
+    # five library sounds found, four of them in the master and in the render
+    assert song_kits.traced(results, song_kits.sources(tmp_path / "master"), samples) == (5, 4, 4)
     assert score == {"DRUMS/01_KICKS/a/k1.wav": 0.95, "DRUMS/01_KICKS/a/k2.wav": 0.9,
                      "DRUMS/02_SNARES/a/s1.wav": 0.6, "TONAL/10_SUB/a/b1.wav": 0.8}
     picks = song_kits.pick("MIRACLES", samples, score, choices=2)
@@ -143,3 +145,38 @@ def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, m
     for flag, value in (("--choices", "30"), ("--hits", "0")):     # refused before any split, dry run too
         bad = [*args[:-2], "--out", str(tmp_path / "y"), flag, value, "--dry-run"]
         assert cli.main(bad) == 2 and "must be 1 to 26" in capsys.readouterr().err
+
+
+def _cli_setup(tmp_path, monkeypatch, found):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1")])
+    make_wav(tmp_path / "songs" / "one.wav")
+    monkeypatch.setattr(song_kits, "stems_for", lambda song, cache, model, runner: {
+        "drums": make_wav(cache / "s" / "stems" / "drums.wav", level=1000, frames=48000)})
+    monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [found for _ in hits])
+    return ["export", "song-kits", str(tmp_path / "songs"), "--name", "X", "--render", str(render),
+            "--db", str(db), "--out", str(tmp_path / "kits")]
+
+
+def test_cli_refuses_a_song_cache_inside_a_library_or_stems_folder(tmp_path, monkeypatch, capsys):
+    args = _cli_setup(tmp_path, monkeypatch, [("/lib/P1/x/k1.wav", 0.9)])
+    man = tmp_path / "master" / "manifest.json"
+    m = json.loads(man.read_text())
+    m["src_roots"] = [str(tmp_path / "lib")]
+    man.write_text(json.dumps(m))
+    # the work folder inside a library source: the next organize would take the stems in
+    assert cli.main(["--work-dir", str(tmp_path / "lib" / "work"), *args]) == 2
+    assert "must not contain each other" in capsys.readouterr().err
+    conf = tmp_path / "c.toml"
+    conf.write_text(f'[ingest]\nstems_dir = "{tmp_path / "work"}"\n')
+    assert cli.main(["--config", str(conf), "--work-dir", str(tmp_path / "work"), *args]) == 2
+    assert "must not contain each other" in capsys.readouterr().err
+    assert not (tmp_path / "kits").exists() and not (tmp_path / "lib").exists() and not (tmp_path / "work").exists()
+
+
+def test_cli_says_why_when_no_match_is_in_the_render(tmp_path, monkeypatch, capsys):
+    args = _cli_setup(tmp_path, monkeypatch, [("/Volumes/lib/P1/x/k1.wav", 0.9)])   # a path the manifest doesn't use
+    assert cli.main(["--work-dir", str(tmp_path / "work"), *args]) == 2
+    got = capsys.readouterr()
+    assert "1 library sounds matched; 0 are in the master" in got.out
+    assert "differ from the master's manifest.json" in got.err and not (tmp_path / "kits").exists()
