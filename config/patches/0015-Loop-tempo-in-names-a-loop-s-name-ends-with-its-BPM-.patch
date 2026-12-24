@@ -1,0 +1,134 @@
+From d7a73de5cd044a6b403e5bdc12ca6a612ad17fce Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:39:29 +0000
+Subject: [PATCH] Loop tempo in names: a loop's name ends with its BPM, then
+ its key
+
+In NAME_NOTE_CATS a loop whose name has no tempo-like number gets its whole BPM
+before the key tag ("Bass_Loop_03_124_Dm"). Not with names = "keep", which adds its own.
+---
+ docs/curation.md                   |  6 +++---
+ src/fourier/packs/curate.py        | 23 +++++++++++++++--------
+ src/fourier/packs/curate_config.py | 13 +++++++------
+ tests/test_name_tags.py            | 11 +++++++++--
+ 4 files changed, 34 insertions(+), 19 deletions(-)
+
+diff --git a/docs/curation.md b/docs/curation.md
+index d260311..ee882ae 100644
+--- a/docs/curation.md
++++ b/docs/curation.md
+@@ -1230,9 +1230,9 @@ Then:
+ 
+ ### Note and key tags
+ 
+-- **What**: in `NAME_NOTE_CATS` (empty by default) a file whose name names no note, chord or
+-  key gets one at its end, after the separator the name uses: "Kick_Deep_03_F#",
+-  "Bass_Loop_124_Dm". The end survives a middle cut to the name limit, and a clash's counter
++- **What**: in `NAME_NOTE_CATS` (empty by default) a name ends with what it doesn't already
++  say, after the separator the name uses: a loop's whole BPM (where the name has no
++  tempo-like number), then the note or key ("Kick_Deep_03_F#", "Bass_Loop_03_124_Dm"). The end survives a middle cut to the name limit, and a clash's counter
+   goes before it ("Kick_Deep_03_2_F#": "_F#_2" would read as F#2).
+ - **One-shots**: a retuned file's note (its root plus its retune: C), else a steady pYIN pitch
+   (`_detect_pitch`: `PITCH_VOICED_MIN` of the frames voiced, spread under `PITCH_SPREAD_MAX`)
+diff --git a/src/fourier/packs/curate.py b/src/fourier/packs/curate.py
+index 5effbe5..36f949f 100644
+--- a/src/fourier/packs/curate.py
++++ b/src/fourier/packs/curate.py
+@@ -6144,18 +6144,24 @@ def _name_tag(category, kind, r):
+     return None if midi is None else _PC_NAMES[int(round(midi)) % 12]
+ 
+ 
+-def _tag_tail(stem, tag):
+-    """What a name ends with to say its note or key ("_F#"; "-F#" for a name that uses only
+-    dashes; " F#" with NAMES = "keep" and a spaced name), or "" when there's no tag or the
+-    name already names a note, chord or key. It goes after any _2 counter (_own_names), so
+-    "..._2_F#" never reads as F#2."""
++def _tag_tail(stem, tag, bpm=None):
++    """What a name ends with to say its tempo and its note or key ("_124_Dm", "_F#"; "-F#" for
++    a name that uses only dashes; " F#" with NAMES = "keep" and a spaced name), or "". The
++    tempo (a loop's, whole BPM) only where the name has no tempo-like number and NAMES isn't
++    "keep" (which adds its own); the note or key only where the name names none. It goes
++    after any _2 counter (_own_names), so "..._2_F#" never reads as F#2."""
+     from .keys import name_key
+-    if not tag or not stem or _note_word(stem, bare=True) is not None or name_key(stem):
++    parts = []
++    if bpm and NAMES != "keep" and not _BPM_IN_NAME.search(stem or ""):
++        parts.append(str(int(round(float(bpm)))))
++    if tag and stem and _note_word(stem, bare=True) is None and not name_key(stem):
++        parts.append(tag)
++    if not parts or not stem:
+         return ""
+     sep = next((c for c in (" ", "_", "-") if c in stem), "_")
+     if sep == " " and NAMES != "keep":
+         sep = "_"
+-    return f"{sep}{tag}"
++    return sep + sep.join(parts)
+ 
+ 
+ def _renoted_stem(stem, midi):
+@@ -6990,7 +6996,8 @@ def build_taxonomy(session, category, out_dir, per_family=DEFAULT_PER_FAMILY,
+         # not a number that reads as an octave)
+         taken = {p.name.lower() for p in dest.iterdir()} if dest.exists() else set()
+         out = dest / _choose_outname(stem, taken, prev_name, namer=_namer(bpm), alt=_was,
+-                                     tail=_tag_tail(stem, tag))    # the note or key it plays (NAME_NOTE_CATS)
++                                     # its tempo and the note or key it plays (NAME_NOTE_CATS)
++                                     tail=_tag_tail(stem, tag, bpm if category in NAME_NOTE_CATS else None))
+ 
+         try:
+             _wide = sf.info(src).channels > 2      # folded to stereo (exporter.fold_to_stereo)
+diff --git a/src/fourier/packs/curate_config.py b/src/fourier/packs/curate_config.py
+index da34c7c..c25645f 100644
+--- a/src/fourier/packs/curate_config.py
++++ b/src/fourier/packs/curate_config.py
+@@ -1351,12 +1351,13 @@ RETUNE_DETECT_CATS = _tunable("RETUNE_DETECT_CATS", {"SYNTH", "PIANO", "VOX"})
+ PITCH_VOICED_MIN = _tunable("PITCH_VOICED_MIN", 0.5)      # a named note is checked against pYIN when half the frames are voiced
+ PITCH_SPREAD_MAX = _tunable("PITCH_SPREAD_MAX", 0.5)      # ...and their pitch sits within this many semitones (interquartile)
+ RETUNE_MAX_SEMIS = _tunable("RETUNE_MAX_SEMIS", {"VOX": 3.0, "PIANO": 3.0, "ACOUSTIC": 3.0})
+-# A file name that says what note or key it plays, for auditioning it against other sounds:
+-# in these categories a file whose name names no note, chord or key gets one at its end
+-# ("Kick Punchy 03 F#", "Pad Warm C", "Bass Loop 124 Dm"). A one-shot's is the note it plays
+-# once exported (its root plus its retune), else a clear pYIN pitch (_detect_pitch: steady
+-# and voiced, so a noisy snare gets none); a loop's is only the key its pack states
+-# (packs/keys.py), never one read from the audio (docs/curation.md, section 13). Off by default.
++# File names that say a loop's tempo and the note or key a sound plays, for auditioning it
++# against other sounds. In these categories a name ends with what it doesn't already say:
++# a loop's whole BPM, then its note or key ("Kick_Punchy_03_F#", "Pad_Warm_C",
++# "Bass_Loop_124_Dm"). A one-shot's note is the one it plays once retuned, else a steady pYIN
++# pitch that agrees with any root it has (curate._name_tag); a loop's key only the one its pack
++# states (packs/keys.py), never one read from the audio (docs/curation.md, section 13).
++# Off by default.
+ NAME_NOTE_CATS = _tunable("NAME_NOTE_CATS", set())
+ # Stereo only where it's real: kicks and bass are mono (stereo lows are
+ # mud), and a stereo file whose sides are under NEAR_MONO_SIDE_DB of its middle is mono in
+diff --git a/tests/test_name_tags.py b/tests/test_name_tags.py
+index dfd834c..acbb835 100644
+--- a/tests/test_name_tags.py
++++ b/tests/test_name_tags.py
+@@ -25,8 +25,8 @@ def _r(name, **kw):
+     return dict(path=os.path.join(PACK, name), **kw)
+ 
+ 
+-def _name(stem, tag, taken=(), limit=None):
+-    return C._choose_outname(stem, set(taken), limit=limit, tail=C._tag_tail(stem, tag))
++def _name(stem, tag, taken=(), limit=None, bpm=None):
++    return C._choose_outname(stem, set(taken), limit=limit, tail=C._tag_tail(stem, tag, bpm))
+ 
+ 
+ def test_a_tag_ends_the_name_after_its_own_separator():
+@@ -41,6 +41,13 @@ def test_a_name_that_already_names_a_note_chord_or_key_keeps_it():
+     assert C._tag_tail("Kick Deep 03", None) == ""
+ 
+ 
++def test_a_loop_ends_with_its_bpm_then_its_key():
++    assert _name("Bass Loop 03", "Dm", bpm=123.7) == "Bass_Loop_03_124_Dm.wav"
++    assert _name("Bass Loop 124 03", "Dm", bpm=124) == "Bass_Loop_124_03_Dm.wav"    # tempo stated
++    assert _name("Bass Loop Am 03", None, bpm=124) == "Bass_Loop_Am_03_124.wav"     # key stated
++    assert _name("Bass Loop 124 Am", "Am", bpm=124) == "Bass_Loop_124_Am.wav"       # both
++
++
+ def test_a_counter_goes_before_the_tag():
+     # "..._F#_2" would read as F#2
+     assert _name("Kick Deep 03", "F#", {"kick_deep_03_f#.wav"}) == "Kick_Deep_03_2_F#.wav"
+-- 
+2.43.0
+
