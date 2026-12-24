@@ -31,5 +31,5 @@ export async function startSync(used: string | null, deletes: number | null) {
 
 export async function stopSync() {
   syncRun.stopping = true;
-  syncRun.killed = await stopCli();
+  syncRun.killed = await stopCli('sync');
 }

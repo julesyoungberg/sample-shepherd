@@ -652,3 +652,101 @@ triggers share this file). Newest last.
   app can show the diff without a manual copy? OK to add Tauri's dialog plugin (asked
   2026-12-06, still open)?
 - Budget: 15, 20 and 20 minutes of 45, all under half, so budget_minutes goes from 45 to 30.
+
+## 2026-12-18 (Friday, weekday run)
+
+- Minutes used: about 25 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Add the Settings screen". New `/settings` screen: pick the theme (Console or
+  Paper, kept and applied on every screen), see the config's paths read-only from
+  `config show --json` (its summary now carries them), and the keyboard shortcuts.
+- Skipped: editing paths from the app (needs a CLI command that writes the config; nobody
+  has asked), editable shortcuts, running `organize build` from the Organize screen (Fourier's
+  output has no JSON events yet, so it needs its own design).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: `organize build` from the Organize screen (dry run first), which needs `--json`
+  events wrapped around Fourier's output.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy? (The dialog plugin question is in PR #81.)
+- Budget: 20 of 45, 20 of 45 and 25 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-19 (Saturday, weekend run)
+
+- Minutes used: about 30 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Run organize build from the Organize screen". With `--json`, `organize build`
+  sends each line Fourier writes as a new `log` event. The Organize screen gets Dry run and
+  Build buttons (Build only after a dry run that went through) and shows Fourier's output as
+  it comes, through the shell's new streamed `organize_build` command.
+- Skipped: Stop for a build (the CLI would have to stop Fourier part way; unknown whether
+  that leaves a half-written master), progress bars (Fourier has no structured progress),
+  `--stems` builds from the screen.
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: decide whether a build can be stopped safely (read Fourier's build loop); `--stems`
+  on the Organize screen.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 20 of 45, 25 of 30 and 30 of 30; not all under half or at the cap with work left
+  at each, so no change.
+
+## 2026-12-20 (Sunday, weekend run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Build the ingested loops from the Organize screen". An Ingested loops checkbox
+  runs `organize build --stems` (dry run first). Build needs a dry run of the same kind, so
+  switching the checkbox after a dry run turns Build off.
+- Skipped: Stop for a build (still unknown whether stopping Fourier part way leaves a
+  half-written master; needs a read of Fourier's build loop).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: read Fourier's build loop to decide if a build can be stopped safely.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 25 of 30, 30 of 30 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-21 (Monday, weekday run)
+
+- Minutes used: about 25 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Stop an organize build from the Organize screen". Read Fourier's build loop
+  (fourier-samples 131ee62, `cli/build.py`, `cli/_app.py`): a build writes into
+  `<master>.next`, swaps in only at the end with a resumable swap mark, and Ctrl-C prints
+  what it kept. So on the stop line the CLI sends Fourier SIGINT (to its own process group),
+  and the screen gets a Stop button. `cancel` now takes the shell command's name, so each
+  screen's Stop stops only its own run.
+- Skipped: Windows (killpg is POSIX; marked as a shortcut in `organize/fourier.py`).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: links from each change on the Organize screen to the Library; editing config paths
+  from Settings if Jules wants it.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 30 of 30, 15 of 30 and 25 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-22 (Tuesday, weekday run)
+
+- Minutes used: about 30 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Turn sync plan rows off and on from the Plan screen". Each upload and delete
+  on the Plan screen gets a Sync box that runs `plan-edit --exclude` or `--include` on that
+  row through the shell's new `plan_edit` command; the rows and totals follow, and a failed
+  edit shows the CLI's error and leaves the box as it was. The sync log is kept.
+- Skipped: excluding many rows at once (one call per box; nobody has asked for bulk), links
+  from each Organize change to the Library (the diff's source paths and the library index's
+  paths may not line up; needs a look first).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: links from each Organize change to the Library; editing config paths from Settings
+  if Jules wants it.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 15, 25 and 30 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-23 (Wednesday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Link each Organize change to its sample in the Library". The After path of each
+  moved or added sample opens `/library?q=<path>`, and the Library starts with that path in
+  its filter. Both sides are master-relative paths, so the link finds the sample when the
+  Library indexes the new master. Removed samples get no link.
+- Skipped: the Before path (the old master is usually not the one indexed).
+- State found: tests green on main. Open PRs #67, #68 and #81 belong to other threads; left alone.
+- Next: editing config paths from Settings if Jules wants it; README screenshots and
+  `docs/app/` guides from the Playwright fixtures (roadmap). If it confuses in practice: a
+  hint on the Library when a linked path matches nothing (another master is indexed).
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 25, 30 and 15 of 30; not all under half or at the cap, so no change.

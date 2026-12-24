@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 FOURIER_REPO = "https://github.com/bvk7787/fourier-samples"
@@ -53,7 +56,11 @@ def command(cfg, *args: str) -> list[str]:
     return [resolve_command(cfg) or cfg.fourier_command, *args]
 
 
-def run(cfg, *args: str, dry_run: bool = False, out=print) -> int:
+def run(cfg, *args: str, dry_run: bool = False, out=print, on_line=None, stop=None) -> int:
+    """Runs Fourier. With `on_line`, its stdout and stderr go to `on_line` a line at a time
+    instead of the terminal, so the app can show them as they come. With `stop` too, Fourier
+    gets a Ctrl-C once `stop()` is true; it stops safely there (a build only replaces the master
+    at the end, and the next build finishes a swap that stopped)."""
     cmd = command(cfg, *args)
     out("$ " + " ".join(_quote(c) for c in cmd))
     if dry_run:
@@ -61,7 +68,30 @@ def run(cfg, *args: str, dry_run: bool = False, out=print) -> int:
     if resolve_command(cfg) is None:
         out(f"fourier not found ({cfg.fourier_command!r}). See `sample-shepherd organize doctor`.")
         return 127
-    return subprocess.run(cmd, env=env_for(cfg)).returncode
+    if on_line is None:
+        return subprocess.run(cmd, env=env_for(cfg)).returncode
+    # stdin is the app's, where the stop line comes; its own process group gets the Ctrl-C
+    # the way a terminal sends it, to Fourier's workers too.
+    # shortcut: POSIX only (killpg), fine while the app ships for macOS and Linux.
+    with subprocess.Popen(cmd, env=env_for(cfg), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace",
+                          start_new_session=stop is not None) as proc:
+        if stop is not None:
+            threading.Thread(target=_ctrl_c_on_stop, args=(proc, stop), daemon=True).start()
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+    return proc.returncode
+
+
+def _ctrl_c_on_stop(proc: subprocess.Popen, stop) -> None:
+    while proc.poll() is None:
+        if stop():
+            try:
+                os.killpg(proc.pid, signal.SIGINT)
+            except ProcessLookupError:      # it ended meanwhile
+                pass
+            return
+        time.sleep(0.2)
 
 
 def install_steps(target: Path, python: str | None = None) -> list[list[str]]:

@@ -6,11 +6,12 @@ Written 2026-11-07. Built so far: the CLI pieces of milestone 1 and the frontend
 with its style sheet page (`app/`, see [app/README.md](../app/README.md)), and the first
 cut of the Library screen (folder tree, terrain, table, filters, an inspector with the
 picked sample's waveform read by Rust and audition from the keyboard), which runs `library ls`
-and `library index` (with progress and Stop) through the shell in the desktop window and reads a recorded run in a browser, the Export check screen, which runs `export check` through the shell on a render folder (typed or chosen) and a typed profile, the Organize screen, which runs `organize diff` through the shell on two masters, typed or chosen, the Plan screen, which runs `plan` through the shell against the Device screen's listing,
+and `library index` (with progress and Stop) through the shell in the desktop window and reads a recorded run in a browser, the Export check screen, which runs `export check` through the shell on a render folder (typed or chosen) and a typed profile, the Organize screen, which runs `organize build` or `organize build --stems` (dry run first, Fourier's output shown as it comes, with Stop) and `organize diff` on two masters, typed or chosen through the shell (each sample still in the new master links to the Library, filtered to its path), the Plan screen, which runs `plan` through the shell against the Device screen's listing and turns rows off or back on with `plan-edit`,
 the Device screen's +Drive map fed by a recorded `device listing` run and marked from the last plan the Plan screen made
 with free space from a recorded `device info` run (positioned elements, not canvas yet),
 the Sync screen, which runs the Plan screen's last plan through the shell with Stop and the
-typed delete count, and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
+typed delete count, the Settings screen (theme, the config's paths from `config show`, read-only, and
+the keyboard shortcuts), and the Tauri shell (`app/src-tauri/`) that opens it in a native window. The shell runs
 the PyInstaller sidecar (`app/sidecar/build.py`) when the app is built with it, else
 `sample-shepherd` from `PATH`.
 
@@ -134,10 +135,15 @@ to stdout and nothing else (human text goes to stderr):
   OS, unlike signals: Windows has no SIGINT for a GUI app's child, and a signal to the
   Python process alone would make `subprocess.run` kill `elektroid-cli` mid-transfer. A
   hard kill is only a fallback after a timeout, with a warning. pytest covers "stop
-  between files" with the fake device. `cancel` takes no run id: only the streamed command
-  can be stopped, and the device lock allows one device command at a time. A kill ends
-  only the CLI; an `elektroid-cli` it started finishes its file and inherits the device
-  lock, so no other command gets the device until it exits.
+  between files" with the fake device. `cancel` takes the shell command's name, so each
+  screen's Stop stops its own run (a build and an index can run at once); the device lock
+  allows one device command at a time. A kill ends only the CLI; an `elektroid-cli` it
+  started finishes its file and inherits the device lock, so no other command gets the
+  device until it exits.
+- `organize build` is the exception: on the stop line the CLI sends Fourier a Ctrl-C
+  (SIGINT to its process group), which Fourier handles safely. A build writes into
+  `<master>.next` and replaces the master only at the end, and the next build finishes a
+  swap that stopped. Fourier prints what it kept.
 
 ### New CLI pieces the app needs
 

@@ -70,6 +70,10 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
     _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
          f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
+    # the app's Settings screen shows these; fourier env stays out, as it can hold tokens
+    a.events.summary.update(config_file=str(cfg.path) if cfg.path else None, work_dir=str(cfg.work_dir),
+                            elektroid_cli=cfg.elektroid_cli, fourier=cfg.fourier_command,
+                            profile_dirs=[str(p) for p in cfg.profile_dirs], protected=cfg.protected)
     return 0
 
 
@@ -244,7 +248,15 @@ def cmd_organize_build(cfg, a) -> int:
             extra = ["--out", str(cfg.stems_master)]
     args = [*first, "build", *(["--dry-run"] if a.dry_run else []), *extra, *a.args]
     # Fourier's own --dry-run reports what a build would do and writes nothing, so run it.
-    return fourier.run(cfg, *args)
+    if not a.events.enabled:
+        return fourier.run(cfg, *args)
+    log = lambda line: a.events.emit("log", line=line)  # noqa: E731
+    stop = events.watch_for_stop(sys.stdin).is_set
+    # out too, so the app also sees the command line and why Fourier couldn't run
+    code = fourier.run(cfg, *args, out=log, on_line=log, stop=stop)
+    if stop() and code != 0:      # Fourier's own lines said what the stop kept
+        raise StopRequested
+    return code
 
 
 def cmd_organize_diff(cfg, a) -> int:

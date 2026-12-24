@@ -14,10 +14,10 @@ export type CliRun = { text: string; error: string | null };
 // Runs one read-only CLI command through the shell (see src-tauri/src/main.rs) and returns
 // its event stream. A plain browser (pnpm dev, Playwright) gets the recorded run instead.
 // `error` is the CLI's own error event, or why the command couldn't run or finish.
-// `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing, sync) send any.
-// `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; organize_diff's old and new master; sync's typed delete count).
+// `onEvent` gets each event as the CLI writes it; only commands the shell streams (library_index, device_listing, sync, organize_build) send any.
+// `args` are the shell command's own arguments (the library folder; plan's export and used CSV; export_check's render and profile; organize_diff's old and new master; organize_build's dryRun and stems; sync's typed delete count).
 export async function runCli(
-  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'sync' | 'device_info' | 'export_check' | 'organize_diff' | 'tools',
+  command: 'library_ls' | 'library_index' | 'device_listing' | 'plan' | 'plan_edit' | 'sync' | 'device_info' | 'export_check' | 'organize_diff' | 'organize_build' | 'config_show' | 'tools',
   recorded: string,
   onEvent?: (e: CliEvent) => void,
   args?: Record<string, unknown>,
@@ -44,11 +44,11 @@ export async function runCli(
   }
 }
 
-// The Stop button: asks the streamed command running now to stop. Its runCli then ends with
+// A screen's Stop: asks the streamed command it started to stop. Its runCli then ends with
 // the CLI's `stopped` error. Resolves true if the CLI didn't stop in time and was killed.
-export async function stopCli(): Promise<boolean> {
+export async function stopCli(command: 'library_index' | 'device_listing' | 'sync' | 'organize_build'): Promise<boolean> {
   try {
-    return (await (globalThis as { __TAURI__?: Tauri }).__TAURI__?.core.invoke<boolean>('cancel')) ?? false;
+    return (await (globalThis as { __TAURI__?: Tauri }).__TAURI__?.core.invoke<boolean>('cancel', { command })) ?? false;
   } catch {
     return false; // the command still ends on its own; its runCli reports how
   }

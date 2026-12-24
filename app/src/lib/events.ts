@@ -68,6 +68,7 @@ export type IngestRow = Event<'row'> & {
 
 export type ProgressEvent = Event<'progress'> & { done: number; total: number; bytes: number; eta_s: number | null };
 export type WarnEvent = Event<'warn'> & { msg: string };
+export type LogEvent = Event<'log'> & { line: string };
 // `summary` differs per command; each screen types the one it reads.
 export type ResultEvent = Event<'result'> & { ok: boolean; exit: number; summary: Record<string, unknown> };
 export type ErrorEvent = Event<'error'> & {
@@ -77,7 +78,7 @@ export type ErrorEvent = Event<'error'> & {
 };
 
 export type CliEvent =
-  | StartEvent | ToolRow | PlanRow | IssueRow | ChangeRow | SampleRow | ListingRow | StorageRow | IngestRow | ProgressEvent | WarnEvent | ResultEvent | ErrorEvent;
+  | StartEvent | ToolRow | PlanRow | IssueRow | ChangeRow | SampleRow | ListingRow | StorageRow | IngestRow | ProgressEvent | WarnEvent | LogEvent | ResultEvent | ErrorEvent;
 
 // shortcut: trusts each line to match the schema, as the CLI is our own program; validate here if the app ever reads output from elsewhere.
 export function parseEvents(text: string): CliEvent[] {

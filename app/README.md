@@ -44,8 +44,9 @@ What exists:
   and its reason. Clicking a band filters the rows. You type or choose the export folder and,
   optionally, the `projects used` CSV (without it nothing is deleted); the screen keeps
   them for next time. In the desktop window Make plan runs `plan --json` against the
-  Device screen's last listing; in a browser it shows a recorded run. Rows can't be
-  excluded from here yet.
+  Device screen's last listing; in a browser it shows a recorded run. Each upload and
+  delete has a Sync box: unticking it turns the row off in the plan CSV (`plan-edit
+  --exclude`), ticking it turns it back on, and the totals follow.
 - `/device`, the Device screen: the +Drive's space strip and map, one cell per sample. In
   the desktop window it runs `device listing --json`, then `device info --json` (one at a
   time, since the CLI locks the device); in a browser it reads recorded runs. While the
@@ -58,6 +59,9 @@ What exists:
   through the shell (`sync`), with Stop. A plan with deletes asks for their number typed
   back before it passes `--yes` and the used CSV; with nothing typed it only uploads. In a
   browser it shows a recorded run, stopped partway.
+- `/settings`, the Settings screen: the theme (Console or Paper, kept for next time and
+  applied on every screen), the paths from `config show --json` (read-only: it names the
+  config file to edit), and the keyboard shortcuts. In a browser it shows a recorded run.
 
 - `src-tauri/`, the Tauri 2 shell: a native window that loads the built frontend. Each
   of its commands runs one `sample-shepherd --json` command and hands the events to the
@@ -66,8 +70,8 @@ What exists:
   so the webview can't run arbitrary ones: `library_ls`, `library_index` (which only reads the library and writes
   the index in the CLI's work folder), `device_listing` (which writes its CSV to the app's
   data folder, as `device listing --out` requires), `plan` (which reads that CSV and
-  writes the plan CSV next to it, starting a new sync log), `device_info`, `export_check` (which only reads the
-  render), `organize_diff` (which only reads the two manifests) and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
+  writes the plan CSV next to it, starting a new sync log), `plan_edit` (which rewrites only that plan CSV, one row at a time, and keeps the sync log), `device_info`, `export_check` (which only reads the
+  render), `organize_diff` (which only reads the two manifests), `config_show` and `tools` only read. `sync` is the one that writes to the device: it runs that plan CSV, and passes
   `--yes` only when the typed delete count matches the plan (`sync_deletes` gives the count). `peaks`
   runs no CLI: it reads one WAV and returns its waveform (`src-tauri/src/peaks.rs`). The other screens
   still read recorded runs.

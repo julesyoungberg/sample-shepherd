@@ -54,8 +54,9 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 ## config
 
 `config init` writes the starter config and refuses if the file exists. `config show`
-prints every resolved setting and which file they came from. See
-[Configuration](configuration.md).
+prints every resolved setting and which file they came from. With `--json`, the `result`
+event's summary carries the config file, work folder, tool commands, profile folders and
+protected paths, for the app's Settings screen. See [Configuration](configuration.md).
 
 ## organize
 
@@ -67,7 +68,10 @@ separate program with the environment from `[fourier] env`.
 - `organize install-fourier --dir D` prints its steps (clone, apply our patches, `uv sync`),
   then runs them. `D` must not exist. With `--dry-run` it only prints the steps.
 - `organize build` runs `fourier build`; with `--dry-run`, Fourier's own dry run, which
-  writes nothing. Extra Fourier arguments go after `--`.
+  writes nothing. Extra Fourier arguments go after `--`. With `--json`, each line Fourier
+  writes comes as a `log` event, and a `{"type": "stop"}` line on stdin gives Fourier a
+  Ctrl-C (it builds into `<master>.next`, so the master is unchanged unless the stop came
+  while swapping it in, which the next build finishes).
 - `organize build --stems` builds only the loops from [`ingest`](ingest.md), into
   `[ingest] master`, with `FOURIER_LIBRARY` set to `[ingest] stems_dir` and its own
   `FOURIER_HOME`. `export render PROFILE --stems` renders that master.

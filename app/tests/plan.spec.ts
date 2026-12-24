@@ -92,3 +92,54 @@ test('a cancelled picker leaves the typed path, and a browser has no Choose butt
   await page.getByRole('button', { name: 'Choose export folder' }).click();
   await expect(page.getByLabel('Export folder')).toHaveValue('/exports/typed');
 });
+
+// In the desktop window: a mocked shell whose `plan` answers with a small plan (an upload, a
+// delete turned off, a sample a project uses) and whose `plan-edit` turns the delete on or off.
+const shell = (page: Page, edit: { fails?: string }) =>
+  page.addInitScript((fails) => {
+    const w = window as any;
+    w.editCalls = [];
+    const line = (e: object) => JSON.stringify({ v: 1, ...e }) + '\n';
+    const row = (id: number, action: string, name: string) =>
+      line({ type: 'row', kind: 'plan', id, action, device_path: `/04_HATS/${name}`, local_path: '', size: 30000, reason: '', hash: '' });
+    const plan = (deleted: boolean) =>
+      row(1, 'upload', 'HH_NEW') + row(2, deleted ? 'delete' : 'excluded-delete', 'HH_OLD') + row(3, 'keep-used', 'HH_USED') +
+      line({ type: 'result', ok: true, exit: 0, summary: { upload: 1, upload_bytes: 30000, folders: 1, delete: deleted ? 1 : 0,
+        delete_bytes: deleted ? 30000 : 0, excluded: deleted ? 0 : 1, est_seconds: 1 } });
+    const invoke = async (cmd: string, args?: any) => {
+      if (cmd === 'plan') return plan(false);
+      if (cmd !== 'plan_edit') throw new Error(`unexpected ${cmd}`);
+      w.editCalls.push(args);
+      if (fails) return line({ type: 'error', code: 'user', msg: fails, exit: 2 });
+      return plan(!args.exclude);
+    };
+    w.__TAURI__ = { core: { invoke, Channel: class { onmessage = () => {}; } } };
+  }, edit.fails ?? '');
+
+test('a row can be turned off and back on, and the totals follow', async ({ page }) => {
+  await shell(page, {});
+  await makePlan(page);
+  const old = page.getByRole('checkbox', { name: 'Sync row 2' });
+  await expect(old).not.toBeChecked();
+  await expect(page.getByText('delete 0 (0 B), 1 excluded')).toBeVisible();
+  // Only uploads and deletes can be turned off; a sample a project uses stays.
+  await expect(page.getByRole('checkbox')).toHaveCount(2);
+
+  await old.click();
+  await expect(old).toBeChecked();
+  await expect(rows(page).filter({ hasText: 'HH_OLD' })).not.toContainText('excluded');
+  await expect(page.getByText('delete 1 (29 KiB), about 1 s')).toBeVisible();
+  await old.click();
+  await expect(old).not.toBeChecked();
+  await expect(page.getByText('1 excluded')).toBeVisible();
+  expect(await page.evaluate(() => (window as any).editCalls)).toEqual([{ id: 2, exclude: false }, { id: 2, exclude: true }]);
+});
+
+test('a failed edit says why and leaves the row as it was', async ({ page }) => {
+  await shell(page, { fails: 'plan.csv: no row 2' });
+  await makePlan(page);
+  const old = page.getByRole('checkbox', { name: 'Sync row 2' });
+  await old.click();
+  await expect(page.getByRole('alert')).toHaveText('plan.csv: no row 2');
+  await expect(old).not.toBeChecked();
+});
