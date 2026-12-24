@@ -234,5 +234,6 @@ def test_cli_checks_fourier_before_splitting_any_song(tmp_path, monkeypatch, cap
     split = []
     monkeypatch.setattr(song_kits, "check_fourier", no_fourier)
     monkeypatch.setattr(song_kits, "stems_for", lambda *a, **kw: split.append(a))
-    assert cli.main(["--work-dir", str(tmp_path / "work"), *args]) == 2
-    assert "patch 0015" in capsys.readouterr().err and not split
+    for dry in ([], ["--dry-run"]):
+        assert cli.main(["--work-dir", str(tmp_path / "work"), *args, *dry]) == 2
+        assert "patch 0015" in capsys.readouterr().err and not split

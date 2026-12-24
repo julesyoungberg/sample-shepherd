@@ -138,16 +138,6 @@ def traced(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[st
     return len(found), len(keys), sum(k in in_render for k in keys)
 
 
-def traced(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[str, str]],
-           samples: list[kits.Sample]) -> tuple[int, int, int]:
-    """(library sounds Fourier matched, how many of them the master took, how many are in the
-    render): so a kit that comes out empty says where the trail broke."""
-    in_render = {(s.category, Path(s.rel).stem) for s in samples}
-    found = {path for hit in results for path, _sim in hit}
-    keys = [by_source[p] for p in found if p in by_source]
-    return len(found), len(keys), sum(k in in_render for k in keys)
-
-
 def pick(name: str, samples: list[kits.Sample], score: dict[str, float], choices: int) -> list[kits.Pick]:
     """16 slots of `choices` each, the closest sounds of each role first."""
     if not 1 <= choices <= 26:
