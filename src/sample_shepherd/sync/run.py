@@ -8,7 +8,8 @@ project may have started using the file since the plan), never replaces a file a
 the new path, and is skipped when the old file is gone. The first rename within a folder and
 the first move to another folder are each checked on the device (there at the new path, gone
 from the old), and a failure there stops the sync: neither has been tried on every device,
-and a wrong result would repeat.
+and a wrong result would repeat. A file set aside to free its path (plan's ASIDE) that fails
+or is refused stops the sync too, before anything that needs that path runs.
 
 Deletes run only after every upload in the plan has succeeded (the replacements are on the
 device first), and each delete is checked again, as `plan` checks it: protected paths, paths
@@ -24,7 +25,7 @@ import time
 from pathlib import Path
 
 from sample_shepherd.sync.device import Device, DeviceError
-from sample_shepherd.sync.plan import Guard, PlanRow, norm
+from sample_shepherd.sync.plan import ASIDE, Guard, PlanRow, norm
 from sample_shepherd.sync.projects import UsedSample
 from sample_shepherd.util import AppendLog, StopRequested, fmt_bytes, fmt_duration
 
@@ -35,6 +36,12 @@ MAX_FAILURES = 20
 
 class SyncStopped(RuntimeError):
     pass
+
+
+# Later renames and uploads target the path a set-aside rename frees; run with it still taken,
+# they'd log skipped-exists (done) and a rerun would never retry them.
+_ASIDE_STOP = ("a file couldn't be set aside, and later steps need its path free: stopping. "
+               "Rerun with the same log to retry it")
 
 
 def _done(log: AppendLog) -> set[tuple[str, str]]:
@@ -99,6 +106,8 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 log.write("rename", r.device_path, r.to, r.size or "", "", f"refused: {no}")
                 out(f"refused rename {r.device_path}: {no}")
                 stats["refused"] += 1
+                if r.reason == ASIDE:
+                    raise SyncStopped(_ASIDE_STOP)
                 continue
             folder, _, old = r.device_path.rpartition("/")
             new_folder, _, new = r.to.rpartition("/")
@@ -108,7 +117,11 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 if not new:
                     raise DeviceError(f"no new path for {r.device_path}")
                 present = names_in(folder)
-                target = names_in(new_folder) if old in present else set()   # no folder made for nothing
+                parent, _, leaf = new_folder.rpartition("/")
+                # no folder made for a file that's gone; a move that went through before a
+                # dropped connection still shows as done (skipped-exists)
+                target = names_in(new_folder) if old in present or new_folder == "/" \
+                    or leaf in names_in(parent or "/") else set()
                 if new in target or old not in present:
                     why = "skipped-exists" if new in target else "skipped-missing"
                     log.write("rename", r.device_path, r.to, r.size or "", "", why)
@@ -121,6 +134,8 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 stats["failed"] += 1
                 log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1), f"FAILED {e}"[:300])
                 out(f"FAIL rename {r.device_path}: {e}")
+                if r.reason == ASIDE:
+                    raise SyncStopped(_ASIDE_STOP) from None
                 if (folder != new_folder) not in checked:
                     raise SyncStopped(f"the first {'move' if folder != new_folder else 'rename'} failed: "
                                       f"stopping before any other rename") from None

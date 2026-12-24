@@ -3,7 +3,7 @@ the way plan does, even when the plan CSV was hand-edited or is stale."""
 import pytest
 
 from sample_shepherd.sync.device import Device, DeviceError, Entry
-from sample_shepherd.sync.plan import PlanRow
+from sample_shepherd.sync.plan import ASIDE, PlanRow
 from sample_shepherd.sync.projects import UsedSample
 from sample_shepherd.sync.run import run_sync
 from sample_shepherd.util import StopRequested, read_csv
@@ -155,3 +155,26 @@ def test_a_move_to_another_folder_runs_and_the_first_move_is_checked_on_the_devi
         run_sync(dev, rows, tmp_path / "log2.csv", used, do_delete=False, out=lambda m: None)
     assert set(dev.files) == {"/VOX/a/Vox_01", "/VOX/a/Vox_02_C", "/VOX/a/keep"}
     assert [r["result"] for r in read_csv(tmp_path / "log2.csv")] == ["ok", "FAILED the device doesn't show the move"]
+
+
+
+class DropOnce(RenamingDevice):
+    fail = {"/K/B"}
+    def rename(self, old, new):
+        if old in self.fail:
+            self.fail = set()
+            raise DeviceError("connection lost")
+        super().rename(old, new)
+
+
+def test_a_failed_set_aside_stops_the_sync_so_a_rerun_finishes_the_swap(tmp_path):
+    rows = [PlanRow("rename", "/K/A", hash="000000aa", to="/K/A_old", reason=ASIDE),
+            PlanRow("rename", "/K/B", hash="000000bb", to="/K/B_old", reason=ASIDE),
+            PlanRow("rename", "/K/A_old", hash="000000aa", to="/K/B"),
+            PlanRow("rename", "/K/B_old", hash="000000bb", to="/K/A")]
+    used = [UsedSample("/elsewhere/x", 100, "00000009")]
+    dev = DropOnce({"/K/A": "000000aa", "/K/B": "000000bb"})
+    with pytest.raises(Exception, match="couldn't be set aside"):
+        run_sync(dev, rows, tmp_path / "log.csv", used, do_delete=False, out=lambda m: None)
+    run_sync(dev, rows, tmp_path / "log.csv", used, do_delete=False, out=lambda m: None)
+    assert dev.files == {"/K/A": "000000bb", "/K/B": "000000aa"}

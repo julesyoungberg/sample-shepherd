@@ -280,3 +280,29 @@ def test_tagged_and_moved_files_are_renamed_and_moved_on_the_device(run, world, 
     assert sorted(p.name for p in (drive / "01_KICKS" / "hard").iterdir()) == ["BD 01_F#", "OLD KICK", "USED KICK"]
     assert sorted(p.name for p in (drive / "01_KICKS" / "soft").iterdir()) == ["BD 02"]
     assert not any(c.startswith("elektron:sample:ul") and "BD 0" in c for c in calls(fake_device))
+
+
+
+def test_a_path_another_sample_took_gets_that_sample_and_the_old_file_moves_on(run, world, fake_device, tmp_path):
+    w, drive = tmp_path / "work", fake_device / "drive"
+    hard = world / "01_KICKS" / "hard"
+    (world / "01_KICKS" / "soft" / "BD 02.wav").unlink()  # one BD 02 in the export, or no name says which
+    (hard / "BD 01.wav").rename(hard / "BD 02.wav")       # the old BD 01 is BD 02 now
+    make_wav(hard / "BD 01.wav", level=900)               # and a new sample took BD 01
+    (drive / "01_KICKS" / "hard" / "BD 01").write_bytes((hard / "BD 02.wav").read_bytes())
+    for m, names in (("old", ("hard/BD 01.wav",)), ("new", ("hard/BD 02.wav", "hard/BD 01.wav"))):
+        (tmp_path / m).mkdir()
+        entries = ", ".join('{"src": "pack/%d.wav", "out": "%s"}' % (i, n) for i, n in enumerate(names))
+        (tmp_path / m / "manifest.json").write_text('{"categories": {"01_KICKS": {"entries": [%s]}}}' % entries)
+    run("device", "listing", "--out", str(w / "listing.csv"))
+    run("projects", "backup", "--out", str(w / "backups"))
+    run("projects", "used", "--backups", str(w / "backups"), "--out", str(w / "used.csv"))
+    code, out = run("plan", "--listing", str(w / "listing.csv"), "--used", str(w / "used.csv"),
+                    "--export", str(world), "--folders", "01_KICKS", "--out", str(w / "plan.csv"),
+                    "--masters", str(tmp_path / "old"), str(tmp_path / "new"))
+    assert code == 0, out
+    code, out = run("sync", "--plan", str(w / "plan.csv"), "--used", str(w / "used.csv"))
+    assert code == 0, out
+    assert (drive / "01_KICKS" / "hard" / "BD 02").read_bytes() == (hard / "BD 02.wav").read_bytes()
+    assert (drive / "01_KICKS" / "hard" / "BD 01").read_bytes() == (hard / "BD 01.wav").read_bytes()
+    assert not (drive / "01_KICKS" / "hard" / "BD 01_old").exists()
