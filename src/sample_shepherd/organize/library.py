@@ -181,10 +181,11 @@ def _eta(t0: float, read: int, to_read: int) -> int | None:
 
 def index(root: Path, db: Path, changes: Changes | None = None,
           ratings: dict[str, str] | None = None, tags: dict[str, set[str]] | None = None,
+          keep_genres: bool = False,
           progress=lambda done, total, read, eta_s: None, stop=lambda: False) -> dict[str, int]:
     """Bring the index at `db` up to date with the library at `root`. Returns counts.
     `ratings` (from `load_ratings`) replaces every row's rating, and `tags` (path -> tags) every
-    row's tags; without them they're kept.
+    row's tags (but the `genre:` ones when `keep_genres`); without them they're kept.
     `progress` is called after each file read with files done and to read, bytes read, and
     the estimated seconds left (None until something is read). When `stop()` turns true it
     raises StopRequested between files, after saving what it read and dropping files that
@@ -235,8 +236,10 @@ def index(root: Path, db: Path, changes: Changes | None = None,
                     con.execute("UPDATE samples SET rating = NULL")
                     con.executemany("UPDATE samples SET rating = ? WHERE path = ?", [(v, p) for p, v in ratings.items()])
                 if tags is not None:
-                    con.execute("DELETE FROM tags")
-                    con.executemany("INSERT INTO tags SELECT path, ? FROM samples WHERE path = ?",
+                    # Without genres (keep_genres), the genre tags of an earlier run stay: the
+                    # app's Index button re-indexes without a genres file.
+                    con.execute("DELETE FROM tags" + (" WHERE tag NOT LIKE 'genre:%'" if keep_genres else ""))
+                    con.executemany("INSERT OR IGNORE INTO tags SELECT path, ? FROM samples WHERE path = ?",
                                     [(t, p) for p, ts in tags.items() for t in ts])
     finally:
         con.close()

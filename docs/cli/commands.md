@@ -143,8 +143,11 @@ separate program with the environment from `[fourier] env`.
   `genre:` tags too: the file (start from
   [`examples/genres.toml`](../../examples/genres.toml)) gives each genre keywords to find at
   the start of a word in pack names (`amen` finds "Amen Breaks", not "Flamenco"), and a
-  `[packs]` list for packs whose name doesn't say. Sub-genres are just more genres. Tags are
-  rebuilt on every run of a master.
+  `[packs]` list for packs whose name doesn't say; a `[packs]` name that's no pack in the
+  manifest gets a warning. Sub-genres are just more genres. Tags are rebuilt on every run of
+  a master, except that a run without `--genres` keeps the genre tags already there (the
+  app's Index button runs without it). Tags match the master's `CATEGORY/...` layout; the
+  "N tagged" count shows if a master's files didn't match.
 - `--dry-run` prints how many files it would add, update and remove, how many are rated
   and tagged, and how much it would read to hash them, and writes nothing.
 - `library ls` prints every indexed sample, one per line, sorted by path: path, category,

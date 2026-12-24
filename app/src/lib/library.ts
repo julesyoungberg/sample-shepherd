@@ -79,20 +79,20 @@ export function hasTag(s: SampleRow, wanted: string): boolean {
 
 // Samples that match every filter that's set. `folder` includes its subfolders; `text`
 // matches the path, case-insensitively; `channels` is 'mono' or 'stereo'; `rating` is a
-// verdict or 'unrated'; `tags` is a comma-separated list the sample must have all of.
-export type Filters = { text?: string; folder?: string; category?: string; channels?: '' | 'mono' | 'stereo'; rating?: string; tags?: string };
+// verdict or 'unrated'; `tags` are tags the sample must have all of (a list, since tag names
+// can hold commas: pack folders do).
+export type Filters = { text?: string; folder?: string; category?: string; channels?: '' | 'mono' | 'stereo'; rating?: string; tags?: string[] };
 
 export function filterSamples(
   samples: SampleRow[],
-  { text = '', folder = '', category = '', channels = '', rating = '', tags = '' }: Filters = {}
+  { text = '', folder = '', category = '', channels = '', rating = '', tags = [] }: Filters = {}
 ): SampleRow[] {
   const needle = text.trim().toLowerCase();
-  const wanted = tags.split(',').map((t) => t.trim()).filter(Boolean);
   return samples.filter(
     (s) =>
       (!folder || s.folder === folder || s.folder.startsWith(folder + '/')) &&
       (!needle || s.path.toLowerCase().includes(needle)) &&
-      wanted.every((t) => hasTag(s, t)) &&
+      tags.every((t) => hasTag(s, t)) &&
       (!category || s.category === category) &&
       (!channels || (channels === 'mono' ? s.channels === 1 : (s.channels ?? 0) >= 2)) &&
       (!rating || (s.rating ?? 'unrated') === rating)

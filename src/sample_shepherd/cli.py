@@ -834,9 +834,13 @@ def _library_tags(root: Path, genres_file: str | None) -> dict[str, set[str]] | 
     try:
         manifest.load(man_path)    # checks its shape
         genres = tags.load_genres(Path(genres_file).expanduser()) if genres_file else None
-        return tags.from_manifest(json.loads(man_path.read_text(encoding="utf-8")), genres)
+        man = json.loads(man_path.read_text(encoding="utf-8"))
     except ValueError as e:
         raise UserError(str(e)) from None
+    if genres:
+        for pack in sorted(set(genres.packs) - tags.packs(man)):
+            _err(f"warning: [packs] {pack!r} isn't a pack in {man_path}; check the spelling")
+    return tags.from_manifest(man, genres)
 
 
 def cmd_library_index(cfg, a) -> int:
@@ -864,7 +868,7 @@ def cmd_library_index(cfg, a) -> int:
         a.events.emit("progress", done=done, total=total, bytes=read, eta_s=eta_s)
 
     stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
-    c = library.index(root, db, ch, ratings, tags, progress, stop)
+    c = library.index(root, db, ch, ratings, tags, not a.genres, progress, stop)
     a.events.summary.update(c)
     for s in ch.skipped:
         _err(f"skipped {s}")

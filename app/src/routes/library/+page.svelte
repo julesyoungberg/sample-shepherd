@@ -47,7 +47,13 @@
     indexing = stopping = false;
   }
 
-  let filters: Required<Filters> = $state({ text: page.url.searchParams.get('q') ?? '', folder: '', category: '', channels: '', rating: '', tags: '' });
+  let filters: Required<Filters> = $state({ text: page.url.searchParams.get('q') ?? '', folder: '', category: '', channels: '', rating: '', tags: [] });
+  let tagDraft = $state('');
+  function addTag() {
+    const t = tagDraft.trim();
+    if (t && !filters.tags.includes(t)) filters.tags = [...filters.tags, t];
+    tagDraft = '';
+  }
   // Every tag in the library, for the Tags field's suggestions.
   let tagOptions = $derived([...new Set(samples.flatMap((s) => s.tags))].sort());
   let shown = $derived(filterSamples(samples, filters));
@@ -158,8 +164,14 @@
       <option value="">Any rating</option>
       {#each ratingOptions as r}<option value={r}>{r}</option>{/each}
     </select>
-    <input class="field" type="search" list="library-tags" placeholder="Tags, comma-separated" aria-label="Tags" bind:value={filters.tags} />
-    <datalist id="library-tags">{#each tagOptions as t}<option value={t}></option>{/each}</datalist>
+    <form class="flex flex-wrap items-center gap-1" onsubmit={(e) => { e.preventDefault(); addTag(); }}>
+      <input class="field" type="search" list="library-tags" placeholder="Add a tag" aria-label="Tags" bind:value={tagDraft} />
+      <datalist id="library-tags">{#each tagOptions as t}<option value={t}></option>{/each}</datalist>
+      {#each filters.tags as t}
+        <button type="button" class="border border-rule px-1 font-mono text-xs hover:bg-panel" aria-label="Remove tag {t}"
+          onclick={() => (filters.tags = filters.tags.filter((x) => x !== t))}>{t} ×</button>
+      {/each}
+    </form>
     <p class="label ml-auto" aria-live="polite">{shown.length} of {samples.length} samples</p>
     {#if data.error}<p class="basis-full text-sm text-signal" role="alert">{data.error}</p>{/if}
     {#if inDesktopApp()}
@@ -268,7 +280,7 @@
         <dd class="flex flex-wrap gap-1">
           {#each selected.tags as t}
             <button class="border border-rule px-1 hover:bg-panel" title="Show samples with this tag"
-              onclick={() => (filters.tags = [filters.tags, t].filter(Boolean).join(', '))}>{t}</button>
+              onclick={() => { if (!filters.tags.includes(t)) filters.tags = [...filters.tags, t]; }}>{t}</button>
           {:else}-{/each}
         </dd>
       </dl>

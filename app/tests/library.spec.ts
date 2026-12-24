@@ -29,12 +29,15 @@ test('filters narrow the table and combine', async ({ page }) => {
 test('tags filter the table, and a tag in the inspector adds itself to the filter', async ({ page }) => {
   await page.goto('/library');
   await page.getByLabel('Tags').fill('deep dubstep');
+  await page.getByLabel('Tags').press('Enter');
   await expect(rows(page)).toHaveCount(1);
-  await page.getByLabel('Tags').fill('pack:demo bass pack');
+  await page.getByRole('button', { name: 'Remove tag deep dubstep' }).click();
+  await page.getByLabel('Tags').fill('pack:demo, bass pack'); // tags can hold commas
+  await page.getByLabel('Tags').press('Enter');
   await expect(rows(page)).toHaveCount(2);
   await rows(page).filter({ hasText: 'SUB_DRONE_C.wav' }).getByRole('button').click();
   await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'sound:dark' }).click();
-  await expect(page.getByLabel('Tags')).toHaveValue('pack:demo bass pack, sound:dark');
+  await expect(page.getByRole('button', { name: 'Remove tag sound:dark' })).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
 });
 

@@ -71,3 +71,14 @@ def test_genres_need_a_master(tmp_path, capsys):
     code = cli.main(["library", "index", str(tmp_path / "lib"), "--db", str(tmp_path / "i.sqlite"),
                      "--genres", str(tmp_path / "g.toml")])
     assert code == 2 and "no manifest.json" in capsys.readouterr().err
+
+
+def test_reindexing_without_genres_keeps_genre_tags_and_a_misspelled_pack_is_warned(tmp_path, capsys):
+    """The app's Index button runs `library index` without --genres; that mustn't wipe genres."""
+    master = make_master(tmp_path / "master", [("KICKS", "f/k1.wav", "UK Garage", [], "f")])
+    (tmp_path / "g.toml").write_text(GENRES.replace('"Artist Pack"', '"Artst Pack"'))
+    db = tmp_path / "lib.sqlite"
+    assert cli.main(["library", "index", str(master), "--db", str(db), "--genres", str(tmp_path / "g.toml")]) == 0
+    assert "[packs] 'Artst Pack' isn't a pack" in capsys.readouterr().err
+    assert cli.main(["library", "index", str(master), "--db", str(db)]) == 0
+    assert [r["tags"] for r in library.samples(db)] == [["ableton:kick", "genre:UKG", "pack:UK Garage", "sound:f"]]

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sample_shepherd.organize.library import category_of
-from sample_shepherd.organize.tags import NAME_MAX
+from sample_shepherd.export.check import ELEKTRON_NAME_MAX as NAME_MAX
 from sample_shepherd.util import AUDIO, write_csv
 
 # (name in the file, category, words the render path must contain, how many). 16 in all, one

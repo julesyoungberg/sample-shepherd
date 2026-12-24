@@ -25,8 +25,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-# Elektron devices keep names to 32 characters, and a genre names a kit's device folder.
-NAME_MAX = 32
+from sample_shepherd.export.check import ELEKTRON_NAME_MAX as NAME_MAX   # a genre names a kit's device folder
+
 _WORD_START = re.compile(r"(?<=[^A-Za-z0-9])[A-Za-z0-9]|(?<=[a-z])[A-Z]")
 # shortcut: family names split on "-", so only these two-word descriptors stay whole; add to it
 # when another one reads wrong apart.
@@ -93,8 +93,16 @@ def _sound_words(family: str) -> list[str]:
     return out
 
 
+def packs(man: dict) -> set[str]:
+    """Every source pack a master's manifest names."""
+    return {e["src"].split("/", 1)[0] for c in man["categories"].values() for e in (c or {}).get("entries") or []
+            if isinstance(e, dict) and e.get("src")}
+
+
 def from_manifest(man: dict, genres: Genres | None = None) -> dict[str, set[str]]:
-    """{path in the master (CATEGORY/out): its tags} for each entry of a master's manifest."""
+    """{path in the master (CATEGORY/out): its tags} for each entry of a master's manifest.
+    shortcut: keyed by Fourier's master layout, CATEGORY/out; a master laid out otherwise gets
+    no tags, which the index's "N tagged" count shows."""
     out: dict[str, set[str]] = {}
     for cat, c in man["categories"].items():
         for e in (c or {}).get("entries") or []:
