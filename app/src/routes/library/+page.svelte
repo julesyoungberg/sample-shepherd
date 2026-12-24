@@ -47,7 +47,9 @@
     indexing = stopping = false;
   }
 
-  let filters: Required<Filters> = $state({ text: page.url.searchParams.get('q') ?? '', folder: '', category: '', channels: '', rating: '' });
+  let filters: Required<Filters> = $state({ text: page.url.searchParams.get('q') ?? '', folder: '', category: '', channels: '', rating: '', tags: '' });
+  // Every tag in the library, for the Tags field's suggestions.
+  let tagOptions = $derived([...new Set(samples.flatMap((s) => s.tags))].sort());
   let shown = $derived(filterSamples(samples, filters));
 
   let root = $derived(libraryRoot(data.text));
@@ -156,6 +158,8 @@
       <option value="">Any rating</option>
       {#each ratingOptions as r}<option value={r}>{r}</option>{/each}
     </select>
+    <input class="field" type="search" list="library-tags" placeholder="Tags, comma-separated" aria-label="Tags" bind:value={filters.tags} />
+    <datalist id="library-tags">{#each tagOptions as t}<option value={t}></option>{/each}</datalist>
     <p class="label ml-auto" aria-live="polite">{shown.length} of {samples.length} samples</p>
     {#if data.error}<p class="basis-full text-sm text-signal" role="alert">{data.error}</p>{/if}
     {#if inDesktopApp()}
@@ -260,6 +264,13 @@
         <dt class="label">Channels</dt><dd>{selected.channels ?? '-'}</dd>
         <dt class="label">Rating</dt><dd>{selected.rating ?? '-'}</dd>
         <dt class="label">Size</dt><dd>{formatSize(selected.size)}</dd>
+        <dt class="label">Tags</dt>
+        <dd class="flex flex-wrap gap-1">
+          {#each selected.tags as t}
+            <button class="border border-rule px-1 hover:bg-panel" title="Show samples with this tag"
+              onclick={() => (filters.tags = [filters.tags, t].filter(Boolean).join(', '))}>{t}</button>
+          {:else}-{/each}
+        </dd>
       </dl>
     {:else}
       <p class="label">Pick a sample to see it here.</p>
