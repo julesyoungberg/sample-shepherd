@@ -72,10 +72,10 @@ test('in the desktop window, Choose fills each field from the native picker', as
   });
   await page.goto('/plan');
   await page.getByRole('button', { name: 'Choose export folder' }).click();
-  await expect(page.getByLabel('Export folder')).toHaveValue('/exports/picked');
-  await page.getByLabel('Used samples CSV').fill('/backups/old.csv');
+  await expect(page.getByRole('textbox', { name: 'Export folder' })).toHaveValue('/exports/picked');
+  await page.getByRole('textbox', { name: 'Used samples CSV' }).fill('/backups/old.csv');
   await page.getByRole('button', { name: 'Choose used samples CSV' }).click();
-  await expect(page.getByLabel('Used samples CSV')).toHaveValue('/backups/picked.csv');
+  await expect(page.getByRole('textbox', { name: 'Used samples CSV' })).toHaveValue('/backups/picked.csv');
   // The second picker opens where the field already pointed, and only offers CSVs.
   expect(await page.evaluate(() => (globalThis as unknown as { asked: unknown[] }).asked)).toEqual([
     { directory: true, title: 'Choose the export folder' },
@@ -88,9 +88,9 @@ test('a cancelled picker leaves the typed path, and a browser has no Choose butt
   await expect(page.getByRole('button', { name: /^Choose/ })).toHaveCount(0);
   await page.addInitScript(() => Object.assign(globalThis, { __TAURI__: { dialog: { open: async () => null } } }));
   await page.reload();
-  await page.getByLabel('Export folder').fill('/exports/typed');
+  await page.getByRole('textbox', { name: 'Export folder' }).fill('/exports/typed');
   await page.getByRole('button', { name: 'Choose export folder' }).click();
-  await expect(page.getByLabel('Export folder')).toHaveValue('/exports/typed');
+  await expect(page.getByRole('textbox', { name: 'Export folder' })).toHaveValue('/exports/typed');
 });
 
 // In the desktop window: a mocked shell whose `plan` answers with a small plan (an upload, a
