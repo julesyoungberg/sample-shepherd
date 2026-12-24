@@ -228,10 +228,17 @@ the device.
 - **Rename** a device file in place, instead of uploading its new name, when the export's
   name is the device name plus a tag at the end (`BD_03` becomes `BD_03_F#`, `Loop_07`
   becomes `Loop_07_124_Dm`). A tag is a note or key (`F#`, `Dm`), a tempo (60 to 249), or
-  a tempo then a key. Both files must be in the same folder, about the same size (within
-  2%), and match one to one. Renames need `--used`: a file a project uses is never renamed,
-  since the project would lose it. Its new name becomes an `excluded-upload` row instead,
-  so there's no duplicate.
+  a tempo then a key. Renames need `--masters OLD NEW`: the master the device's files came
+  from and the one the export came from (each a folder or its `manifest.json`). A file is
+  renamed only when both manifests say it's the same sample under the old and new name,
+  since same-length loops have the same size and a folder's numbers can shift. Both files
+  must also be in the same folder and about the same size (within 2%). Without `--masters`,
+  a new name is an upload.
+  Renames also need `--used`: a file a project uses is never renamed, since the project
+  would lose it. Its new name becomes an `excluded-upload` row instead, so there's no
+  duplicate.
+  A name that Fourier cut in the middle to fit 32 characters no longer starts with the old
+  name, so it's an upload too.
 - **Delete candidates** come only from what you ask for: `--prune` (device files inside the
   synced folders that the export doesn't have), and `--replace CSV` (a list of device paths,
   for example from your own matching). Without either, the plan only uploads.

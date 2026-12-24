@@ -684,9 +684,17 @@ def cmd_plan(cfg, a) -> int:
     from sample_shepherd.sync import listing, plan, projects
     used = projects.load_used(Path(a.used).expanduser()) if a.used else None
     replace = plan.load_replace(Path(a.replace)) if a.replace else None
+    renamed = None
+    if a.masters:
+        from sample_shepherd.organize import manifest
+        try:
+            (old, _), (new, _) = (manifest.load(Path(p).expanduser()) for p in a.masters)
+        except ValueError as e:
+            raise UserError(str(e)) from None
+        renamed = manifest.renames(old, new)
     try:
         rows = plan.make_plan(listing.load(Path(a.listing)), used, Path(a.export).expanduser() if a.export else None,
-                              a.folders, a.dest, a.prune, replace, cfg.protected)
+                              a.folders, a.dest, a.prune, replace, cfg.protected, renamed)
     except plan.PlanError as e:
         raise UserError(str(e)) from None
     rows = plan.ordered(rows)
@@ -1118,6 +1126,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dest", default="/", help="device folder to sync into (default /)")
     p.add_argument("--prune", action="store_true", help="delete device files in the synced folders that the export doesn't have")
     p.add_argument("--replace", help="CSV of device paths to delete once replaced (path or '+Drive path' column)")
+    p.add_argument("--masters", nargs=2, metavar=("OLD", "NEW"),
+                   help="the masters (or their manifest.json) the device's files and the export came from: "
+                        "rename a device file whose name gained a tag, when both name the same sample")
     p.add_argument("--out", required=True, help="plan CSV to write")
 
     p = add(sub, "plan-edit", cmd_plan_edit,

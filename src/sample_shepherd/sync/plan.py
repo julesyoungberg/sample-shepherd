@@ -11,7 +11,9 @@ Rules:
   project-usage list at all.
 - Rename instead of uploading again when an export file is a device file whose name only
   gained a tag at its end (Fourier's note, key or loop tempo: "BD_03" -> "BD_03_F#") in the
-  same folder, at the same size. A sample a project uses keeps its old name, and its tagged
+  same folder, at the same size, and the old and new masters' manifests say it's the same
+  sample under both names. Names and sizes alone can't tell two same-length loops apart once
+  a folder's numbering shifts. Without the manifests' word, it's an upload. A sample a project uses keeps its old name, and its tagged
   copy isn't uploaded (excluded-upload), so the device never holds both.
 
 A row's id is its number in the plan CSV, counting from 1 after the header. Editing a plan
@@ -118,7 +120,10 @@ def export_files(render: Path, folders: list[str] | None) -> list[tuple[Path, st
 
 def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path | None = None,
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
-              replace: list[str] | None = None, protected: list[str] = ()) -> list[PlanRow]:
+              replace: list[str] | None = None, protected: list[str] = (),
+              renamed: dict[str, str] | None = None) -> list[PlanRow]:
+    """`renamed` is old file name -> new file name, lowercase, from the masters' manifests
+    (organize.manifest.renames). Only those pairs can be renames."""
     on_device = {norm(r.path): r for r in listing}
     exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
@@ -137,8 +142,8 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
             else:
                 rows.append(PlanRow("upload", dpath, str(local), size))
 
-    if used:
-        _renames(rows, listing, Guard(used, protected), export_paths)
+    if used and renamed:
+        _renames(rows, listing, Guard(used, protected), export_paths, renamed)
 
     candidates: dict[str, str] = {}
     if prune:
@@ -177,29 +182,27 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
     return rows
 
 
-def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_paths: set[str]) -> None:
+def _renames(rows: list[PlanRow], listing: list[Listed], guard: Guard, export_paths: set[str],
+             renamed: dict[str, str]) -> None:
     """Turn an upload into a rename of the device file it only adds a tag to (module rules).
-    One old file for one new name, or neither: an ambiguous match stays an upload."""
+    `renamed` pairs each name with one other, so only case twins on the device can make a
+    match ambiguous, and then it stays an upload."""
     by_folder: dict[str, list[Listed]] = collections.defaultdict(list)
     for r in listing:
         if norm(r.path) not in export_paths:          # a file the export still wants keeps its name
             by_folder[norm(r.path).rpartition("/")[0]].append(r)
-    found: dict[int, Listed] = {}
     for i, row in enumerate(rows):
         if row.action != "upload":
             continue
         folder = norm(row.device_path).rpartition("/")[0]
         name = row.device_path.rpartition("/")[2]
         olds = [r for r in by_folder.get(folder, [])
-                if name.lower().startswith(n := r.path.rpartition("/")[2].lower()) and TAG.fullmatch(name[len(n):])
+                if renamed.get(n := r.path.rpartition("/")[2].lower()) == name.lower()
+                and name.lower().startswith(n) and TAG.fullmatch(name[len(n):])
                 and r.size and row.size and abs(r.size - row.size) <= SIZE_SLACK * row.size]
-        if len(olds) == 1:
-            found[i] = olds[0]
-    claimed = collections.Counter(id(r) for r in found.values())
-    for i, old in found.items():
-        if claimed[id(old)] > 1:
+        if len(olds) != 1:
             continue
-        row = rows[i]
+        old = olds[0]
         no = guard.refusal(old.path, old.hash)
         if no:
             row.action, row.reason = EXCLUDED + "upload", f"on the device as {old.path}, kept: {no}"

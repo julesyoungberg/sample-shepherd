@@ -106,6 +106,8 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                 if new in present or old not in present:
                     why = "skipped-exists" if new in present else "skipped-missing"
                     log.write("rename", r.device_path, r.to, r.size or "", "", why)
+                    if why == "skipped-missing":
+                        out(f"skipped rename {r.device_path}: it's gone from the device; the next plan uploads {r.to}")
                     stats["skipped"] += 1
                     continue
                 device.rename(r.device_path, r.to)

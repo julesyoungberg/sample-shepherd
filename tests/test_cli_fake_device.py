@@ -261,11 +261,16 @@ def test_a_tagged_name_renames_the_file_on_the_device(run, world, fake_device, t
     old = world / "01_KICKS" / "hard" / "BD 01.wav"
     (drive / "01_KICKS" / "hard" / "BD 01").write_bytes(old.read_bytes())
     old.rename(old.with_name("BD 01_F#.wav"))
+    for m, name in (("old", "BD 01.wav"), ("new", "BD 01_F#.wav")):
+        (tmp_path / m).mkdir()
+        (tmp_path / m / "manifest.json").write_text(
+            '{"categories": {"01_KICKS": {"entries": [{"src": "pack/bd.wav", "out": "hard/%s"}]}}}' % name)
     run("device", "listing", "--out", str(w / "listing.csv"))
     run("projects", "backup", "--out", str(w / "backups"))
     run("projects", "used", "--backups", str(w / "backups"), "--out", str(w / "used.csv"))
     code, out = run("plan", "--listing", str(w / "listing.csv"), "--used", str(w / "used.csv"),
-                    "--export", str(world), "--folders", "01_KICKS", "--out", str(w / "plan.csv"))
+                    "--export", str(world), "--folders", "01_KICKS", "--out", str(w / "plan.csv"),
+                    "--masters", str(tmp_path / "old"), str(tmp_path / "new" / "manifest.json"))
     assert code == 0 and "rename 1 files in place" in out, out
     code, out = run("sync", "--plan", str(w / "plan.csv"))
     assert code == 2 and "renaming needs --used" in out
