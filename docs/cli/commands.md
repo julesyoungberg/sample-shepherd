@@ -293,8 +293,9 @@ Carries out a plan on the device.
   logged and skipped, and don't change the exit code. `--no-delete` runs only the uploads.
 - **Renames need `--used`** and are checked again like deletes. A rename never replaces a
   file already at the new path, and is skipped if the old file is gone. A missing target
-  folder is created. The first rename is checked on the device (at the new path, gone from
-  the old) before any other runs; if that check or that rename fails, `sync` stops.
+  folder is created. The first rename within a folder and the first move to another folder
+  are each checked on the device (at the new path, gone from the old); if that check or that
+  rename fails, `sync` stops.
 - **Resumable.** Each step is logged to `<plan>-log.csv` (or `--log`). Stop it any time
   (Ctrl-C, a dropped cable) and run the same command again: it skips what the log lists as
   done. After 20 failed steps it stops; fix the cause and rerun.

@@ -132,23 +132,26 @@ def test_renames_are_rechecked_and_never_overwrite(tmp_path):
         run_sync(dev, rows, tmp_path / "log2.csv", None, do_delete=False, out=lambda m: None)
 
 
-class SilentDevice(RenamingDevice):
-    """Says a rename worked but leaves the file where it was."""
+class SilentMoveDevice(RenamingDevice):
+    """Renames within a folder, but says a move to another folder worked and leaves the file."""
     def rename(self, old, new):
-        pass
+        if old.rpartition("/")[0] == new.rpartition("/")[0]:
+            super().rename(old, new)
 
 
-def test_a_move_to_another_folder_runs_and_the_first_rename_is_checked_on_the_device(tmp_path):
-    rows = [PlanRow("rename", "/VOX/a/Vox_01", hash="00000001", to="/VOX/new/Vox_01"),
-            PlanRow("rename", "/VOX/a/Vox_02", hash="00000002", to="/VOX/a/Vox_02_C")]
+def test_a_move_to_another_folder_runs_and_the_first_move_is_checked_on_the_device(tmp_path):
+    rows = [PlanRow("rename", "/VOX/a/Vox_02", hash="00000002", to="/VOX/a/Vox_02_C"),
+            PlanRow("rename", "/VOX/a/Vox_01", hash="00000001", to="/VOX/new/Vox_01")]
     files = {"/VOX/a/Vox_01": "00000001", "/VOX/a/Vox_02": "00000002", "/VOX/a/keep": "00000003"}
     used = [UsedSample("/elsewhere/x", 100, "00000009")]
     dev = RenamingDevice(files)
     stats = run_sync(dev, rows, tmp_path / "log.csv", used, do_delete=False, out=lambda m: None)
     assert stats["renamed"] == 2 and set(dev.files) == {"/VOX/new/Vox_01", "/VOX/a/Vox_02_C", "/VOX/a/keep"}
 
-    dev = SilentDevice(files)
+    # the same-folder rename comes first and works; the move after it is still checked
+    dev = SilentMoveDevice(files)
+    rows.append(PlanRow("rename", "/VOX/a/keep", hash="00000003", to="/VOX/new/keep"))
     with pytest.raises(Exception, match="stopping before any other rename"):
         run_sync(dev, rows, tmp_path / "log2.csv", used, do_delete=False, out=lambda m: None)
-    assert set(dev.files) == set(files)
-    assert [r["result"] for r in read_csv(tmp_path / "log2.csv")] == ["FAILED the device doesn't show the move"]
+    assert set(dev.files) == {"/VOX/a/Vox_01", "/VOX/a/Vox_02_C", "/VOX/a/keep"}
+    assert [r["result"] for r in read_csv(tmp_path / "log2.csv")] == ["ok", "FAILED the device doesn't show the move"]
