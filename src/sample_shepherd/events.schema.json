@@ -123,6 +123,22 @@
           }
         },
         {
+          "if": {"properties": {"kind": {"const": "wanted"}}},
+          "then": {
+            "description": "shopping-list: one playlist track, in the playlist's order",
+            "properties": {
+              "artist": {"type": "string", "description": "every artist Spotify credits, joined with commas"},
+              "title": {"type": "string"},
+              "status": {"enum": ["split", "inbox", "to-buy"], "description": "split: ingest has filed its stems. inbox: bought, not split yet"},
+              "path": {"type": ["string", "null"], "description": "the track folder (split) or the file (inbox); null when to-buy"},
+              "spotify": {"type": ["string", "null"], "description": "its Spotify page; null for a local file"},
+              "bandcamp": {"type": ["string", "null"], "description": "a search page; null unless to-buy"},
+              "qobuz": {"type": ["string", "null"], "description": "a search page; null unless to-buy"}
+            },
+            "required": ["artist", "title", "status", "path", "spotify", "bandcamp", "qobuz"]
+          }
+        },
+        {
           "if": {"properties": {"kind": {"const": "change"}}},
           "then": {
             "description": "organize diff: one sample a build moved, added or removed, in src order",

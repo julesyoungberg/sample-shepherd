@@ -53,6 +53,8 @@ the folder you run the command in.
 | `[ingest] drop_below_db` | `-50` | A stem or loop whose peak is under this (dBFS) counts as silent and is dropped. |
 | `[ingest] min_confidence` | `0.8` | An AcoustID match scoring under this is flagged, not used. |
 | `[ingest] fpcalc` | `"fpcalc"` | Chromaprint's fingerprint tool: a name on `PATH`, or a path. |
+| `[ingest] playlist` | none | The Spotify playlist [`shopping-list`](ingest.md#shopping-list) checks: its share link. |
+| `[ingest] spotify_client_id` | none | The Client ID of your own Spotify app, which `shopping-list` signs in with. Not a secret. |
 
 ## Flags override the file
 

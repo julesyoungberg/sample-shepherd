@@ -1,6 +1,7 @@
 """The sample-shepherd command line.
 
   sample-shepherd ingest     purchased tracks -> stems and loops for a Fourier build of their own
+  sample-shepherd shopping-list  a playlist's tracks: split, in the inbox, or still to buy
   sample-shepherd organize   doctor | build | diff | patches | install-fourier
   sample-shepherd export     profiles | render | check
   sample-shepherd library    index
@@ -70,6 +71,7 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
     _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
          f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
+    _out(f"                 playlist {ing.playlist or '(none)'}, spotify_client_id {ing.spotify_client_id or '(none)'}")
     # the app's Settings screen shows these; fourier env stays out, as it can hold tokens
     a.events.summary.update(config_file=str(cfg.path) if cfg.path else None, work_dir=str(cfg.work_dir),
                             elektroid_cli=cfg.elektroid_cli, fourier=cfg.fourier_command,
@@ -209,6 +211,41 @@ def cmd_ingest(cfg, a) -> int:
     a.events.summary.update(done=done, failed=failed)
     _out(f"done: {done} ingested, {failed} failed. Rerun to retry; finished stages are kept.")
     return 1 if failed else 0
+
+
+def cmd_shopping_list(cfg, a) -> int:
+    from sample_shepherd.ingest import shopping, spotify
+    ing = cfg.ingest
+    missing = [k for k in ("playlist", "spotify_client_id", "inbox", "stems_dir") if not getattr(ing, k)]
+    if missing:
+        raise UserError(f"set {', '.join(missing)} under [ingest] in the config (docs/cli/ingest.md, \"Shopping list\")")
+    playlist = spotify.playlist_id(ing.playlist)
+    # before the sign-in, so a wrong folder fails without opening the browser
+    inbox = shopping.inbox_tracks(ing.inbox)
+    split, damaged = shopping.split_tracks(ing.stems_dir)
+    tracks, left_out = spotify.tracks(playlist, spotify.sign_in(ing.spotify_client_id))
+    warnings = [f"can't read {p}, so its track may show as in the inbox or still to buy" for p in damaged]
+    if left_out:
+        warnings.append(f"playlist items left out because they aren't tracks (podcast episodes, or songs "
+                        f"Spotify removed): {left_out}")
+    for msg in warnings:
+        a.events.emit("warn", msg=msg)
+        _err(f"warning: {msg}")
+    rows = shopping.rows(tracks, split, inbox)
+    for r in rows:
+        a.events.emit("row", kind="wanted", **r)
+    counts = {s: sum(r["status"] == s for r in rows) for s in shopping.STATUSES}
+    a.events.summary.update(counts, tracks=len(rows))
+    _out(f"{len(rows)} tracks: {counts['split']} split, {counts['inbox']} in the inbox, {counts['to-buy']} to buy")
+    for heading, status in (("To buy", "to-buy"), ("In the inbox", "inbox"), ("Split", "split")):
+        group = [r for r in rows if r["status"] == status]
+        if group:
+            _out(f"\n{heading}")
+        for r in group:
+            _out(f"  {r['artist']} - {r['title']}")
+            for line in ([r["bandcamp"], r["qobuz"]] if status == "to-buy" else [r["path"]]):
+                _out(f"      {line}")
+    return 0
 
 
 # ----------------------------------------------------------------------------- organize
@@ -850,6 +887,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(sub, "ingest", cmd_ingest,
             "purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable)", dry=True)
     p.add_argument("paths", nargs="*", help="files or folders to ingest, only read (default: [ingest] inbox)")
+
+    add(sub, "shopping-list", cmd_shopping_list,
+        "which tracks of the [ingest] playlist (Spotify) are split, in the inbox, or still to buy, with store links")
 
     o = sub.add_parser("organize", help="curate a library with Fourier Samples").add_subparsers(dest="sub", required=True)
     add(o, "doctor", cmd_organize_doctor, "check that Fourier is installed and configured")

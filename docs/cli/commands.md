@@ -11,6 +11,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `config show` / `config init` | Settings in effect / write a starter config | `init`: the config file (never overwrites) |
 | `tools` | Which helper tools (`elektroid-cli`, `fourier`) are installed, and what each is needed for | nothing |
 | `ingest [PATH...]` | Purchased tracks to tagged stems and loops ([guide](ingest.md)) | `[ingest] stems_dir`; never the sources |
+| `shopping-list` | Which tracks of a Spotify playlist are split, in the inbox, or still to buy, with store search links ([guide](ingest.md#shopping-list)) | nothing |
 | `organize doctor` | Is Fourier installed and configured? | nothing |
 | `organize build` | Runs `fourier build` (`--stems`: the ingested loops, into their own master) | Fourier's outputs |
 | `organize diff OLD NEW` | What a build changed, from two masters' `manifest.json` | nothing |
@@ -299,6 +300,10 @@ This is how the desktop app runs the CLI. The shapes are in
   - `device info`: one `"kind": "storage"` row per storage (`+Drive`, `RAM`) with `name`,
     and `size`, `used` and `free` in bytes. None if the device doesn't report them.
   - `export check` and `library ls`: see their sections above.
+  - `shopping-list`: one `"kind": "wanted"` row per playlist track, in the playlist's order, with
+    `artist`, `title`, `status` (`split`, `inbox` or `to-buy`), `path` (the track folder or the
+    inbox file), and the `spotify`, `bandcamp` and `qobuz` links. The `result` summary has a
+    count per status and `tracks`.
   - `organize diff`: one `"kind": "change"` row per sample that changed, in `src` order,
     with `change` (`moved`, `added` or `removed`), `src` (its path under the source root)
     and `before` and `after` (`CATEGORY/path` in each master, `null` where it's absent).
