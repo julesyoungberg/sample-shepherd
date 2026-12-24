@@ -47,6 +47,12 @@ Purchased tracks -> tagged stems and loops in [ingest] stems_dir (resumable).
 | `--dry-run` | show what would happen; change nothing |
 | `paths ...` | files or folders to ingest, only read (default: [ingest] inbox) |
 
+## `shopping-list`
+
+Which tracks of the [ingest] playlist (Spotify) are split, in the inbox, or still to buy, with store links.
+
+No options.
+
 ## `organize`
 
 Curate a library with Fourier Samples.

@@ -47,6 +47,9 @@ runner = "local"           # or modal (a GPU on Modal; run `modal setup` once)
 drop_below_db = -50        # stems and loops quieter than this are dropped
 min_confidence = 0.8       # AcoustID matches under this are flagged, not used
 fpcalc = "fpcalc"
+# `sample-shepherd shopping-list`: which tracks of a Spotify playlist are still to buy.
+# playlist = "https://open.spotify.com/playlist/..."  # Share, Copy link to playlist
+# spotify_client_id = "..."                           # your own Spotify app (docs/cli/ingest.md)
 
 [transfer]
 # Used for time estimates only. Measured on a Digitakt II over USB (2026-11-06); `sync`

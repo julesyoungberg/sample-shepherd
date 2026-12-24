@@ -86,6 +86,44 @@ after fixing its tags), move its folder out of `stems_dir` and delete its progre
 `<stems_dir>/.ingest/<sha256>.json` (the hash is in the track's `meta.json`). Changing
 `[ingest] model` redoes split and slice by itself for tracks not yet filed.
 
+## Shopping list
+
+```bash
+sample-shepherd shopping-list
+```
+
+Checks a Spotify playlist (say, one where you keep tracks to sample) against `stems_dir` and
+the inbox, and lists each track as:
+
+- **To buy:** with a Bandcamp and a Qobuz (Canadian store) search link. The links only open a
+  search, so the track may not be sold there. Nothing is ever bought, and no store is signed in to.
+- **In the inbox:** bought, not split yet.
+- **Split:** ingest has filed its stems.
+
+It only reads. Setup, once:
+
+1. In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app with
+   the redirect URI `http://127.0.0.1:8888/callback` and the Web API ticked.
+   Spotify asks for a Premium account and allows one such app per person, so if you have one
+   already, add the redirect URI to it instead.
+2. Add its Client ID (not the secret) and the playlist's link (Share, Copy link to playlist) to
+   your config:
+
+   ```toml
+   [ingest]
+   playlist = "https://open.spotify.com/playlist/..."
+   spotify_client_id = "..."
+   ```
+
+Each run opens your browser to sign in to Spotify, which returns by itself after the first
+time. Spotify only shares a playlist's tracks with an app its owner is signed in to. The sign-in
+can only read playlists, and nothing from it is saved.
+
+A track counts as bought or split when its title and one of its artists match. Purchases are
+matched by their tags (these need the `[ingest]` extra) and by file and folder names such as
+`Artist - Album - 01 Title`. A near miss, like a remix or a live version, is listed as still to
+buy, so check your folder before you buy. Zipped albums aren't looked into: unpack them first.
+
 ## What you get
 
 ```

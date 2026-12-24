@@ -37,6 +37,8 @@ class Ingest:
     drop_below_db: float = -50.0
     min_confidence: float = 0.8
     fpcalc: str = "fpcalc"
+    playlist: str | None = None           # `shopping-list`: the Spotify playlist to check, as its link
+    spotify_client_id: str | None = None  # `shopping-list`: the user's own Spotify app; not a secret
 
 
 MODELS = ("htdemucs_ft", "htdemucs_6s")
@@ -118,7 +120,7 @@ SECTIONS = {
     "sync": {"protected"},
     "transfer": {"bytes_per_second", "seconds_per_call"},
     "ingest": {"inbox", "stems_dir", "master", "fourier_home", "model", "runner", "drop_below_db",
-               "min_confidence", "fpcalc"},
+               "min_confidence", "fpcalc", "playlist", "spotify_client_id"},
 }
 
 
@@ -201,4 +203,6 @@ def _ingest(path: Path, base: Path, d: dict) -> Ingest:
         raise ValueError(f"{path}: [ingest] min_confidence must be between 0 and 1")
     fp = d.get("fpcalc", ing.fpcalc)
     ing.fpcalc = str(_path(base, fp)) if ("/" in fp or fp.startswith("~")) else fp
+    ing.playlist = d.get("playlist") or None
+    ing.spotify_client_id = d.get("spotify_client_id") or None
     return ing
