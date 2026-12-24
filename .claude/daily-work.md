@@ -750,3 +750,17 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 25, 30 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-24 (Thursday, weekday run)
+
+- Minutes used: about 20 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: find a sample in the Library". The first page in `docs/app/`
+  (index, filter, audition), linked from `docs/README.md`, with a screenshot from the new
+  `pnpm docs:screenshots` in `app/` (its own Playwright config and folder, not part of
+  `pnpm test`; it fakes the desktop window with the recorded library run).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: one guide per screen in the same shape (Organize, Export check, Plan, Device, Sync,
+  Setup, Settings), then README screenshots from the same script.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 30, 15 and 20 of 30; not all under half or at the cap, so no change.
