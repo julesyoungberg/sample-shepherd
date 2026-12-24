@@ -78,10 +78,11 @@ def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
         [("/lib/P1/x/k1.wav", 0.95), ("/lib/P1/x/s1.wav", 0.6)],
         [("/lib/P3/x/b1.wav", 0.8)],
     ]
-    score = song_kits.scores(results, song_kits.sources(tmp_path / "master"), samples)
+    sources = song_kits.sources(tmp_path / "master")
     # five library sounds found, four of them in the master and in the render
-    assert song_kits.traced(results, song_kits.sources(tmp_path / "master"), samples) == (5, 4, 4)
-    assert score == {"DRUMS/01_KICKS/a/k1.wav": 0.95, "DRUMS/01_KICKS/a/k2.wav": 0.9,
+    assert song_kits.traced(results, sources, samples) == (5, 4, 4)
+    score = song_kits.scores(results, ["drums", "drums", "bass"], sources, samples)
+    assert score == {"DRUMS/01_KICKS/a/k1.wav": 1.65, "DRUMS/01_KICKS/a/k2.wav": 0.9,
                      "DRUMS/02_SNARES/a/s1.wav": 0.6, "TONAL/10_SUB/a/b1.wav": 0.8}
     picks = song_kits.pick("MIRACLES", samples, score, choices=2)
     got = {(p.slot, p.choice): p.sample and Path(p.sample.rel).name for p in picks}
@@ -89,6 +90,33 @@ def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
     assert got[(2, 0)] is None             # k3 was never close to a hit
     assert got[(3, 0)] == "s1.wav" and got[(13, 0)] == "b1.wav"
     assert picks[0].name == "ARTISTS/MIRACLES/01 KICK a k1.wav"
+
+
+def test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_their_roles(tmp_path):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P1"),
+                                    ("TONAL/10_SUB/a/b1.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    sources = song_kits.sources(tmp_path / "master")
+    k1, k2, b1 = "/lib/P1/x/k1.wav", "/lib/P1/x/k2.wav", "/lib/P1/x/b1.wav"
+    results = [[(k1, 0.95), (k2, 0.8)], [(k2, 0.8)], [(k1, 0.99), (b1, 0.5)]]
+    score = song_kits.scores(results, ["drums", "drums", "bass"], sources, samples)
+    # k2 is near two drum hits (1.6) and beats k1's one close drum hit (0.95); the bass hit's
+    # 0.99 for k1 doesn't count, since a bass hit only fills SUB
+    assert score == {"DRUMS/01_KICKS/a/k2.wav": 1.6, "DRUMS/01_KICKS/a/k1.wav": 0.95, "TONAL/10_SUB/a/b1.wav": 0.5}
+    assert song_kits.stem_of(Path("/c/hits/drums-4410.wav")) == "drums"
+
+
+def test_check_fourier_wants_search_json(tmp_path, monkeypatch):
+    from sample_shepherd.config import Config
+    fake = tmp_path / "fourier"
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    cfg = Config(work_dir=tmp_path, fourier_command=str(fake))
+    song_kits.check_fourier(cfg, _fake_run("  --json  print matches as JSON")[0])
+    with pytest.raises(RuntimeError, match="patch 0015"):
+        song_kits.check_fourier(cfg, _fake_run("  --like-file PATH")[0])
+    with pytest.raises(RuntimeError, match="fourier not found"):
+        song_kits.check_fourier(Config(work_dir=tmp_path, fourier_command=str(tmp_path / "none")))
 
 
 def _fake_run(stdout, code=0, stderr=""):
@@ -127,6 +155,7 @@ def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, m
         return {"drums": make_wav(cache / song.stem / "stems" / "drums.wav", level=1000, frames=48000)}
     monkeypatch.setattr(song_kits, "stems_for", stems_for)
     monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "check_fourier", lambda cfg: None)
     monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [
         [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/s1.wav", 0.7)] for _ in hits])
     out = tmp_path / "kits"
@@ -153,6 +182,7 @@ def _cli_setup(tmp_path, monkeypatch, found):
     monkeypatch.setattr(song_kits, "stems_for", lambda song, cache, model, runner: {
         "drums": make_wav(cache / "s" / "stems" / "drums.wav", level=1000, frames=48000)})
     monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "check_fourier", lambda cfg: None)
     monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [found for _ in hits])
     return ["export", "song-kits", str(tmp_path / "songs"), "--name", "X", "--render", str(render),
             "--db", str(db), "--out", str(tmp_path / "kits")]

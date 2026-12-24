@@ -130,12 +130,16 @@ separate program with the environment from `[fourier] env`.
     16), each cut from its onset to the next one (at most 0.6 s), are searched for in
     Fourier's CLAP index, which needs Fourier patch 0015 (`fourier search --json`, see
     [Fourier patches](../fourier-patches.md)).
-  - A slot takes the sounds of its role with the highest likeness to any hit. Library sounds
-    the render doesn't hold don't count; the index (`--db`) and the master's manifest trace
-    each one to its render file. A role no hit came close to stays short. The run says how
+  - Each hit votes for its 10 closest sounds in the render, among the categories its stem can
+    fill: drums hits for drum categories, bass for `SUB`, vocals for `VOX`, other for `STABS`
+    and `FX`. A sound's score is its likeness summed over its votes, so a sound like many
+    hits in the songs beats one like a single hit, and a slot takes its role's top scorers.
+  - Library sounds the render doesn't hold don't count; the index (`--db`) and the master's
+    manifest trace each one to its render file. A role no hit came close to stays short. The run says how
     many matched sounds are in the master and in the render, and stops with the likely cause
     when none are in the render.
-  - `--dry-run` lists the songs and writes nothing. To put the kit on the device:
+  - Fourier is checked for `search --json` before anything is split. `--dry-run` lists the
+    songs with a rough time estimate and writes nothing. To put the kit on the device:
     `plan --export D --folders ARTISTS ...`, then `sync`.
 ## library
 
