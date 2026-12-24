@@ -93,7 +93,7 @@ def _middle_cut(stem: str, room: int) -> str:
     for words in (2, 1):
         tail = "".join(re.split(r"([_ \-])", stem)[-2 * words:])
         if len(tail) <= room // 2:
-            return stem[:room - len(tail)] + tail
+            return stem[:room - len(tail)].rstrip("_ -") + tail    # no doubled separator
     return stem[:room]
 
 

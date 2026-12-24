@@ -112,8 +112,8 @@ separate program with the environment from `[fourier] env`.
     with the same inputs.
   - File names start with the slot, role and choice (`01 KICK a ...`), so a slot's choices sit
     together. A name past the device's 32 characters is cut from the middle, keeping its last
-    two words, where the library puts a BPM, key or note (`12 BASS b A_very_long_bas_124_Dm`). `D/kits.csv` lists every pick with its
-    pack and render path. A slot no tagged pack can fill stays short.
+    two words, where the library puts a BPM, key or note (`12 BASS b A_very_long_bas_124_Dm`).
+    `D/kits.csv` lists every pick with its pack and render path. A slot no tagged pack can fill stays short.
   - `D` must be new or empty, and outside the render (only read). `--dry-run` lists every
     pick and the total size and writes nothing.
   - To put kits on the device: `plan --export D --folders GENRES ...`, then `sync`.
