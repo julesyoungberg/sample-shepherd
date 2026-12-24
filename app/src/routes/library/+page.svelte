@@ -1,5 +1,6 @@
 <script lang="ts">
   import Waveform from '$lib/Waveform.svelte';
+  import PathPicker from '$lib/PathPicker.svelte';
   import { filterSamples, folderTree, formatSize, icicle, libraryRoot, paletteFor, parseSamples, type Filters } from '$lib/library';
   import type { ProgressEvent, SampleRow } from '$lib/events';
   import { tick } from 'svelte';
@@ -160,6 +161,7 @@
     {#if inDesktopApp()}
       <form class="flex basis-full flex-wrap items-center gap-3 text-sm" onsubmit={index}>
         <label class="flex items-center gap-2">Library folder <input class="field w-72" bind:value={libraryDir} placeholder="a Fourier master, only read" /></label>
+        <PathPicker bind:value={libraryDir} what="library folder" />
         <button class="btn" disabled={!libraryDir.trim() || indexing}>{indexing ? 'Indexing…' : 'Index'}</button>
         {#if indexing && indexProgress}
           <p role="status">{indexProgress.done} of {indexProgress.total} files read, {formatSize(indexProgress.bytes)}</p>

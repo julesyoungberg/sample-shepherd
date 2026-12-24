@@ -375,6 +375,7 @@ async fn cancel(app: tauri::AppHandle, command: String) -> bool {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Running::default())
         .invoke_handler(tauri::generate_handler![library_ls, library_index, device_listing, plan, plan_edit, sync_deletes, sync, device_info, export_check, organize_diff, organize_build, config_show, tools, peaks, audio, cancel])
         .run(tauri::generate_context!())

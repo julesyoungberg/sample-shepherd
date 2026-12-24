@@ -24,24 +24,24 @@ What exists:
   Play button. Space plays or stops the picked sample; Up and Down pick the row above or
   below and play it. The shell's `audio` reads the file (WAV, AIFF or FLAC) and the
   webview decodes and plays it. In the desktop window, Index runs `library index` on the
-  folder typed above the table (kept for next time), shows files read so far with a Stop
+  folder typed or chosen above the table (kept for next time), shows files read so far with a Stop
   button, then lists the library again. A stopped index keeps the files it read; the next
   Index goes on from there.
 - `/organize`, the Organize screen: what a build changed, from `organize diff --json`. You
-  type an old master (a copy kept from before the build) and the new one; the screen keeps
+  type or choose an old master (a copy kept from before the build) and the new one; the screen keeps
   both for next time. It shows the summary, each category's count before and after, and
   each sample that moved, was added or was removed. The CLI's warning when the two masters
   read different source folders shows above them. In the desktop window Compare runs
   `organize diff --json`; in a browser it shows a recorded run.
 - `/export`, the Export check: every issue `export check --json` found in a render, sorted
-  by path, with the file and folder counts. You type the render folder and the profile it
+  by path, with the file and folder counts. You type or choose the render folder and type the profile it
   was rendered with (a name from `config/devices/`); the screen keeps them for next time.
   In the desktop window Check runs `export check --json`; in a browser it shows a recorded
   run. The CLI's error, such as an unknown profile or a folder that isn't there, shows
   under the form.
 - `/plan`, the Sync plan: the plan's totals, two flows (the export into the device, and
   what's on the device to its fate) with each action as wide as its bytes, and every row
-  and its reason. Clicking a band filters the rows. You type the export folder and,
+  and its reason. Clicking a band filters the rows. You type or choose the export folder and,
   optionally, the `projects used` CSV (without it nothing is deleted); the screen keeps
   them for next time. In the desktop window Make plan runs `plan --json` against the
   Device screen's last listing; in a browser it shows a recorded run. Each upload and
@@ -130,6 +130,9 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 - `src/lib/categories.ts`: the sample categories, in display order. Each has a
   `--color-cat-*` token.
 - `src/lib/Waveform.svelte`: draws peaks on a canvas, one lane per channel.
+- `src/lib/PathPicker.svelte`: the Choose button beside each path field. In the desktop
+  window it opens the native folder or file picker (Tauri's dialog plugin) and fills the
+  field; typing still works. A browser shows no button.
 - `src/routes/dev/style/+page.svelte`: the style sheet.
 - `src/lib/events.ts`: types for the CLI's `--json` events, copied from
   `src/sample_shepherd/events.schema.json`. Change both together; a pytest
@@ -183,7 +186,8 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
 - `tests/setup.spec.ts`: the Setup screen shows each tool's path and uses, and marks the
   missing one. In a stand-in desktop window it shows what the CLI sent, or its error.
 - `tests/plan.spec.ts`: the Sync plan lists every row with its totals, and the flow sizes
-  actions by bytes and filters on click.
+  actions by bytes and filters on click. With a stand-in for the dialog plugin, Choose fills
+  a folder field and a CSV field, and a cancelled picker leaves the typed path.
 - `tests/device.spec.ts`: the +Drive map draws every sample sized by bytes and marks used
   and deleted ones; the space strip sizes folders against the drive's capacity. In a
   stand-in desktop window it shows what the CLI sent, or either command's error, and never
@@ -200,5 +204,5 @@ On a Linux machine with no display, run the binary under Xvfb (`xvfb-run`).
   Kept out of `tauri.conf.json` because Tauri fails the build when a resource is
   missing, and dev builds have no sidecar.
 - `src-tauri/capabilities/default.json`: which of Tauri's own plugins the webview may
-  call. Only the core defaults.
+  call. The core defaults, plus the dialog plugin's open dialog (no save or message dialogs).
 - `src-tauri/icons/`: made from `static/favicon.svg` with `pnpm tauri icon static/favicon.svg`.
