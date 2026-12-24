@@ -405,6 +405,8 @@ def cmd_export_song_kits(cfg, a) -> int:
     name = a.name.strip()
     if not name or name != pipeline.safe(name):
         raise UserError(f"--name {a.name!r}: use letters, numbers and spaces (it's a folder on the device)")
+    if not 1 <= a.choices <= 26 or a.hits < 1:      # before any song is split
+        raise UserError("--choices must be 1 to 26 and --hits at least 1")
     if not render.is_dir():
         raise UserError(f"{a.render} is not a folder")
     if out.resolve() == render.resolve() or render.resolve() in out.resolve().parents:

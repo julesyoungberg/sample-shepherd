@@ -35,10 +35,11 @@ Search = Callable[[list[Path], int], list[list[tuple[str, float]]]]   # (hits, t
 
 
 def stems_for(song: Path, cache: Path, *, model: str, runner: str, split=splitting.split) -> dict[str, Path]:
-    """The song's stems, split once and kept in `cache/<sha256>/stems`; a rerun reuses them."""
+    """The song's stems, split once and kept in `cache/<sha256>/stems`; a rerun reuses them
+    when all of them are there (a split stopped midway leaves only some)."""
     out = cache / sha256(song) / "stems"
     found = {s: out / f"{s}.wav" for s in STEMS if (out / f"{s}.wav").exists()}
-    if found:
+    if len(found) == len(STEMS):
         return found
     if out.exists():
         shutil.rmtree(out)
@@ -78,13 +79,16 @@ def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[
 def sources(master: Path) -> dict[str, tuple[str, str]]:
     """Each library file the master took, by its absolute path, to (category, file stem): what
     a render keeps of it (see kits.render_samples)."""
-    m = json.loads((master / "manifest.json").read_text())
-    roots = [Path(r).expanduser() for r in m.get("src_roots", [])]
-    out = {}
-    for cat, c in m.get("categories", {}).items():
-        for e in c.get("entries", []):
-            root = roots[e.get("src_root", 0)] if roots else Path("/")
-            out[str(root / e["src"])] = (cat, Path(e["out"]).stem)
+    try:
+        m = json.loads((master / "manifest.json").read_text())
+        roots = [Path(r).expanduser() for r in m.get("src_roots", [])]
+        out = {}
+        for cat, c in m.get("categories", {}).items():
+            for e in c.get("entries", []):
+                root = roots[e.get("src_root", 0)] if roots else Path("/")
+                out[str(root / e["src"])] = (cat, Path(e["out"]).stem)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        raise ValueError(f"{master}: no readable Fourier master manifest.json ({e!r})") from None
     return out
 
 

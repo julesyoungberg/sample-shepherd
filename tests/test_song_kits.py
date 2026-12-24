@@ -53,6 +53,17 @@ def test_stems_are_split_once_per_song_and_reused(tmp_path):
     first = song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
     again = song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
     assert first == again and sorted(first) == ["bass", "drums", "other", "vocals"] and len(calls) == 1
+    first["bass"].unlink()             # a split stopped midway: split again, not reuse a part
+    song_kits.stems_for(song, tmp_path / "cache", model="m", runner="local", split=split)
+    assert len(calls) == 2
+
+
+def test_a_master_without_a_readable_manifest_is_a_clear_error(tmp_path):
+    with pytest.raises(ValueError, match="no readable Fourier master manifest"):
+        song_kits.sources(tmp_path)
+    (tmp_path / "manifest.json").write_text('{"categories": {"KICKS": {"entries": [{"src": "a"}]}}}')
+    with pytest.raises(ValueError, match="no readable Fourier master manifest"):
+        song_kits.sources(tmp_path)
 
 
 def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
@@ -129,3 +140,6 @@ def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, m
     assert cli.main(args) == 2 and "isn't empty" in capsys.readouterr().err
     bad = [x if x != "MIRACLES" else "A/B" for x in args]
     assert cli.main(bad) == 2 and "--name 'A/B'" in capsys.readouterr().err
+    for flag, value in (("--choices", "30"), ("--hits", "0")):     # refused before any split, dry run too
+        bad = [*args[:-2], "--out", str(tmp_path / "y"), flag, value, "--dry-run"]
+        assert cli.main(bad) == 2 and "must be 1 to 26" in capsys.readouterr().err
