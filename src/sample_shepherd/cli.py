@@ -1130,7 +1130,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--replace", help="CSV of device paths to delete once replaced (path or '+Drive path' column)")
     p.add_argument("--masters", nargs=2, metavar=("OLD", "NEW"),
                    help="the masters (or their manifest.json) the device's files and the export came from: "
-                        "rename a device file whose name gained a tag, when both name the same sample")
+                        "rename or move a device file instead of uploading it again, when both name the same sample")
     p.add_argument("--out", required=True, help="plan CSV to write")
 
     p = add(sub, "plan-edit", cmd_plan_edit,

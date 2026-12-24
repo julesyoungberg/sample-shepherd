@@ -66,14 +66,15 @@ def diff(old: dict[str, str], new: dict[str, str]) -> tuple[list[Change], dict[s
 
 
 def renames(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
-    """Old file name -> new file name (lowercase, no extension) for each sample whose name
-    changed between the two masters. A name another sample also has in its master is left out:
-    a device file with that name could be either sample."""
+    """Old file name -> new file name (lowercase, no extension) for each sample in both
+    masters, renamed or not (a sample can keep its name and move folders). A name another
+    sample also has in its master is left out: a device file with that name could be either
+    sample."""
     stem = lambda p: PurePosixPath(p).stem.lower()
     old_n, new_n = Counter(map(stem, old.values())), Counter(map(stem, new.values()))
     pairs = {}
     for src in old.keys() & new.keys():
         a, b = stem(old[src]), stem(new[src])
-        if a != b and old_n[a] == 1 and new_n[b] == 1:
+        if old_n[a] == 1 and new_n[b] == 1:
             pairs[a] = b
     return pairs
