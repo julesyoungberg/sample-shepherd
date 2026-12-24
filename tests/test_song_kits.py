@@ -107,6 +107,29 @@ def test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_th
     assert song_kits.stem_of(Path("/c/hits/drums-4410.wav")) == "drums"
 
 
+def test_per_role_votes_only_fill_what_the_main_score_leaves_empty(tmp_path, monkeypatch):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P1"),
+                                    ("DRUMS/02_SNARES/a/s1.wav", "P1"), ("DRUMS/02_SNARES/a/s2.wav", "P1"),
+                                    ("DRUMS/04_HATS/closed-x/h1.wav", "P1"), ("DRUMS/04_HATS/open-x/o1.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    monkeypatch.setattr(song_kits, "PER_HIT", 1)
+    sources = song_kits.sources(tmp_path / "master")
+    kick = [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/k2.wav", 0.8), ("/lib/P1/x/s2.wav", 0.6),
+            ("/lib/P1/x/h1.wav", 0.7), ("/lib/P1/x/o1.wav", 0.5)]
+    snare = [("/lib/P1/x/s1.wav", 0.4), ("/lib/P1/x/s2.wav", 0.3)]
+    results, stems = [kick, snare], ["drums", "drums"]
+    score = song_kits.scores(results, stems, sources, samples)
+    fill = song_kits.fill_scores(results, stems, sources, samples)
+    # per role, the kick hit also votes for the second snare and the open hat
+    assert fill["DRUMS/02_SNARES/a/s2.wav"] == 0.6 and fill["DRUMS/04_HATS/open-x/o1.wav"] == 0.5
+    picks = {p.role: p.sample.rel for p in song_kits.pick("X", samples, score, 1, fill)
+             if p.sample and p.choice == 0 and p.slot in (3, 6, 7)}
+    # the snare the song's snare voted for stays first, over the one only the kick hit liked,
+    # and the open hat, which no main vote reached, still fills
+    assert picks == {"SNARE": "DRUMS/02_SNARES/a/s1.wav", "HAT CL": "DRUMS/04_HATS/closed-x/h1.wav",
+                     "HAT OP": "DRUMS/04_HATS/open-x/o1.wav"}
+
+
 def test_check_fourier_wants_search_json(tmp_path, monkeypatch):
     from sample_shepherd.config import Config
     fake = tmp_path / "fourier"

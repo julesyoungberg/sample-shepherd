@@ -37,7 +37,7 @@ STEM_CATEGORIES = {
     "vocals": {"VOX"},
     "other": {"STABS", "FX"},
 }
-PER_HIT = 10    # a hit votes for its closest sounds in the render only, so a sound that's
+PER_HIT = 10    # a hit votes for its closest sounds only, so a sound that's
                 # vaguely like everything can't add up a score from far matches
 SEARCH_TOP = 300         # library matches read per hit; most are outside the master
 
@@ -108,14 +108,17 @@ def stem_of(hit: Path) -> str:
     return hit.name.rsplit("-", 1)[0]
 
 
-def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
-           samples: list[kits.Sample]) -> dict[str, float]:
-    """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
-    sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
-    A hit only counts for the categories its stem can fill (STEM_CATEGORIES). Library sounds
-    the render left out (or the master never took) don't count."""
+def role_of(s: kits.Sample) -> tuple[str, str]:
+    """The kit role a sample can fill, as (category, the words its path must hold): an open
+    hat and a closed hat are different roles in one category (kits.ROLES)."""
+    words = next((w for _r, c, w, _n in kits.ROLES if c == s.category and w and w in s.rel.lower()), "")
+    return s.category, words
+
+
+def _matches(results, stems, by_source, samples):
+    """Per hit, each render one-shot it matched (in a category its stem can fill) and its best
+    likeness. Library sounds the render left out (or the master never took) don't count."""
     by_key = {(s.category, Path(s.rel).stem): s for s in samples}
-    total: dict[str, float] = defaultdict(float)
     for hit, stem in zip(results, stems):
         allowed = STEM_CATEGORIES.get(stem, set())
         found: dict[str, float] = {}
@@ -123,8 +126,39 @@ def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: 
             s = by_key.get(by_source.get(path, ("", "")))
             if s and s.category in allowed and sim > found.get(s.rel, -1.0):
                 found[s.rel] = sim
-        for rel, sim in sorted(found.items(), key=lambda x: -x[1])[:PER_HIT]:
-            total[rel] += sim
+        yield found
+
+
+def _vote(total, found_votes):
+    for sim, rel in sorted(found_votes, key=lambda x: (-x[0], x[1]))[:PER_HIT]:
+        total[rel] += sim
+
+
+def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
+           samples: list[kits.Sample]) -> dict[str, float]:
+    """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
+    sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
+    A hit only counts for the categories its stem can fill (STEM_CATEGORIES)."""
+    total: dict[str, float] = defaultdict(float)
+    for found in _matches(results, stems, by_source, samples):
+        _vote(total, [(sim, rel) for rel, sim in found.items()])
+    return {rel: round(v, 4) for rel, v in total.items()}
+
+
+def fill_scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
+                samples: list[kits.Sample]) -> dict[str, float]:
+    """Like `scores`, but a hit votes for its PER_HIT closest sounds of each role, so roles
+    that are rarely a hit's very closest match (open hats, toms) get candidates. Only used to
+    fill slots `scores` leaves empty: here a kick hit votes for snares too, so it would muddy
+    the main ranking."""
+    by_rel = {s.rel: s for s in samples}
+    total: dict[str, float] = defaultdict(float)
+    for found in _matches(results, stems, by_source, samples):
+        by_role: dict[tuple[str, str], list[tuple[float, str]]] = defaultdict(list)
+        for rel, sim in found.items():
+            by_role[role_of(by_rel[rel])].append((sim, rel))
+        for votes in by_role.values():
+            _vote(total, votes)
     return {rel: round(v, 4) for rel, v in total.items()}
 
 
@@ -138,14 +172,18 @@ def traced(results: list[list[tuple[str, float]]], by_source: dict[str, tuple[st
     return len(found), len(keys), sum(k in in_render for k in keys)
 
 
-def pick(name: str, samples: list[kits.Sample], score: dict[str, float], choices: int) -> list[kits.Pick]:
-    """16 slots of `choices` each, the closest sounds of each role first."""
+def pick(name: str, samples: list[kits.Sample], score: dict[str, float], choices: int,
+         fill: dict[str, float] | None = None) -> list[kits.Pick]:
+    """16 slots of `choices` each, the closest sounds of each role first (by `score`), then
+    any sounds only `fill` voted for, so a role `score` gives too few candidates still fills."""
     if not 1 <= choices <= 26:
         raise ValueError("choices must be 1 to 26")
+    fill = fill or {}
     picks, slot = [], 0
     for role, cat, words, n in kits.ROLES:
-        cands = sorted((s for s in samples if s.rel in score and s.category == cat and words in s.rel.lower()),
-                       key=lambda s: (-score[s.rel], s.rel))
+        cands = sorted((s for s in samples if (s.rel in score or s.rel in fill)
+                        and s.category == cat and words in s.rel.lower()),
+                       key=lambda s: (-score.get(s.rel, 0.0), -fill.get(s.rel, 0.0), s.rel))
         for _ in range(n):
             slot += 1
             for c in range(choices):
