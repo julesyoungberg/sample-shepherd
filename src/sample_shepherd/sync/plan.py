@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import collections
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -152,9 +153,9 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
     if used and renamed:
         guard = Guard(used, protected)
         olds = _set_aside(rows, on_device, guard, renamed, export_paths)
-        olds += [(norm(r.path).rpartition("/")[2], r) for r in listing
-                 if any(norm(r.path).startswith(root) for root in roots)
-                 and not any(norm(r.path) == norm(a.device_path) for a in rows if a.reason == ASIDE)]
+        set_aside = {norm(a.device_path) for a in rows if a.reason == ASIDE}
+        olds += [(_old_name(norm(r.path).rpartition("/")[2], renamed), r) for r in listing
+                 if any(norm(r.path).startswith(root) for root in roots) and norm(r.path) not in set_aside]
         _renames(rows, olds, guard, export_paths, renamed)
         moved_out = {norm(r.device_path) for r in rows if r.action == "rename"}
         for a in [r for r in rows if r.reason == ASIDE and norm(r.to) not in moved_out]:
@@ -209,8 +210,8 @@ def _set_aside(rows: list[PlanRow], on_device: dict[str, Listed], guard: Guard,
             continue
         d = on_device[norm(row.device_path)]
         name = norm(d.path).rpartition("/")[2]
-        if renamed.get(name, name) == name:            # the same sample, or the manifests can't say
-            continue
+        if renamed.get(name, name) == name or not d.hash:  # the same sample, or no way to tell;
+            continue                                        # sync refuses a rename with no hash
         no = guard.refusal(d.path, d.hash or "")
         if no:
             rows[i] = PlanRow(EXCLUDED + "upload", row.device_path, row.local_path, row.size,
@@ -227,6 +228,16 @@ def _set_aside(rows: list[PlanRow], on_device: dict[str, Listed], guard: Guard,
                           "the device file here is another sample")
         aside.append((name, Listed(tmp, d.size, d.hash)))
     return aside
+
+
+_SET_ASIDE = re.compile(r"(.+)_old\d*")
+
+
+def _old_name(name: str, renamed: dict[str, str]) -> str:
+    """A device file's name in the old master: a file an earlier sync set aside (name_old)
+    counts under its own name, so a fresh plan moves it on instead of uploading it again."""
+    m = _SET_ASIDE.fullmatch(name)
+    return m.group(1) if m and name not in renamed and m.group(1) in renamed else name
 
 
 def _renames(rows: list[PlanRow], olds_by_name: list[tuple[str, Listed]], guard: Guard,

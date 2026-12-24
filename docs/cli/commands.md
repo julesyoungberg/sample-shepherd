@@ -253,7 +253,9 @@ the device.
   stays as `<name>_old`). The path's new sample is then moved in or uploaded. Every such
   file goes aside before any other rename runs, so swaps and shifted numbers work in any
   order. If a project uses the old file, it stays, and the new sample's upload there is
-  `excluded-upload`.
+  `excluded-upload`. A device file with no content hash in the listing is left alone, since
+  `sync` can't recheck it. A later plan reads a leftover `<name>_old` under its old name, so
+  it's moved on rather than its sample uploaded again.
 - **Delete candidates** come only from what you ask for: `--prune` (device files inside the
   synced folders that the export doesn't have), and `--replace CSV` (a list of device paths,
   for example from your own matching). Without either, the plan only uploads.
@@ -306,7 +308,8 @@ Carries out a plan on the device.
   file already at the new path, and is skipped if the old file is gone. A missing target
   folder is created. The first rename within a folder and the first move to another folder
   are each checked on the device (at the new path, gone from the old); if that check or that
-  rename fails, `sync` stops.
+  rename fails, `sync` stops. A file that can't be set aside (failed or refused) stops `sync`
+  too, before anything that needs its path runs; rerun with the same log.
 - **Resumable.** Each step is logged to `<plan>-log.csv` (or `--log`). Stop it any time
   (Ctrl-C, a dropped cable) and run the same command again: it skips what the log lists as
   done. After 20 failed steps it stops; fix the cause and rerun.

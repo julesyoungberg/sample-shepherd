@@ -238,3 +238,19 @@ def test_a_name_twice_in_the_export_is_never_a_rename_target(tmp_path):
     size = (r / "A/Vox_01_C.wav").stat().st_size
     rows = make_plan([Listed("/A/Vox_01", size, "00000021")], USED, r, renamed={"vox_01": "vox_01_c"})
     assert "rename" not in by_action(rows)
+
+
+
+def test_a_file_an_earlier_sync_set_aside_is_moved_on_not_uploaded_again(tmp_path):
+    r = tmp_path / "render"
+    make_wav(r / "L" / "Loop_03.wav")
+    size = (r / "L" / "Loop_03.wav").stat().st_size
+    rows = make_plan([Listed("/L/Loop_02_old", size, "00000031")], USED, r, renamed={"loop_02": "loop_03"})
+    assert [(x.action, x.device_path, x.to) for x in rows] == [("rename", "/L/Loop_02_old", "/L/Loop_03")]
+
+
+def test_a_taken_path_whose_device_file_has_no_hash_is_left_alone(tmp_path):
+    r = tmp_path / "render"
+    make_wav(r / "L" / "Loop_02.wav")
+    rows = make_plan([Listed("/L/Loop_02", 1000, "")], USED, r, renamed={"loop_02": "loop_03"})
+    assert [x.action for x in rows] == ["skip-exists"]
