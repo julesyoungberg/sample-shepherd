@@ -123,3 +123,35 @@ def test_case_only_twins_on_the_device_are_both_deletable(render):
     twins = [Listed("/01_KICKS/Old", 100, "000000a1"), Listed("/01_KICKS/old", 100, "000000a2")]
     rows = make_plan(twins, USED, render, prune=True)
     assert sorted(by_action(rows)["delete"]) == ["/01_KICKS/Old", "/01_KICKS/old"]
+
+
+@pytest.fixture
+def tagged(tmp_path):
+    """A render whose names gained a note or tempo tag since the device was synced."""
+    r = tmp_path / "tagged"
+    for n in ("BD_03_F#", "BD_04_A", "BD_05_C", "Loop_07_124_Dm"):
+        make_wav(r / "01_KICKS" / f"{n}.wav")
+    return r
+
+
+def test_a_sample_whose_name_gained_a_tag_is_renamed_not_uploaded_again(tagged):
+    size = (tagged / "01_KICKS" / "BD_03_F#.wav").stat().st_size
+    listing = [Listed("/01_KICKS/BD_03", size, "00000031"),
+               Listed("/01_KICKS/BD_04", size, "00000041"),            # a project uses it
+               Listed("/01_KICKS/BD_05", size * 3, "00000051"),        # another sound: sizes differ
+               Listed("/01_KICKS/Loop_07", size, "00000071")]
+    used = [UsedSample("/01_KICKS/bd_04", size, "00000041")]
+    rows = make_plan(listing, used, tagged, prune=True)
+    a = by_action(rows)
+    renames = {r.device_path: r.to for r in rows if r.action == "rename"}
+    assert renames == {"/01_KICKS/BD_03": "/01_KICKS/BD_03_F#", "/01_KICKS/Loop_07": "/01_KICKS/Loop_07_124_Dm"}
+    assert a["upload"] == ["/01_KICKS/BD_05_C"]
+    assert a["excluded-upload"] == ["/01_KICKS/BD_04_A"]     # no second copy next to the used one
+    assert a["keep-used"] == ["/01_KICKS/BD_04"]
+    assert a["delete"] == ["/01_KICKS/BD_05"]
+
+
+def test_without_the_projects_list_nothing_is_renamed(tagged):
+    size = (tagged / "01_KICKS" / "BD_03_F#.wav").stat().st_size
+    rows = make_plan([Listed("/01_KICKS/BD_03", size, "00000031")], None, tagged)
+    assert "rename" not in by_action(rows)

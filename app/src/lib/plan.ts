@@ -31,7 +31,7 @@ export const latestPlan: { rows: PlanRow[] } = { rows: [] };
 // (upload or already there); what's on the device flows to its fate.
 export const FLOWS: { name: string; actions: Action[] }[] = [
   { name: 'Export to device', actions: ['upload', 'excluded-upload', 'skip-exists'] },
-  { name: 'On the device', actions: ['delete', 'excluded-delete', 'keep-used', 'keep-protected'] }
+  { name: 'On the device', actions: ['rename', 'excluded-rename', 'delete', 'excluded-delete', 'keep-used', 'keep-protected'] }
 ];
 
 // One action's band: `x` and `w` are fractions of the larger flow's bytes, so both flows

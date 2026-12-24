@@ -254,3 +254,22 @@ def test_config_init_notes_a_config_that_takes_precedence(run, tmp_path):
 def test_config_init_elsewhere_says_how_to_use_it(run, tmp_path):
     code, out = run("config", "init", "--path", str(tmp_path / "mine.toml"))
     assert code == 0 and "--config" in out and "SAMPLE_SHEPHERD_CONFIG" in out
+
+
+def test_a_tagged_name_renames_the_file_on_the_device(run, world, fake_device, tmp_path):
+    w, drive = tmp_path / "work", fake_device / "drive"
+    old = world / "01_KICKS" / "hard" / "BD 01.wav"
+    (drive / "01_KICKS" / "hard" / "BD 01").write_bytes(old.read_bytes())
+    old.rename(old.with_name("BD 01_F#.wav"))
+    run("device", "listing", "--out", str(w / "listing.csv"))
+    run("projects", "backup", "--out", str(w / "backups"))
+    run("projects", "used", "--backups", str(w / "backups"), "--out", str(w / "used.csv"))
+    code, out = run("plan", "--listing", str(w / "listing.csv"), "--used", str(w / "used.csv"),
+                    "--export", str(world), "--folders", "01_KICKS", "--out", str(w / "plan.csv"))
+    assert code == 0 and "rename 1 files in place" in out, out
+    code, out = run("sync", "--plan", str(w / "plan.csv"))
+    assert code == 2 and "renaming needs --used" in out
+    code, out = run("sync", "--plan", str(w / "plan.csv"), "--used", str(w / "used.csv"))
+    assert code == 0, out
+    assert sorted(p.name for p in (drive / "01_KICKS" / "hard").iterdir()) == ["BD 01_F#", "OLD KICK", "USED KICK"]
+    assert any(c.startswith("elektron:sample:mv 1:/01_KICKS/hard/BD 01 1:/01_KICKS/hard/BD 01_F#") for c in calls(fake_device))

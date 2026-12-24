@@ -17,12 +17,13 @@ export type ToolRow = Event<'row'> & {
 export type PlanRow = Event<'row'> & {
   kind: 'plan';
   id: number;
-  action: 'upload' | 'delete' | 'skip-exists' | 'keep-used' | 'keep-protected' | 'skip-missing' | 'excluded-upload' | 'excluded-delete';
+  action: 'upload' | 'delete' | 'rename' | 'skip-exists' | 'keep-used' | 'keep-protected' | 'skip-missing' | 'excluded-upload' | 'excluded-delete' | 'excluded-rename';
   device_path: string;
   local_path: string;
   size: number | null;
   reason: string;
   hash: string;
+  to: string;
 };
 
 // export check: one thing the device would refuse or hide.

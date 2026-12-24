@@ -98,6 +98,14 @@ def main(argv):
             die("Error: No such file or directory")
         p.unlink()
         return
+    if cmd == "elektron:sample:mv":
+        src, dest = local(argv[1]), local(argv[2])
+        if not src.is_file():
+            die("Error: No such file or directory")
+        if dest.exists():
+            die("Error: File exists")
+        src.rename(dest)
+        return
     if cmd == "elektron:project:ls":
         for p in sorted(PROJECTS.glob("*.dt2prj"), key=lambda p: int(p.stem)):
             name = (PROJECTS / f"{p.stem}.name").read_text().strip()

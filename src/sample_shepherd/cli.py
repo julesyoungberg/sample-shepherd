@@ -704,7 +704,7 @@ def cmd_plan(cfg, a) -> int:
 def _emit_plan_rows(a, rows) -> None:
     for i, r in enumerate(rows, 1):
         a.events.emit("row", kind="plan", id=i, action=r.action, device_path=r.device_path,
-                      local_path=r.local_path, size=r.size, reason=r.reason, hash=r.hash)
+                      local_path=r.local_path, size=r.size, reason=r.reason, hash=r.hash, to=r.to)
 
 
 def cmd_plan_edit(cfg, a) -> int:
@@ -752,6 +752,8 @@ def cmd_sync(cfg, a) -> int:
                             f"to go ahead, or --no-delete to only upload")
         if not used:
             raise UserError("deleting needs --used (the CSV from `projects used`), checked again before each delete")
+    if any(r.action == "rename" for r in rows) and not used:
+        raise UserError("renaming needs --used (the CSV from `projects used`), checked again before each rename")
     log = Path(a.log) if a.log else Path(a.plan).with_name(Path(a.plan).stem + "-log.csv")
     stop = events.watch_for_stop(sys.stdin).is_set if a.events.enabled else (lambda: False)
 

@@ -3,6 +3,10 @@
 Every action is appended to a log CSV as it happens. A rerun with the same log skips what's
 done, so a stopped sync (unplugged cable, closed laptop) just continues.
 
+Renames run first. Each is checked again like a delete (a project may have started using the
+file since the plan), never replaces a file already at the new name, and is skipped when
+the old file is gone.
+
 Deletes run only after every upload in the plan has succeeded (the replacements are on the
 device first), and each delete is checked again, as `plan` checks it: protected paths, paths
 a project uses, and content hashes of samples a project uses. A delete row with no hash is
@@ -39,12 +43,15 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
              stop=lambda: False, progress=lambda done, total, sent, eta_s: None) -> dict[str, int]:
     """`progress` is called after each upload with files done and to do this run, bytes sent,
     and the estimated seconds left (None until something is sent)."""
+    renames = [r for r in rows if r.action == "rename"]
     uploads = [r for r in rows if r.action == "upload"]
     deletes = [r for r in rows if r.action == "delete"] if do_delete else []
     if deletes and not used:
         raise SyncStopped("deleting needs a non-empty project-usage list (--used)")
+    if renames and not used:
+        raise SyncStopped("renaming needs a non-empty project-usage list (--used)")
     guard = Guard(used or [], protected)
-    stats = {"uploaded": 0, "deleted": 0, "skipped": 0, "refused": 0, "failed": 0, "already_done": 0}
+    stats = {"renamed": 0, "uploaded": 0, "deleted": 0, "skipped": 0, "refused": 0, "failed": 0, "already_done": 0}
 
     with AppendLog(log_path, LOG_HEADER) as log:
         done = _done(log)
@@ -75,6 +82,44 @@ def run_sync(device: Device, rows: list[PlanRow], log_path: Path, used: list[Use
                         known[cur] = set()
                 parent = cur
             return known[parent]
+
+        todo_r = [r for r in renames if ("rename", norm(r.device_path)) not in done]
+        stats["already_done"] += len(renames) - len(todo_r)
+        if renames:
+            out(f"renames: {len(todo_r)} to do, {len(renames) - len(todo_r)} already done")
+        for r in todo_r:
+            if stop():
+                raise StopRequested
+            no = guard.refusal(r.device_path, r.hash, need_hash=True)
+            if no:
+                log.write("rename", r.device_path, r.to, r.size or "", "", f"refused: {no}")
+                out(f"refused rename {r.device_path}: {no}")
+                stats["refused"] += 1
+                continue
+            folder, _, old = r.device_path.rpartition("/")
+            new_folder, _, new = r.to.rpartition("/")
+            t = clock()
+            try:
+                if not new or (new_folder or "/") != (folder or "/"):
+                    raise DeviceError(f"rename stays in its folder: {r.device_path} -> {r.to!r}")
+                present = names_in(folder or "/")
+                if new in present or old not in present:
+                    why = "skipped-exists" if new in present else "skipped-missing"
+                    log.write("rename", r.device_path, r.to, r.size or "", "", why)
+                    stats["skipped"] += 1
+                    continue
+                device.rename(r.device_path, r.to)
+            except DeviceError as e:
+                stats["failed"] += 1
+                log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1), f"FAILED {e}"[:300])
+                out(f"FAIL rename {r.device_path}: {e}")
+                if stats["failed"] >= MAX_FAILURES:
+                    raise SyncStopped(f"{MAX_FAILURES} failures, stopping. Rerun to resume.") from None
+                continue
+            present.discard(old)
+            present.add(new)
+            stats["renamed"] += 1
+            log.write("rename", r.device_path, r.to, r.size or "", round(clock() - t, 1), "ok")
 
         def report(n: int) -> None:
             left = round((len(todo) - n) * (clock() - t0) / n) if sent else None
