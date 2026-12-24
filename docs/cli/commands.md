@@ -20,6 +20,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `export render PROFILE` | Runs `fourier render` with our profiles | the output folder |
 | `export check RENDER --profile P` | Checks a render against the profile's limits | nothing |
 | `export kits RENDER --out D` | 16 slots of one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
+| `export song-kits SONG... --name N --render R --out D` | A kit of the render's sounds closest to the hits in reference songs, into `ARTISTS/<N>/` | the stems cache; `D` (new or empty) |
 | `library index LIBRARY` | Indexes a library into SQLite for browsing, with tags from a master | the index file |
 | `library ls` | Lists the indexed samples (`--tag` to filter) | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
@@ -115,6 +116,22 @@ separate program with the environment from `[fourier] env`.
   - `D` must be new or empty, and outside the render (only read). `--dry-run` lists every
     pick and the total size and writes nothing.
   - To put kits on the device: `plan --export D --folders GENRES ...`, then `sync`.
+- `export song-kits SONG... --name N --render R --out D` builds one kit, `ARTISTS/<N>/`, of
+  the render's one-shots that sound most like the hits in some songs: say a few tracks by an
+  artist. Same 16 slots, `--choices` and file names as `export kits`.
+  - The songs are only references. They're read, never copied into a library, a master, a
+    render or the device. Their stems and hits are kept in `<work_dir>/reference/<sha256>/`,
+    so a second kit from the same song doesn't split it again.
+  - Each song is split into stems with ingest's Demucs settings (`[ingest] model` and
+    `runner`; needs the `[ingest]` extra). The `--hits` loudest hits of each stem (default
+    16), each cut from its onset to the next one (at most 0.6 s), are searched for in
+    Fourier's CLAP index, which needs Fourier patch 0015 (`fourier search --json`, see
+    [Fourier patches](../fourier-patches.md)).
+  - A slot takes the sounds of its role with the highest likeness to any hit. Library sounds
+    the render doesn't hold don't count; the index (`--db`) and the master's manifest trace
+    each one to its render file. A role no hit came close to stays short.
+  - `--dry-run` lists the songs and writes nothing. To put the kit on the device:
+    `plan --export D --folders ARTISTS ...`, then `sync`.
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)
