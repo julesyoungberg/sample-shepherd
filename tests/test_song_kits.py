@@ -107,6 +107,18 @@ def test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_th
     assert song_kits.stem_of(Path("/c/hits/drums-4410.wav")) == "drums"
 
 
+def test_a_hit_votes_within_each_role_so_open_hats_still_fill(tmp_path, monkeypatch):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P1"),
+                                    ("DRUMS/04_HATS/closed-x/h1.wav", "P1"), ("DRUMS/04_HATS/open-x/o1.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    monkeypatch.setattr(song_kits, "PER_HIT", 1)
+    hit = [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/k2.wav", 0.8), ("/lib/P1/x/h1.wav", 0.7), ("/lib/P1/x/o1.wav", 0.5)]
+    score = song_kits.scores([hit], ["drums"], song_kits.sources(tmp_path / "master"), samples)
+    # the closest kick, closed hat and open hat each get the vote; the second kick doesn't
+    assert score == {"DRUMS/01_KICKS/a/k1.wav": 0.9, "DRUMS/04_HATS/closed-x/h1.wav": 0.7,
+                     "DRUMS/04_HATS/open-x/o1.wav": 0.5}
+
+
 def test_check_fourier_wants_search_json(tmp_path, monkeypatch):
     from sample_shepherd.config import Config
     fake = tmp_path / "fourier"

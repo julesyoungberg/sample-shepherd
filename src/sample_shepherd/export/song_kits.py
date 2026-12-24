@@ -37,7 +37,7 @@ STEM_CATEGORIES = {
     "vocals": {"VOX"},
     "other": {"STABS", "FX"},
 }
-PER_HIT = 10    # a hit votes for its closest sounds in the render only, so a sound that's
+PER_HIT = 10    # a hit votes for its closest sounds of each role only, so a sound that's
                 # vaguely like everything can't add up a score from far matches
 SEARCH_TOP = 300         # library matches read per hit; most are outside the master
 
@@ -108,13 +108,23 @@ def stem_of(hit: Path) -> str:
     return hit.name.rsplit("-", 1)[0]
 
 
+def role_of(s: kits.Sample) -> tuple[str, str]:
+    """The kit role a sample can fill, as (category, the words its path must hold): an open
+    hat and a closed hat are different roles in one category (kits.ROLES)."""
+    words = next((w for _r, c, w, _n in kits.ROLES if c == s.category and w and w in s.rel.lower()), "")
+    return s.category, words
+
+
 def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
            samples: list[kits.Sample]) -> dict[str, float]:
     """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
-    sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
-    A hit only counts for the categories its stem can fill (STEM_CATEGORIES). Library sounds
-    the render left out (or the master never took) don't count."""
+    sounds of its role for, by render path: a sound like many hits in the songs beats one like
+    a single hit. Votes are per role, so roles that are rarely a hit's very closest match
+    (open hats, toms) still fill. A hit only counts for the categories its stem can fill
+    (STEM_CATEGORIES). Library sounds the render left out (or the master never took) don't
+    count."""
     by_key = {(s.category, Path(s.rel).stem): s for s in samples}
+    by_rel = {s.rel: s for s in samples}
     total: dict[str, float] = defaultdict(float)
     for hit, stem in zip(results, stems):
         allowed = STEM_CATEGORIES.get(stem, set())
@@ -123,8 +133,12 @@ def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: 
             s = by_key.get(by_source.get(path, ("", "")))
             if s and s.category in allowed and sim > found.get(s.rel, -1.0):
                 found[s.rel] = sim
-        for rel, sim in sorted(found.items(), key=lambda x: -x[1])[:PER_HIT]:
-            total[rel] += sim
+        by_role: dict[tuple[str, str], list[tuple[float, str]]] = defaultdict(list)
+        for rel, sim in found.items():
+            by_role[role_of(by_rel[rel])].append((sim, rel))
+        for votes in by_role.values():
+            for sim, rel in sorted(votes, key=lambda x: (-x[0], x[1]))[:PER_HIT]:
+                total[rel] += sim
     return {rel: round(v, 4) for rel, v in total.items()}
 
 
