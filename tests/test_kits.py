@@ -75,3 +75,13 @@ def test_out_inside_the_render_is_refused_and_untagged_index_is_explained(tmp_pa
     assert cli.main(["export", "kits", str(render), "--db", str(tmp_path / "plain.sqlite"),
                      "--out", str(tmp_path / "o")]) == 2
     assert "--genres" in capsys.readouterr().err
+
+
+def test_a_long_name_is_cut_from_the_middle_so_its_tag_survives():
+    s = kits.Sample("LOOPS/a/A_very_long_bass_loop_name_from_some_pack_03_124_Dm.wav", "LOOPS", "p", set(), 1)
+    name = Path(kits.Pick("UKG", 12, "BASS", 1, s, 3).name)
+    assert name.stem.startswith("12 BASS b A_very") and name.stem.endswith("_124_Dm")
+    assert len(name.stem) == 32 and name.suffix == ".wav"
+    one_shot = kits.Sample("KICKS/a/Kick_Deep_Rumble_From_A_Long_Pack_Name_03_F#.wav", "KICKS", "p", set(), 1)
+    stem = Path(kits.Pick("UKG", 1, "KICK", 0, one_shot, 3).name).stem
+    assert stem.endswith("_03_F#") and "__" not in stem and len(stem) <= 32

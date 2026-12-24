@@ -9,6 +9,7 @@ its own folders. Reads the render and the index only; writes only the output fol
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -79,8 +80,21 @@ class Pick:
         """The kit file's name: slot, role and choice letter first, then the sample's own
         name, cut so the device's 32 characters still show the slot and role."""
         letter = f" {'abcdefghijklmnopqrstuvwxyz'[self.choice]}" if self.choices > 1 else ""
-        stem = f"{self.slot:02d} {self.role}{letter} {Path(self.sample.rel).stem}"[:NAME_MAX]
-        return f"{self.top}/{self.genre}/{stem}{Path(self.sample.rel).suffix}"
+        head = f"{self.slot:02d} {self.role}{letter} "
+        stem = _middle_cut(Path(self.sample.rel).stem, NAME_MAX - len(head))
+        return f"{self.top}/{self.genre}/{head}{stem}{Path(self.sample.rel).suffix}"
+
+
+def _middle_cut(stem: str, room: int) -> str:
+    """`stem` in `room` characters, cut from the middle so its last two words survive: the
+    library puts a sample's BPM, key or note there ("Bass_Loop_03_124_Dm")."""
+    if len(stem) <= room:
+        return stem
+    for words in (2, 1):
+        tail = "".join(re.split(r"([_ \-])", stem)[-2 * words:])
+        if len(tail) <= room // 2:
+            return stem[:room - len(tail)].rstrip("_ -") + tail    # no doubled separator
+    return stem[:room]
 
 
 def _order(genre: str, rel: str) -> str:
