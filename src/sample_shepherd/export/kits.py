@@ -72,6 +72,7 @@ class Pick:
     choice: int               # 0 for the first choice of a slot
     sample: Sample | None     # None: no sample of this role in the genre's packs
     choices: int = 1          # choices per slot in this kit, for the name
+    top: str = TOP            # the device folder the kit goes in
 
     @property
     def name(self) -> str:
@@ -79,7 +80,7 @@ class Pick:
         name, cut so the device's 32 characters still show the slot and role."""
         letter = f" {'abcdefghijklmnopqrstuvwxyz'[self.choice]}" if self.choices > 1 else ""
         stem = f"{self.slot:02d} {self.role}{letter} {Path(self.sample.rel).stem}"[:NAME_MAX]
-        return f"{TOP}/{self.genre}/{stem}{Path(self.sample.rel).suffix}"
+        return f"{self.top}/{self.genre}/{stem}{Path(self.sample.rel).suffix}"
 
 
 def _order(genre: str, rel: str) -> str:
@@ -128,7 +129,7 @@ def write(picks: list[Pick], render: Path, out: Path) -> int:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(render / p.sample.rel, dst)
             done += p.sample.size
-    write_csv(out / "kits.csv", ["genre", "slot", "role", "choice", "file", "pack", "render_path"],
+    write_csv(out / "kits.csv", ["kit", "slot", "role", "choice", "file", "pack", "render_path"],
               [(p.genre, p.slot, p.role, p.choice + 1, p.name if p.sample else "",
                 p.sample.pack if p.sample else "", p.sample.rel if p.sample else "") for p in picks])
     return done
