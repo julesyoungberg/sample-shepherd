@@ -1,5 +1,6 @@
-# Genres for `sample-shepherd export kits`: each [genres.NAME] becomes one kit folder,
-# GENRES/NAME/, of 16 one-shots. The name is the device folder name (at most 32 characters).
+# Genres for `sample-shepherd library index MASTER --genres genres.toml`: each sample gets a
+# genre:NAME tag, and `export kits` makes one kit folder, GENRES/NAME/, per genre. The name
+# is the device folder name (at most 32 characters).
 #
 # A sample belongs to a genre when its pack does: a keyword appears in the pack's folder name
 # (any case, at the start of a word: "amen" finds "Amen Breaks", not "Flamenco"), or [packs] lists the pack under that genre. Sub-genres are just more genres,

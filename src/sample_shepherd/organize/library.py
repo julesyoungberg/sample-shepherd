@@ -1,7 +1,7 @@
 """The library index: a SQLite cache of a curated library (a Fourier master, or any folder of
 samples) that the desktop app's browser queries. One row per audio file: path, folder,
-category, duration, sample rate, channels, size, content hash and, when given Fourier's
-ratings, the review verdict.
+category, duration, sample rate, channels, size, content hash, when given Fourier's
+ratings, the review verdict and, when given tags (organize/tags.py), its tags.
 
 The library is only read. The index is incremental: a file whose size and modification time
 match its row is not read again, so a rerun after a small change is quick.
@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS samples (
     sha256      TEXT NOT NULL,
     rating      TEXT                -- Fourier's review verdict (keep, drop, misfiled); NULL if unrated
 );
+CREATE TABLE IF NOT EXISTS tags (
+    path TEXT NOT NULL,                 -- a samples row
+    tag  TEXT NOT NULL,                 -- source:value, e.g. genre:UKG (organize/tags.py)
+    PRIMARY KEY (path, tag)
+);
+CREATE INDEX IF NOT EXISTS tags_tag ON tags (tag);
 CREATE INDEX IF NOT EXISTS samples_folder ON samples (folder);
 CREATE INDEX IF NOT EXISTS samples_category ON samples (category);
 """
@@ -132,19 +138,24 @@ def scan(root: Path, db: Path) -> Changes:
 
 
 def samples(db: Path) -> Iterator[dict]:
-    """Each indexed sample, by path, as the library browser shows it."""
+    """Each indexed sample, by path, as the library browser shows it, with its sorted tags."""
     con = _connect_ro(db)
     if con is None:
         raise ValueError(f"no index at {db}; run `sample-shepherd library index` first")
     con.row_factory = sqlite3.Row
     with closing(con):
         try:
+            has_tags = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'tags'").fetchone()
+            tags = ("(SELECT group_concat(tag, char(31)) FROM (SELECT tag FROM tags t "
+                    "WHERE t.path = s.path ORDER BY tag))") if has_tags else "NULL"
             cur = con.execute("SELECT path, folder, category, duration, sample_rate, channels, size, "
-                              "sha256, rating FROM samples ORDER BY path")
+                              f"sha256, rating, {tags} AS tags FROM samples s ORDER BY path")
         except sqlite3.DatabaseError as e:
             raise ValueError(f"{db} isn't a library index ({e})") from None
         for r in cur:
-            yield dict(r)
+            d = dict(r)
+            d["tags"] = d["tags"].split("\x1f") if d["tags"] else []
+            yield d
 
 
 def root(db: Path) -> str:
@@ -169,10 +180,11 @@ def _eta(t0: float, read: int, to_read: int) -> int | None:
 
 
 def index(root: Path, db: Path, changes: Changes | None = None,
-          ratings: dict[str, str] | None = None,
+          ratings: dict[str, str] | None = None, tags: dict[str, set[str]] | None = None,
           progress=lambda done, total, read, eta_s: None, stop=lambda: False) -> dict[str, int]:
     """Bring the index at `db` up to date with the library at `root`. Returns counts.
-    `ratings` (from `load_ratings`) replaces every row's rating; without it they're kept.
+    `ratings` (from `load_ratings`) replaces every row's rating, and `tags` (path -> tags) every
+    row's tags; without them they're kept.
     `progress` is called after each file read with files done and to read, bytes read, and
     the estimated seconds left (None until something is read). When `stop()` turns true it
     raises StopRequested between files, after saving what it read and dropping files that
@@ -217,10 +229,15 @@ def index(root: Path, db: Path, changes: Changes | None = None,
                 stopped = True
             # Files gone from the library go even on a stop: the scan already saw they're gone.
             con.executemany("DELETE FROM samples WHERE path = ?", [(p,) for p in ch.remove])
+            con.executemany("DELETE FROM tags WHERE path = ?", [(p,) for p in ch.remove])
             if not stopped:
                 if ratings is not None:
                     con.execute("UPDATE samples SET rating = NULL")
                     con.executemany("UPDATE samples SET rating = ? WHERE path = ?", [(v, p) for p, v in ratings.items()])
+                if tags is not None:
+                    con.execute("DELETE FROM tags")
+                    con.executemany("INSERT INTO tags SELECT path, ? FROM samples WHERE path = ?",
+                                    [(t, p) for p, ts in tags.items() for t in ts])
     finally:
         con.close()
     if stopped:   # after the `with` committed the files read so far

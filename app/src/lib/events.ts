@@ -49,6 +49,7 @@ export type SampleRow = Event<'row'> & {
   size: number;
   sha256: string;
   rating: string | null;
+  tags: string[]; // source:value, sorted, e.g. genre:UKG
 };
 
 // device listing: one file in the device's sample storage.

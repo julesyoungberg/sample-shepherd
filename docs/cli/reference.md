@@ -129,14 +129,14 @@ Check a render against its profile's limits (reads only).
 
 ### `export kits`
 
-Copy 16 one-shots per genre from a render into GENRES/<genre>/ (reads the render and master only).
+Copy 16 slots of one-shots per genre from a render into GENRES/<genre>/ (reads the render and index only).
 
 | Argument | Description |
 |---|---|
 | `--dry-run` | show what would happen; change nothing |
 | `render` | the rendered folder to pick from, e.g. from `export render` (only read) |
-| `--master MASTER` | the master it was rendered from, or its manifest.json (only read) (required) |
-| `--genres GENRES` | genres TOML: keywords per genre, and genres per pack (required) |
+| `--db DB` | library index of the master it was rendered from, built with --genres (default: &lt;work_dir&gt;/library.sqlite) |
+| `--choices CHOICES` | sounds per slot to pick from by ear (default 3) |
 | `--out OUT` | new or empty folder to write GENRES/ and kits.csv into (required) |
 | `--verbose` | list every pick (a dry run always does) |
 
@@ -154,14 +154,16 @@ Scan a library (read-only) into a SQLite index: path, category, duration, format
 | `library` | the library folder, e.g. a Fourier master (only read) |
 | `--db DB` | the index file to create or update (default: &lt;work_dir&gt;/library.sqlite) |
 | `--ratings RATINGS` | $FOURIER_HOME/ratings.json: fill each file's rating from it (only read) |
+| `--genres GENRES` | genres TOML (keywords per genre, genres per pack): add genre tags (needs the library's manifest.json) |
 
 ### `library ls`
 
-List the indexed samples: path, category, duration, channels, rating, size.
+List the indexed samples: path, category, duration, channels, rating, size, tags.
 
 | Argument | Description |
 |---|---|
 | `--db DB` | the index file (default: &lt;work_dir&gt;/library.sqlite) |
+| `--tag TAG` | only samples with this tag, whole (genre:UKG) or its value (UKG); repeat for all of several (default `[]`) |
 
 ## `device`
 
