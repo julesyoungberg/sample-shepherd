@@ -19,6 +19,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `export profiles` | Lists device profiles | nothing |
 | `export render PROFILE` | Runs `fourier render` with our profiles | the output folder |
 | `export check RENDER --profile P` | Checks a render against the profile's limits | nothing |
+| `export kits RENDER --master M --genres G --out D` | 16 one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
 | `library index LIBRARY` | Indexes a library into SQLite for browsing | the index file |
 | `library ls` | Lists the indexed samples | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
@@ -96,6 +97,23 @@ separate program with the environment from `[fourier] env`.
   anything, so it works in scripts, and 2 if the render folder isn't there. With `--json`, each issue is a `row` event (kind
   `issue`, with `path` and `problem`), all of them whatever `--show` says; the app's Export
   screen lists these.
+- `export kits RENDER --master M --genres G --out D` builds genre kits: one folder per genre,
+  `GENRES/<genre>/`, of 16 one-shots to load onto a Digitakt's 16 tracks. Copies come from
+  the render, so they're already in the device's format.
+  - A sample's genre is its pack's: the pack folder from the master's `manifest.json`.
+    The genres file (start from [`examples/genres.toml`](../../examples/genres.toml)) gives
+    each genre keywords to find at the start of a word in pack names (`amen` finds "Amen
+    Breaks", not "Flamenco"), and a `[packs]` list for packs whose name doesn't say.
+    Sub-genres are just more genres, each its own kit.
+  - Each kit: 2 kicks, 2 snares, a clap, a closed and an open hat, 4 percs, a tom, a bass,
+    a stab, a vocal and an FX. Only one-shots; each pick takes from the pack used least so
+    far, so a kit mixes packs. The picks are the same on every run with the same inputs.
+  - File names start with the slot and role (`01 KICK ...`), cut to the device's 32
+    characters. `D/kits.csv` lists every pick with its pack and render path, and a role no
+    tagged pack has stays empty.
+  - `D` must be new or empty, and outside the render and master (only read). `--dry-run`
+    lists every pick and the total size and writes nothing.
+  - To put kits on the device: `plan --export D --folders GENRES ...`, then `sync`.
 
 ## library
 

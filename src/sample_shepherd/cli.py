@@ -348,6 +348,59 @@ def cmd_export_render(cfg, a) -> int:
     return fourier.run(cfg, *args, *a.args, dry_run=a.dry_run)
 
 
+def cmd_export_kits(cfg, a) -> int:
+    import json
+    from sample_shepherd.export import kits
+    from sample_shepherd.organize import manifest
+    render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
+    master = Path(a.master).expanduser()
+    if not render.is_dir():
+        raise UserError(f"{a.render} is not a folder")
+    for src in (render, master):
+        if out.resolve() == src.resolve() or src.resolve() in out.resolve().parents:
+            raise UserError(f"--out {out} is inside {src}, which is only read; give a folder outside it")
+    try:
+        manifest.load(master)    # checks its shape
+        man = json.loads(((master / "manifest.json") if master.is_dir() else master).read_text(encoding="utf-8"))
+        genres = kits.load_genres(Path(a.genres).expanduser())
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    samples, unmatched = kits.render_samples(render, man)
+    picks = kits.pick(samples, genres)
+    packs = {s.pack for s in samples}
+    for pack in sorted(set(genres.packs) - packs):
+        _err(f"warning: [packs] {pack!r} has no one-shots in this render; check the spelling")
+    if unmatched:
+        _out(f"{unmatched} render files left out: no single manifest entry by category and name "
+             f"(slices, Fourier's own kits, files that share a name)")
+    for genre in genres.keywords:
+        mine = [p for p in picks if p.genre == genre]
+        found = [p for p in mine if p.sample]
+        n_packs = len({s.pack for s in samples if genre in genres.of(s.pack)})
+        _out(f"{genre}: {len(found)} of {len(mine)} sounds, from {n_packs} packs")
+        for p in mine:
+            if a.dry_run or a.verbose:
+                _out(f"  {p.slot:2} {p.role:6} " + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(none in these packs)"))
+            a.events.emit("row", kind="kit", genre=genre, slot=p.slot, role=p.role,
+                          src=p.sample.rel if p.sample else None, pack=p.sample.pack if p.sample else None)
+        missing = [p.role for p in mine if not p.sample]
+        if missing and not (a.dry_run or a.verbose):
+            _out(f"  missing: {', '.join(missing)}")
+    size = sum(p.sample.size for p in picks if p.sample)
+    count = sum(1 for p in picks if p.sample)
+    a.events.summary.update(kits=len(genres.keywords), files=count, bytes=size)
+    if a.dry_run:
+        _out(f"(dry run) would copy {count} files, {fmt_bytes(size)}, to {out / kits.TOP}")
+        return 0
+    try:
+        kits.write(picks, render, out)
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    _out(f"copied {count} files, {fmt_bytes(size)}, to {out / kits.TOP}; picks listed in {out / 'kits.csv'}")
+    _out(f"next: sample-shepherd plan --export {out} --folders {kits.TOP} ...")
+    return 0
+
+
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
@@ -881,6 +934,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--show", type=int, default=30, help="issues to print")
     p.add_argument("--max-name-length", type=int,
                    help="flag longer sample names (default: 32 for Elektron profiles; 0 turns it off)")
+
+    p = add(e, "kits", cmd_export_kits,
+            "copy 16 one-shots per genre from a render into GENRES/<genre>/ (reads the render and master only)", dry=True)
+    p.add_argument("render", help="the rendered folder to pick from, e.g. from `export render` (only read)")
+    p.add_argument("--master", required=True, help="the master it was rendered from, or its manifest.json (only read)")
+    p.add_argument("--genres", required=True, help="genres TOML: keywords per genre, and genres per pack")
+    p.add_argument("--out", required=True, help="new or empty folder to write GENRES/ and kits.csv into")
+    p.add_argument("--verbose", action="store_true", help="list every pick (a dry run always does)")
 
     lib = sub.add_parser("library", help="index a curated library for browsing").add_subparsers(dest="sub", required=True)
     p = add(lib, "index", cmd_library_index,
