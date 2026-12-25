@@ -7,8 +7,10 @@ library folder Fourier writes), then shows what a build moved.
 
 ## Build the master
 
-1. Tick **Ingested loops** to build the stems and loops `ingest` wrote into their own master
-   instead of the main library. Leave it off for the source folders in your config.
+1. Leave **Ingested loops** off to build the main library: its source folders and master come
+   from Fourier's own config (`FOURIER_CONFIG` under `[fourier] env`). Tick it to build the
+   stems and loops `ingest` wrote (`[ingest] stems_dir`) into their own master
+   (`[ingest] master`). See [configuration](../cli/configuration.md).
 2. Click **Dry run**. Fourier's output shows what the build would write. Nothing is written.
 3. Click **Build**. It stays off until a dry run of the same kind (with or without Ingested
    loops) finished without errors.
@@ -24,7 +26,9 @@ If Fourier isn't found, run `sample-shepherd organize doctor` to see why.
 The comparison reads each master's `manifest.json`, so keep a copy of the old master's
 manifest (or the whole folder) from before the build.
 
-1. Type or **Choose** the **Old master** and the **New master**. Both are kept for next time.
+1. Type the **Old master** and the **New master**: a master folder or its `manifest.json`.
+   In the desktop window, **Choose** picks a folder, so type the path of a saved
+   `manifest.json` copy. Both are kept for next time.
 2. Click **Compare**. Nothing is written.
 
 The screen shows:
