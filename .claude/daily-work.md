@@ -764,3 +764,16 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 30, 15 and 20 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-25 (Friday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: sort the library with Organize". `docs/app/organize.md` (build,
+  dry run, stop, compare two masters, links to the Library), linked from `docs/README.md`, with
+  a screenshot from a new `docs-screenshots/organize.spec.ts` (plain browser, recorded runs).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Export check, Plan, Device, Sync, Setup and Settings in the same shape,
+  then README screenshots from the same script.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 15, 20 and 15 of 30; not all under half or at the cap, so no change.
