@@ -22,6 +22,7 @@ style sheet page are in `app/` ([app/README.md](../app/README.md)). Guides go in
 one page per task, with screenshots in `docs/app/images/` from `pnpm docs:screenshots`.
 
 1. [Find a sample in the Library](app/library.md): index a master, filter, and audition samples.
+2. [Sort the library with Organize](app/organize.md): build the master with Fourier and see what a build changed.
 
 ## Plans
 
