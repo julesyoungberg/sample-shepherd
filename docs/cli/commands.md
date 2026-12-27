@@ -133,13 +133,20 @@ separate program with the environment from `[fourier] env`.
     16), each cut from its onset to the next one (at most 0.6 s), are searched for in
     Fourier's CLAP index, which needs Fourier patch 0015 (`fourier search --json`, see
     [Fourier patches](../fourier-patches.md)).
+  - A drums hit with at least 60% of its energy below 150 Hz is a kick hit. It's cut to 0.5 s
+    instead, keeping only the part below 200 Hz after the next onset, so the kick's tail
+    stays and the drums that follow drop out. A kick cut short only matches short, gated
+    kicks.
   - Each hit votes for its 10 closest sounds in the render, among the categories its stem can
-    fill: drums hits for drum categories, bass for `SUB`, vocals for `VOX`, other for `STABS`
-    and `FX`. A sound's score is its likeness summed over its votes, so a sound like many
+    fill: kick hits for `KICKS`, other drums hits for the other drum categories, bass for
+    `SUB`, vocals for `VOX`, other for `STABS` and `FX`. A sound's score is its likeness summed over its votes, so a sound like many
     hits in the songs beats one like a single hit, and a slot takes its role's top scorers.
   - Roles that are rarely a hit's closest match (open hats, toms) can run short. Their
     remaining slots take sounds from a second vote, where each hit votes for its 10 closest
     sounds of each role. These only come after every sound the main vote ranked.
+  - Only clean kicks get votes: more than half their energy below 150 Hz, at least 0.25 s
+    long, and falling by 30 dB from their loudest 20 ms to their last 60 ms without rising
+    again by 3 dB. Each kick a hit matches is measured once per run.
   - Library sounds the render doesn't hold don't count; the index (`--db`) and the master's
     manifest trace each one to its render file. A role no hit came close to stays short. The run says how
     many matched sounds are in the master and in the render, and stops with the likely cause

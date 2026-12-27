@@ -1,5 +1,6 @@
 """`export song-kits`: a kit of the library sounds closest to the hits in reference songs."""
 import json
+import math
 import os
 import subprocess
 import wave
@@ -16,6 +17,25 @@ from test_tags import make_master
 RATE = 1000
 
 
+def _sound(path, parts, secs, rate=8000, channels=1):
+    """A WAV made at test time: the sum of decaying sines, each (start s, hz, amplitude,
+    decay time constant s)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    vals = []
+    for i in range(int(secs * rate)):
+        t = i / rate
+        v = sum(a * math.exp(-(t - t0) / tau) * math.sin(2 * math.pi * hz * (t - t0))
+                for t0, hz, a, tau in parts if t >= t0)
+        vals += [int(max(-1, min(1, v)) * 32767)] * channels
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels), w.setsampwidth(2), w.setframerate(rate)
+        w.writeframes(b"".join(v.to_bytes(2, "little", signed=True) for v in vals))
+    return path
+
+
+KICK = [(0.0, 55, 0.9, 0.06)]          # a clean kick: low, decaying by ~60 dB in 0.4 s
+
+
 def _render(tmp_path, files):
     """An indexed master and its render: files are (render path, pack). Each master file's
     library source is /lib/<pack>/x/<name>, as make_master writes it."""
@@ -30,17 +50,43 @@ def _render(tmp_path, files):
 
 
 def test_hits_are_the_loudest_onsets_cut_at_the_next_one(tmp_path):
-    stem = tmp_path / "drums.wav"
+    stem = tmp_path / "bass.wav"
     with wave.open(str(stem), "wb") as w:      # 2 s at 1 kHz: bursts at 0.1 s (loud), 0.5 s, 1.0 s (quiet)
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
         level = {100: 20000, 500: 8000, 1000: 1000}
         w.writeframes(b"".join(int(next((v for k, v in level.items() if k <= i < k + 50), 0))
                                .to_bytes(2, "little", signed=True) for i in range(2000)))
     hits = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.5, 1.0, 1.98, 1.999], keep=2)
-    assert [h.name for h in hits] == ["drums-100.wav", "drums-500.wav"]     # in time order
+    assert [h.name for h in hits] == ["bass-100.wav", "bass-500.wav"]     # in time order
     lengths = [wave.open(str(h)).getnframes() for h in hits]
     assert lengths == [400, 500]          # cut at the next onset, else at HIT_S (0.6 s)
     assert song_kits.cut_hits(stem, tmp_path / "hits", [1.98, 1.999], keep=5) == []   # too short
+
+
+def test_a_kick_hit_keeps_its_tail_but_not_the_drums_after_it(tmp_path):
+    # a kick at 0.1 s and a bright hat at 0.25 s, in stereo
+    stem = _sound(tmp_path / "drums.wav", [(0.1, 55, 0.9, 0.06), (0.25, 3000, 0.5, 0.05)], 1.0, channels=2)
+    kick, hat = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.25], keep=2)
+    assert (kick.name, hat.name) == ("kick-800.wav", "drums-2000.wav")
+    assert song_kits.stem_of(kick) == "kick" and song_kits.stem_of(hat) == "drums"
+    with wave.open(str(kick)) as w:
+        assert (w.getnframes(), w.getnchannels()) == (4000, 2)     # KICK_HIT_S, not cut at the hat
+        x = song_kits._mono(w.readframes(4000), 2, 2)
+    # after the hat's onset (0.15 s in) only the low end is left
+    assert song_kits.low_share(x[1300:], 8000) > 0.95 and song_kits.low_share(x[1200:1300], 8000) < 0.9
+    with wave.open(str(hat)) as w:
+        assert w.getnframes() == 4800                          # other drum hits are cut as before
+
+
+def test_only_clean_full_kicks_are_good(tmp_path):
+    def good(name, parts, secs=0.4):
+        return song_kits.good_kick(_sound(tmp_path / f"{name}.wav", parts, secs))
+    assert good("clean", KICK)
+    assert not good("short", KICK, secs=0.15)                         # gated
+    assert not good("bright", [(0.0, 2000, 0.9, 0.06)])               # no low end
+    assert not good("ringing", [(0.0, 55, 0.9, 10.0)])                # doesn't decay
+    assert not good("double", KICK + [(0.2, 55, 0.9, 0.06)])          # hits twice
+    assert not good("missing", [], secs=0) and not song_kits.good_kick(tmp_path / "none.wav")
 
 
 def test_stems_are_split_once_per_song_and_reused(tmp_path):
@@ -78,11 +124,13 @@ def test_each_slot_takes_the_closest_sounds_of_its_role(tmp_path):
         [("/lib/P1/x/k1.wav", 0.7), ("/lib/P2/x/k2.wav", 0.9), ("/elsewhere/k9.wav", 0.99)],
         [("/lib/P1/x/k1.wav", 0.95), ("/lib/P1/x/s1.wav", 0.6)],
         [("/lib/P3/x/b1.wav", 0.8)],
+        [("/lib/P1/x/s1.wav", 0.6)],
     ]
     sources = song_kits.sources(tmp_path / "master")
     # five library sounds found, four of them in the master and in the render
     assert song_kits.traced(results, sources, samples) == (5, 4, 4)
-    score = song_kits.scores(results, ["drums", "drums", "bass"], sources, samples)
+    # kick hits vote only for kicks: s1 has the snare hit's 0.6, not the second kick hit's too
+    score = song_kits.scores(results, ["kick", "kick", "bass", "drums"], sources, samples)
     assert score == {"DRUMS/01_KICKS/a/k1.wav": 1.65, "DRUMS/01_KICKS/a/k2.wav": 0.9,
                      "DRUMS/02_SNARES/a/s1.wav": 0.6, "TONAL/10_SUB/a/b1.wav": 0.8}
     picks = song_kits.pick("MIRACLES", samples, score, choices=2)
@@ -100,8 +148,8 @@ def test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_th
     sources = song_kits.sources(tmp_path / "master")
     k1, k2, b1 = "/lib/P1/x/k1.wav", "/lib/P1/x/k2.wav", "/lib/P1/x/b1.wav"
     results = [[(k1, 0.95), (k2, 0.8)], [(k2, 0.8)], [(k1, 0.99), (b1, 0.5)]]
-    score = song_kits.scores(results, ["drums", "drums", "bass"], sources, samples)
-    # k2 is near two drum hits (1.6) and beats k1's one close drum hit (0.95); the bass hit's
+    score = song_kits.scores(results, ["kick", "kick", "bass"], sources, samples)
+    # k2 is near two kick hits (1.6) and beats k1's one close kick hit (0.95); the bass hit's
     # 0.99 for k1 doesn't count, since a bass hit only fills SUB
     assert score == {"DRUMS/01_KICKS/a/k2.wav": 1.6, "DRUMS/01_KICKS/a/k1.wav": 0.95, "TONAL/10_SUB/a/b1.wav": 0.5}
     assert song_kits.stem_of(Path("/c/hits/drums-4410.wav")) == "drums"
@@ -120,11 +168,11 @@ def test_per_role_votes_only_fill_what_the_main_score_leaves_empty(tmp_path, mon
     results, stems = [kick, snare], ["drums", "drums"]
     score = song_kits.scores(results, stems, sources, samples)
     fill = song_kits.fill_scores(results, stems, sources, samples)
-    # per role, the kick hit also votes for the second snare and the open hat
+    # per role, the first hit also votes for the second snare and the open hat
     assert fill["DRUMS/02_SNARES/a/s2.wav"] == 0.6 and fill["DRUMS/04_HATS/open-x/o1.wav"] == 0.5
     picks = {p.role: p.sample.rel for p in song_kits.pick("X", samples, score, 1, fill)
              if p.sample and p.choice == 0 and p.slot in (3, 6, 7)}
-    # the snare the song's snare voted for stays first, over the one only the kick hit liked,
+    # the snare the song's snare voted for stays first, over the one only the first hit liked,
     # and the open hat, which no main vote reached, still fills
     assert picks == {"SNARE": "DRUMS/02_SNARES/a/s1.wav", "HAT CL": "DRUMS/04_HATS/closed-x/h1.wav",
                      "HAT OP": "DRUMS/04_HATS/open-x/o1.wav"}
@@ -170,18 +218,21 @@ def test_fourier_search_reads_a_json_line_per_hit_and_explains_an_old_fourier(tm
 
 
 def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, monkeypatch, capsys):
-    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/02_SNARES/a/s1.wav", "P1")])
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P1"),
+                                    ("DRUMS/02_SNARES/a/s1.wav", "P1")])
+    _sound(render / "DRUMS/01_KICKS/a/k1.wav", KICK, 0.4)       # k2 stays a silent, unusable kick
     songs = tmp_path / "songs"
     make_wav(songs / "one.wav"), make_wav(songs / "two.flac")
     work = tmp_path / "work"
 
-    def stems_for(song, cache, model, runner):
-        return {"drums": make_wav(cache / song.stem / "stems" / "drums.wav", level=1000, frames=48000)}
+    def stems_for(song, cache, model, runner):     # each song: a kick, then a snare-ish hit
+        return {"drums": _sound(cache / song.stem / "stems" / "drums.wav",
+                                [(0.0, 55, 0.9, 0.06), (0.3, 1500, 0.9, 0.05)], 0.6)}
     monkeypatch.setattr(song_kits, "stems_for", stems_for)
-    monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0, 0.3])
     monkeypatch.setattr(song_kits, "check_fourier", lambda cfg: None)
     monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [
-        [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/s1.wav", 0.7)] for _ in hits])
+        [("/lib/P1/x/k2.wav", 0.95), ("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/s1.wav", 0.7)] for _ in hits])
     out = tmp_path / "kits"
     args = ["--work-dir", str(work), "export", "song-kits", str(songs), "--name", "MIRACLES",
             "--render", str(render), "--db", str(db), "--out", str(out), "--choices", "1"]
