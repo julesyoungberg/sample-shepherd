@@ -50,17 +50,36 @@ def _render(tmp_path, files):
 
 
 def test_hits_are_the_loudest_onsets_cut_at_the_next_one(tmp_path):
-    stem = tmp_path / "bass.wav"
-    with wave.open(str(stem), "wb") as w:      # 2 s at 1 kHz: bursts at 0.1 s (loud), 0.5 s, 1.0 s (quiet)
-        w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
-        level = {100: 20000, 500: 8000, 1000: 1000}
-        w.writeframes(b"".join(int(next((v for k, v in level.items() if k <= i < k + 50), 0))
-                               .to_bytes(2, "little", signed=True) for i in range(2000)))
+    # hat-like bursts at 0.1 s (loud), 0.5 s and 1.0 s (quiet), in 2 s at 8 kHz
+    stem = _sound(tmp_path / "drums.wav", [(0.1, 2000, 0.9, 0.02), (0.5, 2000, 0.5, 0.02),
+                                           (1.0, 2000, 0.1, 0.02)], 2.0)
     hits = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.5, 1.0, 1.98, 1.999], keep=2)
-    assert [h.name for h in hits] == ["bass-100.wav", "bass-500.wav"]     # in time order
+    assert [h.name for h in hits] == ["drums-800.wav", "drums-4000.wav"]     # in time order
     lengths = [wave.open(str(h)).getnframes() for h in hits]
-    assert lengths == [400, 500]          # cut at the next onset, else at HIT_S (0.6 s)
+    assert lengths == [3200, 4000]        # cut at the next onset (and at most HIT_S)
     assert song_kits.cut_hits(stem, tmp_path / "hits", [1.98, 1.999], keep=5) == []   # too short
+
+
+def test_bass_vocal_and_other_hits_ring_out_past_the_next_onset(tmp_path):
+    stem = _sound(tmp_path / "vocals.wav", [(0.1, 300, 0.9, 0.5), (0.3, 400, 0.2, 0.5)], 2.0)
+    hits = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.3], keep=1)
+    assert [h.name for h in hits] == ["vocals-800-1000ms.wav"] and song_kits.stem_of(hits[0]) == "vocals"
+    with wave.open(str(hits[0])) as w:
+        assert w.getnframes() == 8000                          # TONAL_HIT_S, not cut at 0.3 s
+        x = song_kits._mono(w.readframes(8000), 2, 1)
+    assert abs(x[-1]) < 0.001                                  # faded out, no click
+
+
+def test_ringing_roles_take_no_gated_sounds(tmp_path):
+    render, db = _render(tmp_path, [("DRUMS/04_HATS/open-x/o1.wav", "P1"), ("DRUMS/04_HATS/closed-x/h1.wav", "P1"),
+                                    ("VOX/a/v1.wav", "P1"), ("VOX/a/v2.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    for rel, secs in (("DRUMS/04_HATS/open-x/o1.wav", 0.1), ("DRUMS/04_HATS/closed-x/h1.wav", 0.1),
+                      ("VOX/a/v1.wav", 0.2), ("VOX/a/v2.wav", 0.8)):
+        _sound(render / rel, [(0.0, 1000, 0.5, 0.1)], secs)
+    ok = song_kits.usable(render)
+    assert {Path(s.rel).name: ok(s) for s in samples} == {"o1.wav": False, "h1.wav": True,
+                                                          "v1.wav": False, "v2.wav": True}
 
 
 def test_a_kick_hit_keeps_its_tail_but_not_the_drums_after_it(tmp_path):

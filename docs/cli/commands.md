@@ -128,9 +128,12 @@ separate program with the environment from `[fourier] env`.
     the stems in as samples.
   - Each song is split into stems with ingest's Demucs settings (`[ingest] model` and
     `runner`; needs the `[ingest]` extra). The `--hits` loudest hits of each stem (default
-    16), each cut from its onset to the next one (at most 0.6 s), are searched for in
+    16) are searched for in
     Fourier's CLAP index, which needs Fourier patch 0015 (`fourier search --json`, see
     [Fourier patches](../fourier-patches.md)).
+  - A drums hit is cut from its onset to the next one (at most 0.6 s). Bass, vocal and
+    other hits are cut to 1 s whatever comes next, so a vocal or a bass note isn't matched
+    as a clipped one-shot.
   - A drums hit with at least 60% of its energy below 150 Hz is a kick hit. It's cut to 0.5 s
     instead, keeping only the part below 200 Hz after the next onset, so the kick's tail
     stays and the drums that follow drop out. A kick cut short only matches short, gated
@@ -144,7 +147,8 @@ separate program with the environment from `[fourier] env`.
     sounds of each role. These only come after every sound the main vote ranked.
   - Only clean kicks get votes: more than half their energy below 150 Hz, at least 0.25 s
     long, and falling by 30 dB from their loudest 20 ms to their last 60 ms without rising
-    again by 3 dB. Each kick a hit matches is measured once per run.
+    again by 3 dB. Open hats, toms, `SUB`, `STABS`, `VOX` and `FX` only take sounds at least
+    0.3 s long. Each sound a hit matches is checked once per run.
   - Library sounds the render doesn't hold don't count; the index (`--db`) and the master's
     manifest trace each one to its render file. A role no hit came close to stays short. The run says how
     many matched sounds are in the master and in the render, and stops with the likely cause
