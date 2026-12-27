@@ -7,6 +7,9 @@ device.
 
 ![The Plan screen with a plan's flow and rows](images/plan.png)
 
+The picture shows a recorded plan made on the command line with `--prune`, so it has deletes
+and kept files. A plan made on this screen only has uploads and files already on the device.
+
 ## Make a plan
 
 1. Open the **Device** screen first. It reads the device and saves its listing, which the plan
@@ -18,8 +21,9 @@ device.
 
 The Plan screen plans uploads only: a file in the export whose device path (folder plus name,
 no extension) isn't on the device is uploaded, and one that is stays as it is. It never plans
-a delete or a rename. For those, make the plan on the command line with `--prune` or
-`--masters` ([how `plan` decides](../cli/commands.md#how-plan-decides)). The **Used samples
+a delete or a rename. For those, make the plan on the command line: deletes need `--prune` or
+`--replace`, renames need `--masters`, and both need `--used`
+([how `plan` decides](../cli/commands.md#how-plan-decides)). The **Used samples
 CSV** field (from `sample-shepherd projects used`) is optional and changes nothing in an
 upload-only plan.
 
@@ -30,10 +34,10 @@ A new plan starts a new sync log, so the Sync screen doesn't skip any of its upl
 - The header sums it up: files and size to upload, into how many folders, what's deleted and
   excluded, and about how long the transfer takes.
 - The flow has a band per action, as wide as its bytes: **Export to device** (`upload`,
-  `skip-exists`) and **On the device** (`delete`, `keep-used`, `keep-protected` and the
-  excluded rows). Click a band to show only its rows; click it again to show all.
-- Each row has an id, the action, the device path, the size and the reason. Hover a row to see
-  the export file it comes from.
+  `excluded-upload`, `skip-exists`) and **On the device** (`rename`, `excluded-rename`,
+  `delete`, `excluded-delete`, `keep-used`, `keep-protected`). Click a band to show only its rows; click it again to show all.
+- Each row has an id, the action, the device path, the size and the reason. Hover a row that comes
+  from the export (an upload, rename or `skip-exists`) to see its export file.
 - **See it on the Device screen** marks this plan's files on the +Drive map.
 
 ## Turn rows off
