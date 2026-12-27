@@ -1,8 +1,8 @@
-From 2afd04e49e9ffbea99a130e50f645fbe7932b492 Mon Sep 17 00:00:00 2001
+From 59b643863373961fd6ed791cb1a3878dc0b8e317 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 27 Dec 2026 23:00:00 +0000
-Subject: [PATCH] Loops by sound, not tempo: LOOP_TEMPO_LEAD, and DRUMLOOPS
- style groups
+Subject: [PATCH 18/18] Loops by sound, not tempo: LOOP_TEMPO_LEAD, and
+ DRUMLOOPS style groups
 
 LOOP_TEMPO_LEAD off: a loop folder's name says no tempo ("bass-acid-bassline",
 not "bass-120-140bpm-acid-bassline"). With one wide tempo band, a library sorts
@@ -15,9 +15,9 @@ rules: percussion, electronic, breaks, live. A tempo name still goes by tempo.
  config/tunables.yaml               |  1 +
  src/fourier/packs/curate_config.py |  8 +++++++-
  src/fourier/packs/naming.py        |  9 ++++++++-
- tests/test_folder_groups.py        | 17 +++++++++++++++++
+ tests/test_folder_groups.py        | 16 ++++++++++++++++
  tests/test_naming.py               | 14 ++++++++++++++
- 5 files changed, 47 insertions(+), 2 deletions(-)
+ 5 files changed, 46 insertions(+), 2 deletions(-)
 
 diff --git a/config/tunables.yaml b/config/tunables.yaml
 index ef59950..66ab043 100644
@@ -81,14 +81,13 @@ index dd2bf27..69d9c24 100644
          lead = [tempo_lead(c)] + tops          # zero-padded so folders sort by tempo
      elif kind == "loop" and c.get("free_tempo"):
 diff --git a/tests/test_folder_groups.py b/tests/test_folder_groups.py
-index 80fe30c..8cac951 100644
+index dec8386..795ba05 100644
 --- a/tests/test_folder_groups.py
 +++ b/tests/test_folder_groups.py
-@@ -233,3 +233,20 @@ def test_a_leaf_name_drops_what_its_group_says_in_either_number_and_compounds_wh
-     assert got[("SUB", "bass-short")] == "short"                           # "bass" isn't a plural
-     assert got[("KICKS", "tight-punchy-long-tail")] == "tight-punchy-long-tail"   # not "...-tail"
-     assert got[("PERC", "frame-drum-snappy")] == "frame-drum-snappy"
-+
+@@ -240,3 +240,19 @@ def test_a_leaf_name_drops_what_its_group_says_in_either_number_and_compounds_wh
+     assert got[("FX", "foley-metallic-clicky")] == "metallic-clicky"
+     assert got[("BLIPS", "video-game-bright")] == "bright"
+ 
 +
 +def test_drum_loops_without_a_tempo_in_their_names_group_by_style():
 +    fams = {f: [dict(band="loop", ableton=[]) for _ in range(5)] for f in
