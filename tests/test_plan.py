@@ -254,3 +254,22 @@ def test_a_taken_path_whose_device_file_has_no_hash_is_left_alone(tmp_path):
     make_wav(r / "L" / "Loop_02.wav")
     rows = make_plan([Listed("/L/Loop_02", 1000, "")], USED, r, renamed={"loop_02": "loop_03"})
     assert [x.action for x in rows] == ["skip-exists"]
+
+
+def test_moves_by_name_moves_a_loop_whose_folder_changed_instead_of_uploading_it(tmp_path):
+    r = tmp_path / "render"
+    make_wav(r / "STEMS/KEYS/A_-_Song~other_120_Am_4bar_03.wav")
+    make_wav(r / "STEMS/BASS/A_-_Song~bass_120_Am_4bar_01.wav")
+    make_wav(r / "STEMS/BASS/A_-_Song~bass_120_Am_4bar_02.wav")
+    size = (r / "STEMS/KEYS/A_-_Song~other_120_Am_4bar_03.wav").stat().st_size
+    listing = [Listed("/STEMS/LOOPS/09_PHRASES/lead/A_-_Song~other_120_Am_4bar_03", size, "00000011"),
+               Listed("/STEMS/LOOPS/09_PHRASES/bass/A_-_Song~bass_120_Am_4bar_01", size * 3, "00000012"),
+               Listed("/STEMS/OLD/A_-_Song~bass_120_Am_4bar_02", size, "00000013"),
+               Listed("/STEMS/OLD2/A_-_Song~bass_120_Am_4bar_02", size, "00000014")]
+    rows = make_plan(listing, USED, r, folders=["STEMS"], prune=True, moves_by_name=True)
+    assert [(x.device_path, x.to, x.reason) for x in rows if x.action == "rename"] == [
+        ("/STEMS/LOOPS/09_PHRASES/lead/A_-_Song~other_120_Am_4bar_03", "/STEMS/KEYS/A_-_Song~other_120_Am_4bar_03", "moved")]
+    # another size, or the name twice on the device: uploaded, as without the flag
+    assert sorted(by_action(rows)["upload"]) == ["/STEMS/BASS/A_-_Song~bass_120_Am_4bar_01",
+                                                 "/STEMS/BASS/A_-_Song~bass_120_Am_4bar_02"]
+    assert "rename" not in by_action(make_plan(listing, USED, r, folders=["STEMS"], prune=True))

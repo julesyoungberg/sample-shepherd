@@ -49,12 +49,15 @@ FOLDERS = {
 STEM_KIND = {"bass": "bass", "vocals": "vocals", "guitar": "guitar", "piano": "keys"}
 
 # Text descriptions CLAP compares the loops with, per stem.
+FX_PROMPT = "an impact, whoosh, riser or ambience"
 DRUM_PROMPTS = {
+    "fx": FX_PROMPT,
     "breaks": "a drum break with kick and snare",
     "tops": "hi-hats and cymbals only, no kick drum",
     "percussion": "hand percussion, congas, bongos and shakers",
 }
 OTHER_PROMPTS = {
+    "fx": FX_PROMPT,
     "keys": "piano, electric piano or organ",
     "guitar": "electric or acoustic guitar",
     "horns": "saxophone, trumpet or flute",
@@ -66,7 +69,6 @@ OTHER_PROMPTS = {
 MIN_SIM = 0.30      # a kind's description must match at least this well
 MARGIN = 0.02       # and beat the next kind by this much
 
-LOOP_CATEGORIES = {"DRUMLOOPS", "PHRASES"}   # SLICE only copies DRUMLOOPS, so it's left out
 SPLIT_OVER = 40     # a folder with more files than this gets one subfolder per character
 MIN_GROUP = 6       # characters with fewer files than this share a "mixed" subfolder
 _NOT_CHARACTER = re.compile(r"^(\d+(-\d+)?bpm|bass|lead|chords|acid|live|tops|full|classic|\d+)$")
@@ -132,25 +134,32 @@ def fourier_text_search(cfg, run=subprocess.run) -> Search:
     return search
 
 
-def kinds(loops_: list[Loop], library: Path, search: Search) -> dict[str, str]:
-    """src -> kind for every loop. One `search` per description, over the whole library."""
+def kinds(loops_: list[Loop], library: Path, search: Search) -> tuple[dict[str, str], int]:
+    """src -> kind for every loop, and how many CLAP-sorted loops got no score at all. The
+    stem decides first; Fourier's category never does (it partly comes from song titles).
+    One `search` per description, over the whole library."""
     sims: dict[str, dict[str, float]] = defaultdict(dict)
-    for prompts in (DRUM_PROMPTS, OTHER_PROMPTS):
-        for kind, text in prompts.items():
-            for path, sim in search(text, 100000):
-                sims[path][kind] = sim
-    out = {}
+    texts = {**{t: k for k, t in DRUM_PROMPTS.items()}, **{t: k for k, t in OTHER_PROMPTS.items()}}
+    for text in texts:
+        for path, sim in search(text, 100000):
+            for kind in [k for k, t in {**DRUM_PROMPTS, **OTHER_PROMPTS}.items() if t == text]:
+                sims[str(Path(path).resolve())][kind] = sim
+    out, unscored, sorted_ = {}, 0, 0
     for lp in loops_:
         stem = stem_of(lp.src)
-        if lp.category not in LOOP_CATEGORIES:
-            out[lp.src] = "fx"
-        elif stem in STEM_KIND:
+        if stem in STEM_KIND:
             out[lp.src] = STEM_KIND[stem]
-        else:
-            prompts = DRUM_PROMPTS if stem == "drums" else OTHER_PROMPTS
-            fallback = "breaks" if stem == "drums" else "other"
-            out[lp.src] = best(sims.get(str(library / lp.src), {}), prompts, fallback)
-    return out
+            continue
+        prompts = DRUM_PROMPTS if stem == "drums" else OTHER_PROMPTS
+        sim = sims.get(str((library / lp.src).resolve()))
+        sorted_ += 1
+        if not sim:
+            unscored += 1
+        out[lp.src] = best(sim or {}, prompts, "breaks" if stem == "drums" else "other")
+    if sorted_ and unscored == sorted_:
+        raise RuntimeError(f"CLAP gave no score to any of {sorted_} loops: do the paths from "
+                           f"`fourier search` lie under {library}?")
+    return out, unscored
 
 
 def best(sim: dict[str, float], prompts: dict[str, str], fallback: str) -> str:
@@ -189,14 +198,21 @@ def place(loops_: list[Loop], kind_of: dict[str, str]) -> list[Placed]:
     return out
 
 
+def check_paths(placed: list[Placed], vocals: list[Path]) -> None:
+    """Refuse before copying anything when two files would share a path, letter case aside
+    (the Mac's disk and the device ignore case)."""
+    rels = [p.rel for p in placed] + [vocal_rel(f) for f in vocals]
+    taken = Counter(r.lower() for r in rels)
+    if dup := [r for r in rels if taken[r.lower()] > 1]:
+        raise ValueError(f"{len(dup)} files would share a path, e.g. {dup[0]}")
+
+
 def write(placed: list[Placed], render: Path, out: Path) -> int:
     """Copy each loop to its place in `out` (new or empty) and list them in stems.csv.
     Returns bytes copied."""
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} isn't empty; give a new folder")
-    taken = Counter(p.rel for p in placed)
-    if dup := [r for r, n in taken.items() if n > 1]:
-        raise ValueError(f"{len(dup)} files would share a path, e.g. {dup[0]}")
+    check_paths(placed, [])
     done = 0
     for p in placed:
         dst = out / p.rel
@@ -243,6 +259,10 @@ def vocal_name(path: Path) -> str:
     return _middle_cut(stem, NAME_MAX) + ".wav"
 
 
+def vocal_rel(path: Path) -> str:
+    return f"{TOP}/{FOLDERS['vocals']}/{vocal_name(path)}"
+
+
 def ffmpeg_convert(src: Path, dst: Path) -> None:
     """src as 48 kHz 16-bit stereo WAV, the render's format."""
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-ac", "2",
@@ -256,10 +276,10 @@ def write_vocals(files: list[Path], stems_dir: Path, out: Path,
     """Convert each vocal loop into STEMS/VOCALS of `out`. Returns (path, source) pairs."""
     done = []
     for f in files:
-        rel = f"{TOP}/{FOLDERS['vocals']}/{vocal_name(f)}"
+        rel = vocal_rel(f)
         dst = out / rel
         if dst.exists():
-            raise ValueError(f"two vocal loops would share {rel}")
+            raise ValueError(f"{rel} is already there")
         dst.parent.mkdir(parents=True, exist_ok=True)
         convert(f, dst)
         done.append((rel, f.relative_to(stems_dir).as_posix()))

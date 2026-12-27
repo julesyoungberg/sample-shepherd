@@ -128,9 +128,13 @@ def export_files(render: Path, folders: list[str] | None) -> list[tuple[Path, st
 def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path | None = None,
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
               replace: list[str] | None = None, protected: list[str] = (),
-              renamed: dict[str, str] | None = None) -> list[PlanRow]:
+              renamed: dict[str, str] | None = None, moves_by_name: bool = False) -> list[PlanRow]:
     """`renamed` is old file name -> new file name ("" if dropped), lowercase, from the
-    masters' manifests (organize.manifest.renames). Only those pairs can be renames."""
+    masters' manifests (organize.manifest.renames). Only those pairs can be renames.
+    `moves_by_name`: a file name the export holds once also pairs with itself, so a device
+    file of that name and size elsewhere in the synced folders is moved, not uploaded again.
+    Only for exports whose names say which sample they are (`export stems-layout`: track,
+    stem, bars and index), never Fourier's renumbered names."""
     on_device = {norm(r.path): r for r in listing}
     exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
@@ -150,6 +154,9 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
                 rows.append(PlanRow("upload", dpath, str(local), size))
 
     roots = [norm(join(dest, t)) + "/" for t in tops]
+    if moves_by_name:
+        names = collections.Counter(p.rpartition("/")[2] for p in export_paths)
+        renamed = {**{n: n for n, k in names.items() if k == 1}, **(renamed or {})}
     if used and renamed:
         guard = Guard(used, protected)
         olds = _set_aside(rows, on_device, guard, renamed, export_paths)

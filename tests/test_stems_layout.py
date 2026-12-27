@@ -21,25 +21,42 @@ def _search(sims):
     return lambda text, top: [(f"{LIB}/{src}", s) for src, s in sims.get(texts[text], {}).items()]
 
 
-def test_the_stem_decides_bass_vocals_guitar_and_piano_and_song_titles_never_do():
-    # "Crash No Crash": a song title naming a drum sound mustn't make its loops cymbals
-    loops = [_loop("bass"), _loop("vocals"), _loop("guitar"), _loop("piano"),
-             _loop("drums", cat="CYMBALS", family="crash-noisy-long-tail")]
-    got = sl.kinds(loops, sl.Path(LIB), _search({}))
-    assert [got[lp.src] for lp in loops] == ["bass", "vocals", "guitar", "keys", "fx"]
+def test_the_stem_decides_first_and_fouriers_category_never_does():
+    # Fourier files loops by name too: "Crash No Crash" made CYMBALS, vocal loops go to VOX
+    loops = [_loop("bass", cat="BASS"), _loop("vocals", cat="VOX"), _loop("guitar"),
+             _loop("piano", cat="CYMBALS", family="crash-noisy-long-tail"),
+             _loop("other", cat="CYMBALS", n=2), _loop("drums", cat="CYMBALS", n=3)]
+    sims = {"strings": {loops[4].src: 0.6}, "breaks": {loops[5].src: 0.6}}
+    got, _ = sl.kinds(loops, sl.Path(LIB), _search(sims))
+    assert [got[lp.src] for lp in loops] == ["bass", "vocals", "guitar", "keys", "strings", "breaks"]
+
+
+def test_real_fx_still_win_their_folder():
+    lp = _loop("other", cat="FX")
+    got, _ = sl.kinds([lp], sl.Path(LIB), _search({"fx": {lp.src: 0.6}, "synths": {lp.src: 0.4}}))
+    assert got[lp.src] == "fx"
+
+
+def test_clap_paths_that_never_match_the_library_are_an_error_not_a_silent_other():
+    lp = _loop("other")
+    with pytest.raises(RuntimeError, match="no score"):
+        sl.kinds([lp], sl.Path("/elsewhere"), _search({"keys": {lp.src: 0.9}}))
 
 
 def test_clap_sorts_other_and_drums_only_when_one_kind_clearly_wins():
     sax, unsure, quiet, tops = _loop("other", n=1), _loop("other", n=2), _loop("other", n=3), _loop("drums", "DRUMLOOPS", n=4)
     sims = {"horns": {sax.src: 0.60, unsure.src: 0.50}, "keys": {sax.src: 0.40, unsure.src: 0.495},
             "synths": {quiet.src: sl.MIN_SIM - 0.01}, "tops": {tops.src: 0.5}, "breaks": {tops.src: 0.3}}
-    got = sl.kinds([sax, unsure, quiet, tops], sl.Path(LIB), _search(sims))
+    got, unscored = sl.kinds([sax, unsure, quiet, tops], sl.Path(LIB), _search(sims))
+    assert unscored == 0
     assert [got[lp.src] for lp in (sax, unsure, quiet, tops)] == ["horns", "other", "other", "tops"]
 
 
 def test_drum_loops_default_to_breaks():
     lp = _loop("drums", "DRUMLOOPS")
-    assert sl.kinds([lp], sl.Path(LIB), _search({}))[lp.src] == "breaks"
+    other = _loop("other", n=2)
+    got, unscored = sl.kinds([lp, other], sl.Path(LIB), _search({"keys": {other.src: 0.5}}))
+    assert got[lp.src] == "breaks" and unscored == 1
 
 
 @pytest.mark.parametrize("family,want", [("lead-120-135bpm-swelling", "swelling"), ("075-080bpm", ""),
@@ -69,6 +86,28 @@ def test_write_copies_from_the_render_and_never_into_a_used_folder(tmp_path):
     assert "STEMS/BASS/" in (tmp_path / "out" / "stems.csv").read_text()
     with pytest.raises(ValueError, match="isn't empty"):
         sl.write(placed, tmp_path / "render", tmp_path / "out")
+
+
+def test_paths_that_differ_only_in_case_are_refused_before_anything_is_copied(tmp_path):
+    a, b = _loop("bass", n=1), _loop("bass", n=1)
+    b.render = b.render.replace("Artist", "ARTIST")
+    with pytest.raises(ValueError, match="share a path"):
+        sl.check_paths(sl.place([a, b], {a.src: "bass", b.src: "bass"}), [])
+    assert not (tmp_path / "out").exists()
+
+
+def test_out_inside_the_render_master_or_stems_is_refused(tmp_path):
+    from sample_shepherd import cli
+    stems, render, master = tmp_path / "stems", tmp_path / "render", tmp_path / "master"
+    for d in (stems, render, master):
+        d.mkdir()
+    (master / "manifest.json").write_text('{"categories": {}}')
+    cfg = tmp_path / "c.toml"
+    cfg.write_text(f'work_dir = "{tmp_path}"\n[ingest]\nstems_dir = "{stems}"\n')
+    for out in (render / "x", master / "x", stems / "x"):
+        assert cli.main(["--config", str(cfg), "export", "stems-layout", str(render), "--master", str(master),
+                         "--out", str(out)]) != 0
+        assert not out.exists()
 
 
 def test_loops_skips_slice_copies_and_reports_missing(tmp_path):

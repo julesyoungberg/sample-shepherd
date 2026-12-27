@@ -152,15 +152,16 @@ separate program with the environment from `[fourier] env`.
   - Folders: `DRUMS/BREAKS`, `DRUMS/TOPS`, `DRUMS/PERCUSSION`, `BASS`, `VOCALS`, `KEYS`,
     `GUITAR`, `HORNS-WINDS`, `STRINGS`, `SYNTHS`, `TEXTURES-FX` and `OTHER`. The names are
     one table, `FOLDERS` in `export/stems_layout.py`.
-  - The stem a loop was cut from decides bass, vocals, guitar and keys (piano). Guitar and
-    piano stems need `[ingest] model = "htdemucs_6s"`. Song titles never decide: a song
-    called "Crash No Crash" doesn't make its loops cymbals.
+  - The stem a loop was cut from decides first: bass, vocals, guitar and keys (piano).
+    Guitar and piano stems need `[ingest] model = "htdemucs_6s"`. Fourier's category never
+    decides, since it partly comes from file names: a song called "Crash No Crash" doesn't
+    make its loops cymbals.
   - Drum loops and loops of the "other" stem are sorted by CLAP: the loop's sound against a
-    text description of each kind, with Fourier's `search --json` (patch 0015). A loop goes
-    to a kind only when that kind matches well enough and clearly better than the next;
-    otherwise drums go to `BREAKS` and the rest to `OTHER`.
-  - Fourier's one-shots from stems (its FX and cymbal picks) go to `TEXTURES-FX`. Its
-    `SLICE` copies of drum loops are left out.
+    text description of each kind, FX included, with Fourier's `search --json` (patch
+    0015). A loop goes to a kind only when that kind matches well enough and clearly better
+    than the next; otherwise drums go to `BREAKS` and the rest to `OTHER`. The run says how
+    many got no CLAP score, and stops when none did (the search's paths don't match the
+    stems folder). Fourier's `SLICE` copies of drum loops are left out.
   - Fourier routes vocal loops to `VOX`, which takes one-shots only, so `VOCALS` also takes
     the `--vocals` loudest 4-bar vocal loops of each track (default 2), never two next to
     each other, straight from `[ingest] stems_dir`. They're converted to 48 kHz 16-bit WAV
@@ -168,8 +169,12 @@ separate program with the environment from `[fourier] env`.
   - A folder of more than 40 loops gets one subfolder per sound word of Fourier's folder
     names ("swelling", "rolling-sub-bassline"), and small ones share `mixed`.
   - `--master` defaults to `[ingest] master`. `D` must be new or empty, and outside the
-    render. `--dry-run` prints the count per folder and writes nothing. To put it on the
-    device: `plan --export D --folders STEMS --dest / ...`, then `sync`.
+    render, the master and the stems folder. Two files whose paths differ only in letter
+    case stop the run before anything is copied. `--dry-run` prints the count per folder and
+    writes nothing.
+  - To put it on the device: `plan --export D --folders STEMS --moves-by-name --used U
+    --prune ...`, then `sync`. `--moves-by-name` moves loops whose folder changed instead of
+    uploading them again.
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)
