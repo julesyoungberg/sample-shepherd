@@ -1,0 +1,224 @@
+From 3c6a697ce13bbecfd7a998de37db36dbc087bbe0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 23:00:00 +0000
+Subject: [PATCH 18/18] Loops by sound, not tempo: LOOP_TEMPO_LEAD, and
+ DRUMLOOPS style groups
+
+LOOP_TEMPO_LEAD off: a loop folder's name says no tempo ("bass-acid-bassline",
+not "bass-120-140bpm-acid-bassline"). With one wide tempo band, a library sorts
+loops by sound and a loop's file name still ends in its BPM (NAME_NOTE_CATS).
+On by default, so a build is as before.
+
+DRUMLOOPS families whose names have no tempo group by style after the tempo
+rules: percussion, electronic, breaks, live. A tempo name still goes by tempo.
+---
+ config/tunables.yaml               |  1 +
+ src/fourier/packs/curate_config.py |  8 +++-
+ src/fourier/packs/naming.py        |  9 +++-
+ tests/data/tunables_snapshot.json  | 74 ++++++++++++++++++++++++++++++
+ tests/test_folder_groups.py        | 16 +++++++
+ tests/test_naming.py               | 14 ++++++
+ 6 files changed, 120 insertions(+), 2 deletions(-)
+
+diff --git a/config/tunables.yaml b/config/tunables.yaml
+index ef59950..66ab043 100644
+--- a/config/tunables.yaml
++++ b/config/tunables.yaml
+@@ -402,6 +402,7 @@ naming:
+   NAME_CAP: taste
+   NAME_MAX_CHARS: taste
+   MUSICAL_HAR_MIN: taste
++  LOOP_TEMPO_LEAD: taste
+   CLAP_Z: taste
+   CLAP_Z_FALLBACK: taste
+   TRAIT_MIN_Z: taste
+diff --git a/src/fourier/packs/curate_config.py b/src/fourier/packs/curate_config.py
+index c25645f..6cc940e 100644
+--- a/src/fourier/packs/curate_config.py
++++ b/src/fourier/packs/curate_config.py
+@@ -1039,7 +1039,13 @@ FOLDER_GROUPS = _tunable("FOLDER_GROUPS", {
+     "DRUMLOOPS": [("tops", "band", ("tops",)), ("classic-breaks", "band", ("classic",)),
+                   ("060-100bpm", "tempo", (0, 100)), ("100-120bpm", "tempo", (100, 120)),
+                   ("120-130bpm", "tempo", (120, 130)), ("130-140bpm", "tempo", (130, 140)),
+-                  ("140-160bpm", "tempo", (140, 160)), ("160-200bpm", "tempo", (160, 1000))],
++                  ("140-160bpm", "tempo", (140, 160)), ("160-200bpm", "tempo", (160, 1000)),
++                  # a family whose name has no tempo (naming.LOOP_TEMPO_LEAD off): by style
++                  ("percussion", "name", ("percussion", "tribal", "conga", "bongo")),
++                  ("electronic", "name", ("house", "techno", "trap", "footwork", "disco", "electronic")),
++                  ("breaks", "name", ("break", "breakbeat", "breaks", "amen", "jungle", "dnb", "lo-fi", "dusty",
++                                      "vinyl", "chopped", "boom-bap", "funk", "soul", "half-time", "two-step")),
++                  ("live", "name", ("live", "acoustic", "studio", "loose", "reggae"))],
+     "PHRASES": [("acid", "band", ("acid",)), ("bass", "band", ("bass",)), ("chords", "band", ("chords",)),
+                 ("lead", "band", ("lead",)), ("live", "band", ("live",))],
+     "SUB": [("808", "tag", ("808 Bass",)), ("808", "name", ("808",)),
+diff --git a/src/fourier/packs/naming.py b/src/fourier/packs/naming.py
+index dd2bf27..69d9c24 100644
+--- a/src/fourier/packs/naming.py
++++ b/src/fourier/packs/naming.py
+@@ -53,6 +53,11 @@ TRAIT_GATES = _tunable("TRAIT_GATES", {
+ # call (metadata/resolve.OWN_PITCHED_CHROMA): drums alone, filtered, can read half harmonic,
+ # but they focus on no pitch class as a chord or a line does
+ MUSICAL_HAR_MIN = _tunable("MUSICAL_HAR_MIN", 0.5)
++# Off: a loop folder's name says no tempo ("bass-acid-bassline", not
++# "bass-120-140bpm-acid-bassline"), for a library that sorts loops by sound and warps them
++# to the song; with one wide tempo band (TEMPO_BANDS) a loop's file name still ends in its
++# BPM (NAME_NOTE_CATS).
++LOOP_TEMPO_LEAD = _tunable("LOOP_TEMPO_LEAD", True)
+ 
+ 
+ def trait_ok(word, c):
+@@ -448,10 +453,12 @@ def _body_and_lead(c, category, cfg, phrase, noun):
+     if bt == "phrase":
+         # role first, then tempo: bass-120-130bpm-acid-bassline sorts basslines together,
+         # slowest first
+-        lead = [band or "lead"] + ([tempo_lead(c)] if c.get("bpm") else
++        lead = [band or "lead"] + ([] if not LOOP_TEMPO_LEAD else [tempo_lead(c)] if c.get("bpm") else
+                                    (["freetempo"] if c.get("free_tempo") else []))
+     elif bt == "loop" and band == "classic":
+         lead, body = ["classic"], ["breaks"]    # one folder, every tempo: "classic-breaks"
++    elif kind == "loop" and not LOOP_TEMPO_LEAD:
++        lead = tops
+     elif kind == "loop" and c.get("bpm"):
+         lead = [tempo_lead(c)] + tops          # zero-padded so folders sort by tempo
+     elif kind == "loop" and c.get("free_tempo"):
+diff --git a/tests/data/tunables_snapshot.json b/tests/data/tunables_snapshot.json
+index 7c8f650..a85c14c 100644
+--- a/tests/data/tunables_snapshot.json
++++ b/tests/data/tunables_snapshot.json
+@@ -8631,6 +8631,10 @@
+   "type": "float",
+   "value": 0.5
+  },
++ "naming.LOOP_TEMPO_LEAD": {
++  "type": "bool",
++  "value": true
++ },
+  "curate.ANON_LOOP_HAR_MAX": {
+   "type": "float",
+   "value": 0.8
+@@ -9490,6 +9494,76 @@
+          ]
+         }
+        ]
++      },
++      {
++       "$tuple": [
++        "percussion",
++        "name",
++        {
++         "$tuple": [
++          "percussion",
++          "tribal",
++          "conga",
++          "bongo"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "electronic",
++        "name",
++        {
++         "$tuple": [
++          "house",
++          "techno",
++          "trap",
++          "footwork",
++          "disco",
++          "electronic"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "breaks",
++        "name",
++        {
++         "$tuple": [
++          "break",
++          "breakbeat",
++          "breaks",
++          "amen",
++          "jungle",
++          "dnb",
++          "lo-fi",
++          "dusty",
++          "vinyl",
++          "chopped",
++          "boom-bap",
++          "funk",
++          "soul",
++          "half-time",
++          "two-step"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "live",
++        "name",
++        {
++         "$tuple": [
++          "live",
++          "acoustic",
++          "studio",
++          "loose",
++          "reggae"
++         ]
++        }
++       ]
+       }
+      ]
+     ],
+diff --git a/tests/test_folder_groups.py b/tests/test_folder_groups.py
+index dec8386..795ba05 100644
+--- a/tests/test_folder_groups.py
++++ b/tests/test_folder_groups.py
+@@ -240,3 +240,19 @@ def test_a_leaf_name_drops_what_its_group_says_in_either_number_and_compounds_wh
+     assert got[("FX", "foley-metallic-clicky")] == "metallic-clicky"
+     assert got[("BLIPS", "video-game-bright")] == "bright"
+ 
++
++def test_drum_loops_without_a_tempo_in_their_names_group_by_style():
++    fams = {f: [dict(band="loop", ableton=[]) for _ in range(5)] for f in
++            ("house-drum-loop-dark", "techno-drum-loop", "funk-drum-break", "jungle-breakbeat-bright",
++             "live-drum-loop", "tribal-drum-loop", "conga-percussion-loop", "loose-live-break-dark",
++             "acoustic-drum-loop", "125-130bpm-house-drum-loop", "120-125bpm-dark")}
++    fams["tops-shaker-loop"] = fams["tops-hat-loop"] = [dict(band="tops", ableton=[]) for _ in range(5)]
++    # (a group of one folder would join "other")
++    got = G.category_groups("DRUMLOOPS", fams, min_folders=8)
++    assert got["house-drum-loop-dark"] == got["techno-drum-loop"] == "electronic"
++    assert got["funk-drum-break"] == got["jungle-breakbeat-bright"] == "breaks"
++    assert got["live-drum-loop"] == got["acoustic-drum-loop"] == "live"
++    assert got["loose-live-break-dark"] == "breaks"
++    assert got["tribal-drum-loop"] == got["conga-percussion-loop"] == "percussion"
++    assert got["tops-shaker-loop"] == "tops"
++    assert got["125-130bpm-house-drum-loop"] == "120-130bpm"          # a tempo name still goes by tempo
+diff --git a/tests/test_naming.py b/tests/test_naming.py
+index 3e2d240..c17edfc 100644
+--- a/tests/test_naming.py
++++ b/tests/test_naming.py
+@@ -260,3 +260,17 @@ def test_a_drum_word_in_a_phrase_never_names_a_tonal_folder():
+     names = _name("SUB", cl, [[2.0, 0], [0, 2.0]], ["punchy bass", "reese bass"])
+     assert not any(set(n.split("-")) & DRUM_WORDS for n in names), names
+     assert names[1].startswith("reese")
++
++
++def test_loop_folders_say_no_tempo_when_the_tempo_lead_is_off(monkeypatch):
++    # a library that sorts loops by sound: the BPM goes in the file name, not the folder
++    loops = [_cluster(bpm=124.0, bpm_range=(122.0, 126.0), har=0.1, br=0.3),
++             _cluster(bpm=172.0, bpm_range=(170.0, 174.0), har=0.1, br=0.8)]
++    phrases = ["house drum loop", "jungle breakbeat"]
++    assert all("bpm" in n for n in _name("DRUMLOOPS", [dict(c) for c in loops], [[2.0, 0], [0, 2.0]], phrases))
++    monkeypatch.setattr(N, "LOOP_TEMPO_LEAD", False)
++    names = _name("DRUMLOOPS", [dict(c) for c in loops], [[2.0, 0], [0, 2.0]], phrases)
++    assert not any("bpm" in n for n in names) and len(set(names)) == 2
++    bass = _cluster(bpm=124.0, bpm_range=(122.0, 126.0), band="bass", band_type="phrase")
++    nm = _name("PHRASES", [bass], [[2.0]], ["deep house bassline"])[0]
++    assert nm.startswith("bass-") and "bpm" not in nm
+-- 
+2.43.0
+

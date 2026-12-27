@@ -1,0 +1,137 @@
+From 92fe4cbda3aaa083e47422feb1536927e7661aab Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 22:30:00 +0000
+Subject: [PATCH 17/18] Leaf names drop their parents' words in either number,
+ compounds whole
+
+Under a group, a family folder drops the words its group, its category, its
+category's noun and its one label already say, singular or plural alike
+("vocal-chop-short" under VOX/chops is "short", "lead-bright" under SYNTH/lead is
+"bright"). A hyphenated trait or group word ("long-tail", "ad-lib", "drum-machine")
+goes only whole, so "tight-punchy-long-tail" under long stays as it is, not
+"tight-punchy-tail".
+---
+ src/fourier/packs/folder_groups.py | 69 +++++++++++++++++++++++++++---
+ tests/test_folder_groups.py        | 25 +++++++++++
+ 2 files changed, 87 insertions(+), 7 deletions(-)
+
+diff --git a/src/fourier/packs/folder_groups.py b/src/fourier/packs/folder_groups.py
+index d2c715d..1b0b332 100644
+--- a/src/fourier/packs/folder_groups.py
++++ b/src/fourier/packs/folder_groups.py
+@@ -108,17 +108,72 @@ def group_parts(group: str, room: int) -> list[str]:
+     return parts
+ 
+ 
++def _singular(word: str) -> str:
++    """"chops" -> "chop", "risers" -> "riser"; "bass" and short words stay as they are."""
++    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
++
++
++def _trait_compounds() -> set[str]:
++    """The naming traits that are one hyphenated unit ("long-tail", "low-tuned"): dropping
++    half of one leaves a word that says nothing ("tail")."""
++    from .naming import LOOP_DIMS, ONESHOT_DIMS, TONAL_DIMS
++    words = [w for dims in (ONESHOT_DIMS, TONAL_DIMS, LOOP_DIMS) for _, pair in dims for w in pair if w]
++    return {w.lower() for w in words if "-" in w}
++
++
++def _rule_words(category: str, group: str) -> set[str]:
++    """The name words of the rules that put a family in `group` ("drum-machine" for KICKS'
++    machine): the group says them, so a family under it drops them whole."""
++    from .curate_config import FOLDER_GROUPS
++    return {v.lower() for r in FOLDER_GROUPS.get(category) or () if r[0] == group and r[1] == "name"
++            for v in r[2]}
++
++
++def _units(family: str, compounds: set[str]) -> list[str]:
++    """A family name's words, a compound ("long-tail", "video-game") kept as one."""
++    words, out, i = family.split("-"), [], 0
++    while i < len(words):
++        n = next((k for k in (3, 2) if i + k <= len(words) and "-".join(words[i:i + k]).lower() in compounds), 1)
++        out.append("-".join(words[i:i + n]))
++        i += n
++    return out
++
++
+ def leaf_names(groups: dict[tuple[str, str], str]) -> dict[tuple[str, str], str]:
+     """{(category, family): folder name} for every grouped family: its name without the words
+-    its group and its category's noun already say ("808-tonal-long-tail" under KICKS/808 is
+-    "tonal-long-tail"). A family keeps its whole name when what's left has no letter
+-    ("punchy-2" under punchy) or matches a sibling's folder name."""
+-    from ..taxonomy import nouns
++    its group, its category, its category's noun and its one label already say
++    ("808-tonal-long-tail" under KICKS/808 is "tonal-long-tail", "lead-bright" under
++    SYNTH/lead is "bright", "vocal-chop-short" under VOX/chops is "short"). Singular and
++    plural are the same word for a whole name. A trait compound ("long-tail") is never split,
++    and a hyphenated name word of the rule that put the family in its group goes whole when
++    one of its words is a whole name the group says ("drum-machine" under KICKS/machine). A family keeps its whole name when what's left has
++    no letter ("punchy-2" under punchy) or matches a sibling's folder name."""
++    from ..taxonomy import labels, nouns
+     noun = nouns()
++    # a category's one label is another name for it (VOX: "vocal"); SYNTH's "lead" and
++    # "bell" are kinds of synth, not its name, so a category with several keeps them
++    alias = {c: lab[0] for c in noun if len(lab := labels(c) or ()) == 1}
++    traits = _trait_compounds()
+     out = {}
+-    for (cat, fam), g in groups.items():
+-        said = set(re.split(r"[-/]", g.lower())) | {str(noun.get(cat) or "").lower()}
+-        left = "-".join(w for w in fam.split("-") if w.lower() not in said)
++    for (cat, fam), group in groups.items():
++        g = group.lower()
++        # whole names, singular or plural ("chops" says "chop"), and a group part's own words
++        # as they are (0010: "hand-drums" says "hand" and "drums", not a "frame-drum"'s "drum")
++        whole = {_singular(w) for w in set(g.split("/")) | {cat.lower(), str(noun.get(cat) or "").lower(),
++                                                            alias.get(cat, "").lower()}}
++        part_words = set(re.split(r"[-/]", g))
++        said = lambda w: _singular(w) in whole or w in part_words
++        rule = {w for w in _rule_words(cat, group) if "-" in w} - traits
++        kept = []
++        for u in _units(fam, traits | rule):
++            lu = u.lower()
++            if said(lu) or (lu in rule and any(_singular(w) in whole for w in lu.split("-"))):
++                continue                     # "drum-machine" under machine goes whole
++            if lu in rule:                   # else a rule word goes as words do ("foley-metallic")
++                kept += [w for w in u.split("-") if not said(w.lower())]
++            else:
++                kept.append(u)
++        left = "-".join(kept)
+         out[(cat, fam)] = left if re.search(r"[a-zA-Z]", left) else fam
+     while True:
+         taken = Counter((k[0], groups[k], n.lower()) for k, n in out.items())
+diff --git a/tests/test_folder_groups.py b/tests/test_folder_groups.py
+index 13594f6..dec8386 100644
+--- a/tests/test_folder_groups.py
++++ b/tests/test_folder_groups.py
+@@ -215,3 +215,28 @@ def test_the_largest_folders_give_way_to_a_budget_under_their_floors():
+     allocs = C._give_way([6] * 10 + [20], 30)
+     assert sum(allocs) == 30 and min(allocs) >= 1
+     assert C._give_way([1, 1, 1], 2) == [1, 1, 1]        # never below a file
++
++
++def test_a_leaf_name_drops_what_its_group_says_in_either_number_and_compounds_whole():
++    groups = {("SYNTH", "lead-bright-saw"): "lead", ("SYNTH", "bell-glassy"): "bells",
++              ("VOX", "vocal-chop-short"): "chops", ("VOX", "operatic-vocal-sustained"): "vocals",
++              ("FX", "riser-bright"): "risers", ("SUB", "bass-short"): "bass",
++              ("KICKS", "tight-punchy-long-tail"): "electronic/long",
++              ("PERC", "frame-drum-snappy"): "hand-drums"}
++    got = G.leaf_names(groups)
++    assert got[("SYNTH", "lead-bright-saw")] == "bright-saw"
++    assert got[("SYNTH", "bell-glassy")] == "glassy"                       # bells says bell
++    assert got[("VOX", "vocal-chop-short")] == "short"          # VOX's one label is "vocal"
++    assert got[("VOX", "operatic-vocal-sustained")] == "operatic-sustained"
++    assert G.leaf_names({("SYNTH", "lead-bell-soft"): "bass"})[("SYNTH", "lead-bell-soft")] == "lead-bell-soft"
++    assert got[("FX", "riser-bright")] == "bright"
++    assert got[("SUB", "bass-short")] == "short"                           # "bass" isn't a plural
++    assert got[("KICKS", "tight-punchy-long-tail")] == "tight-punchy-long-tail"   # not "...-tail"
++    assert got[("PERC", "frame-drum-snappy")] == "frame-drum-snappy"
++    rules = {("KICKS", "vintage-drum-machine-tonal"): "machine",
++             ("FX", "foley-metallic-clicky"): "foley-metal", ("BLIPS", "video-game-bright"): "game"}
++    got = G.leaf_names(rules)                    # the rule's own words go whole, not half
++    assert got[("KICKS", "vintage-drum-machine-tonal")] == "vintage-tonal"
++    assert got[("FX", "foley-metallic-clicky")] == "metallic-clicky"
++    assert got[("BLIPS", "video-game-bright")] == "bright"
++
+-- 
+2.43.0
+

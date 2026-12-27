@@ -18,3 +18,13 @@ advanced:
   # Files already on the Digitakt keep their names (Fourier's device lock) until a rename step.
   NAME_NOTE_CATS: [KICKS, SNARES, TOMS, CLAPS, PERC, SUB, SYNTH, STABS, PADS, BLIPS, PIANO,
                    ACOUSTIC, VOX, PHRASES, DRUMLOOPS]
+  # loops are sorted by sound, not tempo: a loop gets warped to the song, so its BPM is a
+  # label in its file name, not a folder. One tempo band holds every loop, unfolded (an 82 BPM
+  # loop says 82, not 164), and folder names say no tempo (patch 0018). Drum loops group by
+  # style (tops, classic-breaks, breaks, electronic, live, percussion); phrases by role
+  # (acid, bass, chords, lead, live).
+  TEMPO_BANDS: [60, 201]
+  TOPS_TEMPO_BANDS: [60, 201]
+  PHRASE_TEMPO_BANDS: [60, 201]
+  TEMPO_FOLDING: false
+  LOOP_TEMPO_LEAD: false
