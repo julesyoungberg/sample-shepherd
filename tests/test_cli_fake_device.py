@@ -306,3 +306,28 @@ def test_a_path_another_sample_took_gets_that_sample_and_the_old_file_moves_on(r
     assert (drive / "01_KICKS" / "hard" / "BD 02").read_bytes() == (hard / "BD 02.wav").read_bytes()
     assert (drive / "01_KICKS" / "hard" / "BD 01").read_bytes() == (hard / "BD 01.wav").read_bytes()
     assert not (drive / "01_KICKS" / "hard" / "BD 01_old").exists()
+
+
+def test_rmdir_empty_removes_only_folders_with_no_files_at_any_depth(run, fake_device):
+    drive = fake_device / "drive"
+    (drive / "Pack A" / "kicks" / "hard").mkdir(parents=True)           # emptied by a sync
+    (drive / "Pack B" / "kicks").mkdir(parents=True)
+    (drive / "Pack B" / "kicks" / "USED KICK").write_bytes(b"u" * 10)   # a project still uses it
+    (drive / "Pack B" / "empty").mkdir()
+    code, out = run("device", "rmdir-empty", "/Pack A", "/Pack B", "--dry-run")
+    assert code == 0 and "would remove /Pack A" in out and "/Pack B: holds 1 file, kept" in out
+    assert (drive / "Pack A").is_dir()
+    code, out = run("device", "rmdir-empty", "/Pack A", "/Pack B")
+    assert code != 0 and "--yes" in out and (drive / "Pack A").is_dir()
+    code, out = run("device", "rmdir-empty", "/Pack A", "/Pack B", "/Nope", "--yes")
+    assert not (drive / "Pack A").exists()
+    assert (drive / "Pack B" / "kicks" / "USED KICK").is_file() and (drive / "Pack B" / "empty").is_dir()
+    assert "/Nope: not on the device" in out and code == 0
+
+
+def test_rmdir_empty_never_takes_the_root_or_a_protected_folder(run, fake_device):
+    (fake_device / "drive" / "factory").mkdir()
+    for folder in ("/", "/factory", "/Pack A/..", "/./factory"):
+        code, out = run("device", "rmdir-empty", folder, "--yes")
+        assert code != 0
+    assert (fake_device / "drive" / "factory").is_dir()

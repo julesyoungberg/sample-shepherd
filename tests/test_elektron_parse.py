@@ -77,3 +77,32 @@ def test_storage_is_empty_where_elektroid_has_no_stats():
     gone = lambda args: subprocess.CompletedProcess(args, 1, b"", b"Error while connecting to device 1")
     with pytest.raises(DeviceError):
         ElektronDevice(runner=gone).storage()
+
+
+def test_a_folder_listing_line_that_does_not_parse_stops_the_empty_folder_removal():
+    import subprocess
+    import pytest
+    from sample_shepherd.sync.device import DeviceError, remove_if_empty
+    from sample_shepherd.sync.elektron import ElektronDevice
+    calls = []
+
+    def run(args):
+        calls.append(args[1])
+        out = b"F   1.2 MiB  sample in a new format\n" if args[1].endswith(":ls") else b""
+        return subprocess.CompletedProcess(args, 0, out, b"")
+    with pytest.raises(DeviceError, match="can't read"):
+        remove_if_empty(ElektronDevice(runner=run), "/Pack", dry_run=False)
+    assert "elektron:sample:rmdir" not in calls
+    assert parse_sample_ls("F   1.2 MiB  sample in a new format\n") == []     # everyday reads stay lenient
+
+
+def test_only_no_such_file_means_the_folder_is_not_there():
+    import subprocess
+    import pytest
+    from sample_shepherd.sync.device import DeviceError, remove_if_empty
+    from sample_shepherd.sync.elektron import ElektronDevice
+    gone = lambda args: subprocess.CompletedProcess(args, 1, b"", b"Error: No such file or directory")
+    assert remove_if_empty(ElektronDevice(runner=gone, tries=1), "/Pack", False) == "/Pack: not on the device"
+    busy = lambda args: subprocess.CompletedProcess(args, 1, b"", b"Error while connecting to device 1")
+    with pytest.raises(DeviceError):
+        remove_if_empty(ElektronDevice(runner=busy, tries=1, sleep=lambda s: None), "/Pack", False)

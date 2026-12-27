@@ -71,8 +71,9 @@ class Device(ABC):
         return []
 
     @abstractmethod
-    def ls(self, path: str) -> list[Entry]:
-        """List one folder of the sample storage. Raises DeviceError if it doesn't exist."""
+    def ls(self, path: str, strict: bool = False) -> list[Entry]:
+        """List one folder of the sample storage. Raises DeviceError if it doesn't exist, and
+        with strict, if any line of the backend's output can't be read."""
 
     @abstractmethod
     def mkdir(self, path: str) -> None:
@@ -89,6 +90,11 @@ class Device(ABC):
     def rename(self, old: str, new: str) -> None:
         """Rename a sample on the device, never replacing an existing file."""
         raise DeviceError(f"{type(self).__name__} can't rename files")
+
+    def remove_dir(self, path: str) -> None:
+        """Remove a sample-storage folder. Backends may delete what it holds too, so callers
+        check it's empty first (remove_if_empty)."""
+        raise DeviceError(f"{type(self).__name__} can't remove folders")
 
     @abstractmethod
     def list_projects(self) -> list[ProjectSlot]: ...
@@ -114,6 +120,37 @@ class Device(ABC):
                     yield p, e
             if progress:
                 progress(read, read + len(stack), size)
+
+
+def remove_if_empty(dev: Device, root: str, dry_run: bool) -> str:
+    """Remove root and the folders under it when none of them holds a file; say what happened.
+    Each folder is listed again right before it goes, deepest first, since Elektroid deletes a
+    folder with everything in it."""
+    # strict: a line that doesn't parse could be a file, and the folder would look empty
+    try:
+        dev.ls(root, strict=True)
+    except DeviceError as e:
+        if "No such file" in str(e):
+            return f"{root}: not on the device"
+        raise
+    dirs, files, stack = [], 0, [root]
+    while stack:
+        d = stack.pop()
+        dirs.append(d)
+        for e in dev.ls(d, strict=True):
+            if e.kind == "D":
+                stack.append(d.rstrip("/") + "/" + e.name)
+            else:
+                files += 1
+    if files:
+        return f"{root}: holds {files} file{'s' * (files != 1)}, kept"
+    if dry_run:
+        return f"would remove {root} ({len(dirs)} empty folder{'s' * (len(dirs) != 1)})"
+    for d in sorted(dirs, key=lambda d: d.count("/"), reverse=True):
+        if dev.ls(d, strict=True):
+            return f"{root}: {d} is no longer empty, stopped"
+        dev.remove_dir(d)
+    return f"removed {root}"
 
 
 def get_backend(cfg) -> Device:

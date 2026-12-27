@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check",
     "test": "playwright test",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "docs:screenshots": "playwright test --config playwright.docs.config.ts"
   },
   "devDependencies": {
     "@fontsource-variable/instrument-sans": "^5.2.0",

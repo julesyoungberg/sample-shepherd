@@ -750,3 +750,58 @@ triggers share this file). Newest last.
 - Open questions for Jules: should `organize build` keep a copy of the old manifest so the
   app can show the diff without a manual copy?
 - Budget: 25, 30 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-24 (Thursday, weekday run)
+
+- Minutes used: about 20 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: find a sample in the Library". The first page in `docs/app/`
+  (index, filter, audition), linked from `docs/README.md`, with a screenshot from the new
+  `pnpm docs:screenshots` in `app/` (its own Playwright config and folder, not part of
+  `pnpm test`; it fakes the desktop window with the recorded library run).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: one guide per screen in the same shape (Organize, Export check, Plan, Device, Sync,
+  Setup, Settings), then README screenshots from the same script.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 30, 15 and 20 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-25 (Friday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: sort the library with Organize". `docs/app/organize.md` (build,
+  dry run, stop, compare two masters, links to the Library), linked from `docs/README.md`, with
+  a screenshot from a new `docs-screenshots/organize.spec.ts` (plain browser, recorded runs).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Export check, Plan, Device, Sync, Setup and Settings in the same shape,
+  then README screenshots from the same script.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 15, 20 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-26 (Saturday, weekend run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: check a render with Export check". `docs/app/export.md` (check a
+  render, what each issue means, what to do), linked from `docs/README.md`, with a screenshot
+  from a new `docs-screenshots/export.spec.ts` (plain browser, recorded check).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Plan, Device, Sync, Setup and Settings in the same shape, then README
+  screenshots from the same script.
+- Open questions for Jules: should `organize build` keep a copy of the old manifest so the
+  app can show the diff without a manual copy?
+- Budget: 20, 15 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-27 (Sunday, weekend run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: plan a sync with the Plan screen". `docs/app/plan.md` (make a plan,
+  read the flow and rows, turn rows off), linked from `docs/README.md`, with a screenshot from
+  a new `docs-screenshots/plan.spec.ts` (plain browser, recorded plan).
+- Found: the Plan screen runs `plan` without `--prune` or `--masters`, so its plans only
+  upload, and its Used samples CSV field changes nothing. The guide says so.
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Device, Sync, Setup and Settings in the same shape, then README screenshots.
+- Open questions for Jules: should the Plan screen offer deletes (`--prune`) and renames
+  (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
+  the old manifest so the app can show the diff without a manual copy?
+- Budget: 15, 15 and 15 of 30; not all under half or at the cap, so no change.
