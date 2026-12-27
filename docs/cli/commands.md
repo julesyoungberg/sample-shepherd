@@ -172,9 +172,11 @@ separate program with the environment from `[fourier] env`.
     render, the master and the stems folder. Two files whose paths differ only in letter
     case stop the run before anything is copied. `--dry-run` prints the count per folder and
     writes nothing.
-  - To put it on the device: `plan --export D --folders STEMS --moves-by-name --used U
-    --prune ...`, then `sync`. `--moves-by-name` moves loops whose folder changed instead of
-    uploading them again.
+  - To put it on the device: `plan --export D --folders STEMS --moves-from OLD --used U
+    --prune ...`, then `sync`. `OLD` is the export the device's `STEMS/` was synced from;
+    keep it until that sync is done. A loop whose old file has the same bytes is moved
+    instead of uploaded again. A re-split track's loop can keep its name with new audio, so
+    names alone never decide.
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)

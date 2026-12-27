@@ -271,7 +271,7 @@ Compare listing, project usage and an export; write upload/delete plan.
 | `--prune` | delete device files in the synced folders that the export doesn't have |
 | `--replace REPLACE` | CSV of device paths to delete once replaced (path or '+Drive path' column) |
 | `--masters ('OLD', 'NEW')` | the masters (or their manifest.json) the device's files and the export came from: rename or move a device file instead of uploading it again, when both name the same sample |
-| `--moves-by-name` | a device file in the synced folders with the same name and size as an export file is moved there, not uploaded again (for `export stems-layout`, whose names are unique; needs --used) |
+| `--moves-from OLD_EXPORT` | the export the device's files were synced from: a device file whose name is once in the new export and whose old file has the same bytes is moved, not uploaded again (needs --used) |
 | `--out OUT` | plan CSV to write (required) |
 
 ## `plan-edit`

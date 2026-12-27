@@ -256,20 +256,17 @@ def test_a_taken_path_whose_device_file_has_no_hash_is_left_alone(tmp_path):
     assert [x.action for x in rows] == ["skip-exists"]
 
 
-def test_moves_by_name_moves_a_loop_whose_folder_changed_instead_of_uploading_it(tmp_path):
-    r = tmp_path / "render"
-    make_wav(r / "STEMS/KEYS/A_-_Song~other_120_Am_4bar_03.wav")
-    make_wav(r / "STEMS/BASS/A_-_Song~bass_120_Am_4bar_01.wav")
-    make_wav(r / "STEMS/BASS/A_-_Song~bass_120_Am_4bar_02.wav")
-    size = (r / "STEMS/KEYS/A_-_Song~other_120_Am_4bar_03.wav").stat().st_size
-    listing = [Listed("/STEMS/LOOPS/09_PHRASES/lead/A_-_Song~other_120_Am_4bar_03", size, "00000011"),
-               Listed("/STEMS/LOOPS/09_PHRASES/bass/A_-_Song~bass_120_Am_4bar_01", size * 3, "00000012"),
-               Listed("/STEMS/OLD/A_-_Song~bass_120_Am_4bar_02", size, "00000013"),
-               Listed("/STEMS/OLD2/A_-_Song~bass_120_Am_4bar_02", size, "00000014")]
-    rows = make_plan(listing, USED, r, folders=["STEMS"], prune=True, moves_by_name=True)
+def test_moves_from_moves_a_loop_only_when_its_old_file_has_the_same_bytes(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    make_wav(old / "STEMS/LOOPS/lead/Song_other_4bar_03.wav", level=5)
+    make_wav(new / "STEMS/KEYS/Song_other_4bar_03.wav", level=5)       # same audio, new folder
+    make_wav(old / "STEMS/LOOPS/bass/Song_bass_4bar_01.wav", level=5)
+    make_wav(new / "STEMS/BASS/Song_bass_4bar_01.wav", level=9)         # re-split: same name and size, new audio
+    size = (new / "STEMS/KEYS/Song_other_4bar_03.wav").stat().st_size
+    listing = [Listed("/STEMS/LOOPS/lead/Song_other_4bar_03", size, "00000011"),
+               Listed("/STEMS/LOOPS/bass/Song_bass_4bar_01", size, "00000012")]
+    rows = make_plan(listing, USED, new, folders=["STEMS"], prune=True, moves_from=old)
     assert [(x.device_path, x.to, x.reason) for x in rows if x.action == "rename"] == [
-        ("/STEMS/LOOPS/09_PHRASES/lead/A_-_Song~other_120_Am_4bar_03", "/STEMS/KEYS/A_-_Song~other_120_Am_4bar_03", "moved")]
-    # another size, or the name twice on the device: uploaded, as without the flag
-    assert sorted(by_action(rows)["upload"]) == ["/STEMS/BASS/A_-_Song~bass_120_Am_4bar_01",
-                                                 "/STEMS/BASS/A_-_Song~bass_120_Am_4bar_02"]
-    assert "rename" not in by_action(make_plan(listing, USED, r, folders=["STEMS"], prune=True))
+        ("/STEMS/LOOPS/lead/Song_other_4bar_03", "/STEMS/KEYS/Song_other_4bar_03", "moved")]
+    assert by_action(rows)["upload"] == ["/STEMS/BASS/Song_bass_4bar_01"]
+    assert "rename" not in by_action(make_plan(listing, USED, new, folders=["STEMS"], prune=True))

@@ -545,7 +545,7 @@ def cmd_export_stems_layout(cfg, a) -> int:
         raise UserError(str(e)) from None
     _out(f"copied {len(placed)} loops ({fmt_bytes(size)}) and {len(vocals)} vocal loops to {out / stems_layout.TOP}; "
          f"list in {out / 'stems.csv'}")
-    _out(f"next: sample-shepherd plan --export {out} --folders {stems_layout.TOP} --moves-by-name ...")
+    _out(f"next: sample-shepherd plan --export {out} --folders {stems_layout.TOP} --moves-from OLD_EXPORT ...")
     return 0
 
 
@@ -749,7 +749,7 @@ def cmd_plan(cfg, a) -> int:
     try:
         rows = plan.make_plan(listing.load(Path(a.listing)), used, Path(a.export).expanduser() if a.export else None,
                               a.folders, a.dest, a.prune, replace, cfg.protected, renamed,
-                              moves_by_name=a.moves_by_name)
+                              moves_from=Path(a.moves_from).expanduser() if a.moves_from else None)
     except plan.PlanError as e:
         raise UserError(str(e)) from None
     rows = plan.ordered(rows)
@@ -1192,9 +1192,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--masters", nargs=2, metavar=("OLD", "NEW"),
                    help="the masters (or their manifest.json) the device's files and the export came from: "
                         "rename or move a device file instead of uploading it again, when both name the same sample")
-    p.add_argument("--moves-by-name", action="store_true",
-                   help="a device file in the synced folders with the same name and size as an export file "
-                        "is moved there, not uploaded again (for `export stems-layout`, whose names are unique; needs --used)")
+    p.add_argument("--moves-from", metavar="OLD_EXPORT",
+                   help="the export the device's files were synced from: a device file whose name is once in the new "
+                        "export and whose old file has the same bytes is moved, not uploaded again (needs --used)")
     p.add_argument("--out", required=True, help="plan CSV to write")
 
     p = add(sub, "plan-edit", cmd_plan_edit,
