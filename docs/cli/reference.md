@@ -156,6 +156,18 @@ A kit of the library sounds closest to the hits in some songs, into ARTISTS/<nam
 | `--out OUT` | new or empty folder to write ARTISTS/ and kits.csv into (required) |
 | `--verbose` | list every pick |
 
+### `export stems-layout`
+
+Lay out a stems render by kind of sound (DRUMS/BREAKS, BASS, KEYS, ...) into STEMS/, with no BPM folders (reads the render, master and stems only).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `render` | the stems render to lay out, from `export render --stems` (only read) |
+| `--master MASTER` | the stems master it was rendered from (default: [ingest] master) |
+| `--vocals VOCALS` | loudest 4-bar vocal loops taken from each track (default 2) |
+| `--out OUT` | new or empty folder to write STEMS/ and stems.csv into (required) |
+
 ## `library`
 
 Index a curated library for browsing.

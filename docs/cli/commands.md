@@ -21,6 +21,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `export check RENDER --profile P` | Checks a render against the profile's limits | nothing |
 | `export kits RENDER --out D` | 16 slots of one-shots per genre, copied from a render into `GENRES/<genre>/` | `D` (new or empty) |
 | `export song-kits SONG... --name N --render R --out D` | A kit of the render's sounds closest to the hits in reference songs, into `ARTISTS/<N>/` | the stems cache; `D` (new or empty) |
+| `export stems-layout RENDER --out D` | A stems render laid out by kind of sound (`DRUMS/BREAKS`, `BASS`, `KEYS`, ...) into `STEMS/`, with no BPM folders | `D` (new or empty) |
 | `library index LIBRARY` | Indexes a library into SQLite for browsing, with tags from a master | the index file |
 | `library ls` | Lists the indexed samples (`--tag` to filter) | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
@@ -145,6 +146,30 @@ separate program with the environment from `[fourier] env`.
   - Fourier is checked for `search --json` before anything is split. `--dry-run` lists the
     songs with a rough time estimate and writes nothing. To put the kit on the device:
     `plan --export D --folders ARTISTS ...`, then `sync`.
+- `export stems-layout RENDER --out D` lays out a stems render (`export render --stems`) by
+  the kind of sound, for `STEMS/` on the device. BPM and key stay in the file names; no
+  folder is named by BPM.
+  - Folders: `DRUMS/BREAKS`, `DRUMS/TOPS`, `DRUMS/PERCUSSION`, `BASS`, `VOCALS`, `KEYS`,
+    `GUITAR`, `HORNS-WINDS`, `STRINGS`, `SYNTHS`, `TEXTURES-FX` and `OTHER`. The names are
+    one table, `FOLDERS` in `export/stems_layout.py`.
+  - The stem a loop was cut from decides bass, vocals, guitar and keys (piano). Guitar and
+    piano stems need `[ingest] model = "htdemucs_6s"`. Song titles never decide: a song
+    called "Crash No Crash" doesn't make its loops cymbals.
+  - Drum loops and loops of the "other" stem are sorted by CLAP: the loop's sound against a
+    text description of each kind, with Fourier's `search --json` (patch 0015). A loop goes
+    to a kind only when that kind matches well enough and clearly better than the next;
+    otherwise drums go to `BREAKS` and the rest to `OTHER`.
+  - Fourier's one-shots from stems (its FX and cymbal picks) go to `TEXTURES-FX`. Its
+    `SLICE` copies of drum loops are left out.
+  - Fourier routes vocal loops to `VOX`, which takes one-shots only, so `VOCALS` also takes
+    the `--vocals` loudest 4-bar vocal loops of each track (default 2), never two next to
+    each other, straight from `[ingest] stems_dir`. They're converted to 48 kHz 16-bit WAV
+    with ffmpeg, as the render's loops are.
+  - A folder of more than 40 loops gets one subfolder per sound word of Fourier's folder
+    names ("swelling", "rolling-sub-bassline"), and small ones share `mixed`.
+  - `--master` defaults to `[ingest] master`. `D` must be new or empty, and outside the
+    render. `--dry-run` prints the count per folder and writes nothing. To put it on the
+    device: `plan --export D --folders STEMS --dest / ...`, then `sync`.
 ## library
 
 - `library index LIBRARY` reads a library folder (a Fourier master, or any folder of samples)
