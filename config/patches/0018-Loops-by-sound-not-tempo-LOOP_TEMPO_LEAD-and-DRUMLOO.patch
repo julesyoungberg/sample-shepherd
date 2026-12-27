@@ -1,4 +1,4 @@
-From 59b643863373961fd6ed791cb1a3878dc0b8e317 Mon Sep 17 00:00:00 2001
+From 3c6a697ce13bbecfd7a998de37db36dbc087bbe0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sun, 27 Dec 2026 23:00:00 +0000
 Subject: [PATCH 18/18] Loops by sound, not tempo: LOOP_TEMPO_LEAD, and
@@ -13,11 +13,12 @@ DRUMLOOPS families whose names have no tempo group by style after the tempo
 rules: percussion, electronic, breaks, live. A tempo name still goes by tempo.
 ---
  config/tunables.yaml               |  1 +
- src/fourier/packs/curate_config.py |  8 +++++++-
- src/fourier/packs/naming.py        |  9 ++++++++-
- tests/test_folder_groups.py        | 16 ++++++++++++++++
- tests/test_naming.py               | 14 ++++++++++++++
- 5 files changed, 46 insertions(+), 2 deletions(-)
+ src/fourier/packs/curate_config.py |  8 +++-
+ src/fourier/packs/naming.py        |  9 +++-
+ tests/data/tunables_snapshot.json  | 74 ++++++++++++++++++++++++++++++
+ tests/test_folder_groups.py        | 16 +++++++
+ tests/test_naming.py               | 14 ++++++
+ 6 files changed, 120 insertions(+), 2 deletions(-)
 
 diff --git a/config/tunables.yaml b/config/tunables.yaml
 index ef59950..66ab043 100644
@@ -80,6 +81,98 @@ index dd2bf27..69d9c24 100644
      elif kind == "loop" and c.get("bpm"):
          lead = [tempo_lead(c)] + tops          # zero-padded so folders sort by tempo
      elif kind == "loop" and c.get("free_tempo"):
+diff --git a/tests/data/tunables_snapshot.json b/tests/data/tunables_snapshot.json
+index 7c8f650..a85c14c 100644
+--- a/tests/data/tunables_snapshot.json
++++ b/tests/data/tunables_snapshot.json
+@@ -8631,6 +8631,10 @@
+   "type": "float",
+   "value": 0.5
+  },
++ "naming.LOOP_TEMPO_LEAD": {
++  "type": "bool",
++  "value": true
++ },
+  "curate.ANON_LOOP_HAR_MAX": {
+   "type": "float",
+   "value": 0.8
+@@ -9490,6 +9494,76 @@
+          ]
+         }
+        ]
++      },
++      {
++       "$tuple": [
++        "percussion",
++        "name",
++        {
++         "$tuple": [
++          "percussion",
++          "tribal",
++          "conga",
++          "bongo"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "electronic",
++        "name",
++        {
++         "$tuple": [
++          "house",
++          "techno",
++          "trap",
++          "footwork",
++          "disco",
++          "electronic"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "breaks",
++        "name",
++        {
++         "$tuple": [
++          "break",
++          "breakbeat",
++          "breaks",
++          "amen",
++          "jungle",
++          "dnb",
++          "lo-fi",
++          "dusty",
++          "vinyl",
++          "chopped",
++          "boom-bap",
++          "funk",
++          "soul",
++          "half-time",
++          "two-step"
++         ]
++        }
++       ]
++      },
++      {
++       "$tuple": [
++        "live",
++        "name",
++        {
++         "$tuple": [
++          "live",
++          "acoustic",
++          "studio",
++          "loose",
++          "reggae"
++         ]
++        }
++       ]
+       }
+      ]
+     ],
 diff --git a/tests/test_folder_groups.py b/tests/test_folder_groups.py
 index dec8386..795ba05 100644
 --- a/tests/test_folder_groups.py
