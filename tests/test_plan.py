@@ -254,3 +254,19 @@ def test_a_taken_path_whose_device_file_has_no_hash_is_left_alone(tmp_path):
     make_wav(r / "L" / "Loop_02.wav")
     rows = make_plan([Listed("/L/Loop_02", 1000, "")], USED, r, renamed={"loop_02": "loop_03"})
     assert [x.action for x in rows] == ["skip-exists"]
+
+
+def test_moves_from_moves_a_loop_only_when_its_old_file_has_the_same_bytes(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    make_wav(old / "STEMS/LOOPS/lead/Song_other_4bar_03.wav", level=5)
+    make_wav(new / "STEMS/KEYS/Song_other_4bar_03.wav", level=5)       # same audio, new folder
+    make_wav(old / "STEMS/LOOPS/bass/Song_bass_4bar_01.wav", level=5)
+    make_wav(new / "STEMS/BASS/Song_bass_4bar_01.wav", level=9)         # re-split: same name and size, new audio
+    size = (new / "STEMS/KEYS/Song_other_4bar_03.wav").stat().st_size
+    listing = [Listed("/STEMS/LOOPS/lead/Song_other_4bar_03", size, "00000011"),
+               Listed("/STEMS/LOOPS/bass/Song_bass_4bar_01", size, "00000012")]
+    rows = make_plan(listing, USED, new, folders=["STEMS"], prune=True, moves_from=old)
+    assert [(x.device_path, x.to, x.reason) for x in rows if x.action == "rename"] == [
+        ("/STEMS/LOOPS/lead/Song_other_4bar_03", "/STEMS/KEYS/Song_other_4bar_03", "moved")]
+    assert by_action(rows)["upload"] == ["/STEMS/BASS/Song_bass_4bar_01"]
+    assert "rename" not in by_action(make_plan(listing, USED, new, folders=["STEMS"], prune=True))

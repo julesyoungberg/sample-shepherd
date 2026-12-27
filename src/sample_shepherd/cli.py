@@ -497,6 +497,58 @@ def cmd_export_song_kits(cfg, a) -> int:
     return 0
 
 
+def cmd_export_stems_layout(cfg, a) -> int:
+    import json
+    from sample_shepherd.export import song_kits, stems_layout
+    render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
+    master = Path(a.master).expanduser() if a.master else cfg.stems_master
+    if not render.is_dir():
+        raise UserError(f"{a.render} is not a folder")
+    if not (master / "manifest.json").is_file():
+        raise UserError(f"no manifest.json in {master}; give the stems master with --master")
+    _use_stems_build(cfg)
+    stems_dir = cfg.ingest.stems_dir
+    for src in (render, master, stems_dir):     # all only read
+        if out.resolve() == src.resolve() or src.resolve() in out.resolve().parents:
+            raise UserError(f"--out {out} is inside {src}, which is only read; give a folder outside it")
+    if out.exists() and any(out.iterdir()):
+        raise UserError(f"{out} isn't empty; give a new folder")
+    loops, missing = stems_layout.loops(json.loads((master / "manifest.json").read_text()), render)
+    if missing:
+        _out(f"{missing} manifest entries left out: no single file of that name in the render")
+    try:
+        song_kits.check_fourier(cfg)
+        kind_of, unscored = stems_layout.kinds(loops, stems_dir, stems_layout.fourier_text_search(cfg))
+    except RuntimeError as e:
+        raise UserError(str(e)) from None
+    if unscored:
+        _out(f"{unscored} drum or other loops got no CLAP score and went to BREAKS or OTHER")
+    placed = stems_layout.place(loops, kind_of)
+    vocals = stems_layout.vocal_loops(stems_dir, a.vocals, skip={lp.src for lp in loops})
+    try:
+        stems_layout.check_paths(placed, vocals)
+    except ValueError as e:
+        raise UserError(str(e)) from None
+    from collections import Counter
+    counts = Counter(stems_layout.FOLDERS[p.kind] for p in placed)
+    counts[stems_layout.FOLDERS["vocals"]] += len(vocals)
+    for folder, n in sorted(counts.items()):
+        _out(f"  {folder}: {n}")
+    a.events.summary.update(files=len(placed) + len(vocals))
+    if a.dry_run:
+        _out(f"(dry run) would copy {len(placed)} loops and convert {len(vocals)} vocal loops into {out / stems_layout.TOP}")
+        return 0
+    try:
+        size = stems_layout.write(placed, render, out)
+        stems_layout.write_vocals(vocals, stems_dir, out)
+    except (ValueError, RuntimeError) as e:
+        raise UserError(str(e)) from None
+    _out(f"copied {len(placed)} loops ({fmt_bytes(size)}) and {len(vocals)} vocal loops to {out / stems_layout.TOP}; "
+         f"list in {out / 'stems.csv'}")
+    _out(f"next: sample-shepherd plan --export {out} --folders {stems_layout.TOP} --moves-from OLD_EXPORT ...")
+    return 0
+
+
 def cmd_export_check(cfg, a) -> int:
     from sample_shepherd.export import check, profiles
     prof = profiles.resolve(a.profile, profiles.search_dirs(cfg))
@@ -696,7 +748,8 @@ def cmd_plan(cfg, a) -> int:
         renamed = manifest.renames(old, new)
     try:
         rows = plan.make_plan(listing.load(Path(a.listing)), used, Path(a.export).expanduser() if a.export else None,
-                              a.folders, a.dest, a.prune, replace, cfg.protected, renamed)
+                              a.folders, a.dest, a.prune, replace, cfg.protected, renamed,
+                              moves_from=Path(a.moves_from).expanduser() if a.moves_from else None)
     except plan.PlanError as e:
         raise UserError(str(e)) from None
     rows = plan.ordered(rows)
@@ -1089,6 +1142,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True, help="new or empty folder to write ARTISTS/ and kits.csv into")
     p.add_argument("--verbose", action="store_true", help="list every pick")
 
+    p = add(e, "stems-layout", cmd_export_stems_layout,
+            "lay out a stems render by kind of sound (DRUMS/BREAKS, BASS, KEYS, ...) into STEMS/, "
+            "with no BPM folders (reads the render, master and stems only)", dry=True)
+    p.add_argument("render", help="the stems render to lay out, from `export render --stems` (only read)")
+    p.add_argument("--master", help="the stems master it was rendered from (default: [ingest] master)")
+    p.add_argument("--vocals", type=int, default=2, help="loudest 4-bar vocal loops taken from each track (default 2)")
+    p.add_argument("--out", required=True, help="new or empty folder to write STEMS/ and stems.csv into")
+
     lib = sub.add_parser("library", help="index a curated library for browsing").add_subparsers(dest="sub", required=True)
     p = add(lib, "index", cmd_library_index,
             "scan a library (read-only) into a SQLite index: path, category, duration, format, hash", dry=True)
@@ -1131,6 +1192,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--masters", nargs=2, metavar=("OLD", "NEW"),
                    help="the masters (or their manifest.json) the device's files and the export came from: "
                         "rename or move a device file instead of uploading it again, when both name the same sample")
+    p.add_argument("--moves-from", metavar="OLD_EXPORT",
+                   help="the export the device's files were synced from: a device file whose name is once in the new "
+                        "export and whose old file has the same bytes is moved, not uploaded again (needs --used)")
     p.add_argument("--out", required=True, help="plan CSV to write")
 
     p = add(sub, "plan-edit", cmd_plan_edit,

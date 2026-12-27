@@ -30,6 +30,7 @@ excluded-rename) and back on, so it never adds work the plan didn't choose.
 from __future__ import annotations
 
 import collections
+import filecmp
 import os
 import re
 from dataclasses import dataclass
@@ -128,9 +129,13 @@ def export_files(render: Path, folders: list[str] | None) -> list[tuple[Path, st
 def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path | None = None,
               folders: list[str] | None = None, dest: str = "/", prune: bool = False,
               replace: list[str] | None = None, protected: list[str] = (),
-              renamed: dict[str, str] | None = None) -> list[PlanRow]:
+              renamed: dict[str, str] | None = None, moves_from: Path | None = None) -> list[PlanRow]:
     """`renamed` is old file name -> new file name ("" if dropped), lowercase, from the
-    masters' manifests (organize.manifest.renames). Only those pairs can be renames."""
+    masters' manifests (organize.manifest.renames). Only those pairs can be renames.
+    `moves_from`: the export the device's files were synced from. A device file in the
+    synced folders is moved, not uploaded again, when its name is once in the export and
+    once on the device, and its file in `moves_from` has the same bytes as the export's:
+    a name alone can stand for new audio (a re-split track's loop keeps its name)."""
     on_device = {norm(r.path): r for r in listing}
     exact = {r.path: r for r in listing}    # on_device keeps one of two case-only twins; this keeps both
     rows: list[PlanRow] = []
@@ -150,6 +155,8 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
                 rows.append(PlanRow("upload", dpath, str(local), size))
 
     roots = [norm(join(dest, t)) + "/" for t in tops]
+    if moves_from is not None:
+        renamed = {**_same_bytes(rows, listing, roots, dest, moves_from, folders), **(renamed or {})}
     if used and renamed:
         guard = Guard(used, protected)
         olds = _set_aside(rows, on_device, guard, renamed, export_paths)
@@ -196,6 +203,29 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
             else:
                 rows.append(PlanRow("delete", r.path, "", r.size, why, h))
     return rows
+
+
+def _same_bytes(rows: list[PlanRow], listing: list[Listed], roots: list[str], dest: str,
+                old_render: Path, folders: list[str] | None) -> dict[str, str]:
+    """name -> name for each export file whose one device copy, by name under the synced
+    folders, was synced from a file with the same bytes."""
+    old = {norm(join(dest, rel)): p for p, rel in export_files(old_render, folders)}
+    name = lambda path: norm(path).rpartition("/")[2]
+    local = collections.defaultdict(list)
+    for r in rows:
+        if r.local_path:
+            local[name(r.device_path)].append(Path(r.local_path))
+    on_device = collections.defaultdict(list)
+    for r in listing:
+        if any(norm(r.path).startswith(root) for root in roots):
+            on_device[name(r.path)].append(r)
+    out = {}
+    for n, files in local.items():
+        devs = on_device.get(n, [])
+        if len(files) == 1 and len(devs) == 1 and (o := old.get(norm(devs[0].path))) \
+                and filecmp.cmp(o, files[0], shallow=False):
+            out[n] = n
+    return out
 
 
 def _set_aside(rows: list[PlanRow], on_device: dict[str, Listed], guard: Guard,
