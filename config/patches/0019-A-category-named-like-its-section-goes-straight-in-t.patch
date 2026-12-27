@@ -1,0 +1,84 @@
+From 42747a55defdef442f51af617199fa0df267c0fa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 23:10:00 +0000
+Subject: [PATCH] A category named like its section goes straight in the
+ section folder
+
+At four folder levels, FX in the FX section and VOX in the VOX section no
+longer get a numbered category folder that says the section's name again:
+"VOX/chops/...", not "VOX/19_VOX/chops/...". The other categories in that
+section stay numbered beside its folders ("FX/18_BLIPS").
+---
+ src/fourier/packs/render.py   | 16 +++++++++++++---
+ tests/test_render_sections.py |  7 +++++++
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/fourier/packs/render.py b/src/fourier/packs/render.py
+index 1c453e9..6222d33 100644
+--- a/src/fourier/packs/render.py
++++ b/src/fourier/packs/render.py
+@@ -210,6 +210,12 @@ def _ext(device) -> str:
+     return extension(_out_format(device)) if device is not None else ".wav"
+ 
+ 
++def _own_section(category: str, section: str) -> bool:
++    """Is the section folder named for this category (FX in FX)? Then a category folder
++    under it would only say the section's name again."""
++    return category.upper() == section.upper()
++
++
+ def _rel_dest(category: str, family: str, stem: str, allowed_sub: int, device=None,
+               group: str | None = None) -> Path:
+     """Where a master file lands in the render, relative to the device root. The category
+@@ -217,7 +223,9 @@ def _rel_dest(category: str, family: str, stem: str, allowed_sub: int, device=No
+     levels and a group (packs/folder_groups.py) the family folder sits in the group's; with
+     four, the category folder sits in its section's (curate_config.CATEGORY_SECTIONS: DRUMS).
+     A nested group ("electronic/punchy") is one folder per part while the levels allow,
+-    the rest joined with "-" (folder_groups.group_parts)."""
++    the rest joined with "-" (folder_groups.group_parts). A category named like its section
++    (FX in FX, VOX in VOX) goes straight in the section folder: "VOX/chops", not
++    "VOX/19_VOX/chops"; its sibling categories stay numbered beside its folders (FX/18_BLIPS)."""
+     from .curate_config import category_dir, category_section
+     from .folder_groups import group_parts
+     ext = _ext(device)
+@@ -226,7 +234,8 @@ def _rel_dest(category: str, family: str, stem: str, allowed_sub: int, device=No
+     if ext != ".wav" or _names_apply(device):
+         cdir = Path(_device_name(_sanitize_filename(category_dir(category)), device))
+         if section:
+-            cdir = Path(_device_name(_sanitize_filename(section), device)) / cdir
++            sdir = Path(_device_name(_sanitize_filename(section), device))
++            cdir = sdir if _own_section(category, section) else sdir / cdir
+         if grouped:
+             for part in group_parts(group, allowed_sub - 2 - (1 if section else 0)):
+                 cdir = cdir / _device_name(_sanitize_filename(part, None), device)
+@@ -236,7 +245,8 @@ def _rel_dest(category: str, family: str, stem: str, allowed_sub: int, device=No
+         return cdir / _device_name(_sanitize_filename(f"{family}__{stem}", None), device, ext)
+     cdir = Path(_sanitize_filename(category_dir(category)))
+     if section:
+-        cdir = Path(_sanitize_filename(section)) / cdir
++        sdir = Path(_sanitize_filename(section))
++        cdir = sdir if _own_section(category, section) else sdir / cdir
+     if grouped:
+         for part in group_parts(group, allowed_sub - 2 - (1 if section else 0)):
+             cdir = cdir / _sanitize_filename(part, None)
+diff --git a/tests/test_render_sections.py b/tests/test_render_sections.py
+index 9c8216a..3efa70d 100644
+--- a/tests/test_render_sections.py
++++ b/tests/test_render_sections.py
+@@ -11,6 +11,13 @@ def test_four_levels_put_the_category_under_its_section():
+     assert _rel_dest("SLICE", "amen", "amen_01", 4) == Path("LOOPS/00_SLICE/amen/amen_01.wav")
+ 
+ 
++def test_a_category_named_like_its_section_goes_straight_in_it():
++    assert _rel_dest("VOX", "short", "Vox_01", 4, group="chops") == Path("VOX/chops/short/Vox_01.wav")
++    assert _rel_dest("FX", "bright", "Riser_01", 4, group="risers") == Path("FX/risers/bright/Riser_01.wav")
++    assert _rel_dest("BLIPS", "retro", "Blip_01", 4) == Path("FX/18_BLIPS/retro/Blip_01.wav")
++    assert _rel_dest("VOX", "short", "Vox_01", 3, group="chops") == Path("19_VOX/chops/short/Vox_01.wav")
++
++
+ def test_three_levels_are_unchanged():
+     assert _rel_dest("KICKS", "punchy-1", "BD_01", 3, group="punchy") == \
+         Path("01_KICKS/punchy/punchy-1/BD_01.wav")
+-- 
+2.43.0
+

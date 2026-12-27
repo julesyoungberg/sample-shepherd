@@ -7,7 +7,7 @@ for curation rules, so our changes to it are kept as `git format-patch` files in
 
 - **Base:** `bvk7787/fourier-samples` at `131ee62` (v0.1.2, still upstream `main` on 2026-11-07).
 - **Branch name used locally:** `local/adaptive-folders`.
-- **All 18 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-27).
+- **All 19 apply cleanly** to the base with `git am`, and Fourier's own suite passes (checked 2026-12-27).
 
 ## Install the patched build
 
@@ -60,6 +60,7 @@ Then update the base commit here and in `src/sample_shepherd/organize/fourier.py
 | 0016 | Loop tempo in names: in `NAME_NOTE_CATS` a loop whose name has no tempo-like number gets its whole BPM, the tempo it is filed at (folded), before its key ("Bass_Loop_03_124_Dm"). Not with `names = "keep"`, which adds its own | **Yes:** `config/overlay.yaml` (DRUMLOOPS, PHRASES) | Builds on 0014 |
 | 0017 | Under a group, a family folder also drops its category's name and its one label (VOX: "vocal"), singular and plural alike (`vocal-chop-short` under `VOX/chops` is `short`, `lead-bright` under `SYNTH/lead` is `bright`). A hyphenated trait goes only whole, so `long-tail` never becomes `tail` | Changes output, with 0010 | Generic; fix to 0010 |
 | 0018 | Loops by sound, not tempo: `LOOP_TEMPO_LEAD` off leaves the tempo out of loop folder names (`bass-acid-bassline`, not `bass-120-140bpm-acid-bassline`); DRUMLOOPS families with no tempo in their names group by style (percussion, electronic, breaks, live) | **Yes:** `config/overlay.yaml` (with one wide tempo band, so file names keep each loop's BPM) | Generic, off by default |
+| 0019 | At four levels, a category named like its section goes straight in the section folder: `VOX/chops/...` and `FX/impacts/...`, not `VOX/19_VOX/...` and `FX/17_FX/...`. Other categories in that section stay numbered beside its folders (`FX/18_BLIPS`) | **Yes:** the `*_4` and `*_5` profiles | Generic; builds on 0009 |
 
 ## Offering them upstream
 
