@@ -86,7 +86,7 @@ def test_a_kick_hit_keeps_its_tail_but_not_the_drums_after_it(tmp_path):
     # a kick at 0.1 s and a bright hat at 0.25 s, in stereo
     stem = _sound(tmp_path / "drums.wav", [(0.1, 55, 0.9, 0.06), (0.25, 3000, 0.5, 0.05)], 1.0, channels=2)
     kick, hat = song_kits.cut_hits(stem, tmp_path / "hits", [0.1, 0.25], keep=2)
-    assert (kick.name, hat.name) == ("kick-800.wav", "drums-2000.wav")
+    assert (kick.name, hat.name) == ("kick-800-500ms.wav", "drums-2000.wav")
     assert song_kits.stem_of(kick) == "kick" and song_kits.stem_of(hat) == "drums"
     with wave.open(str(kick)) as w:
         assert (w.getnframes(), w.getnchannels()) == (4000, 2)     # KICK_HIT_S, not cut at the hat

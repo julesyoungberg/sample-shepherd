@@ -15,6 +15,7 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 import wave
 from array import array
 from collections import defaultdict
@@ -37,7 +38,7 @@ TONAL_HIT_S = 1.0
 MIN_HIT_S = 0.05           # shorter than this is a flam or noise, not a hit
 STEMS = ("drums", "bass", "other", "vocals")
 #: the categories a stem's hits may fill: a kick bleeding into the bass stem, or a breath in the
-#: vocals, never lands in a drum slot. Kick hits are drum hits cut as "kick-<frame>.wav"
+#: vocals, never lands in a drum slot. Kick hits are drum hits cut as "kick-<frame>-<ms>ms.wav"
 #: (cut_hits), and only they vote for kicks.
 STEM_CATEGORIES = {
     "kick": {"KICKS"},
@@ -81,8 +82,8 @@ def stems_for(song: Path, cache: Path, *, model: str, runner: str, split=splitti
 def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[Path]:
     """The `keep` loudest hits of a stem as WAVs in out_dir, each from its onset to the next
     one (at most HIT_S). A drums hit that's mostly low end is a kick: it's cut to KICK_HIT_S
-    and named kick-<frame>.wav (see tail_cut). Bass, vocal and other hits are TONAL_HIT_S
-    long, named <stem>-<frame>-<ms>ms.wav. Written once: a rerun with the same files reuses
+    (see tail_cut). Bass, vocal and other hits are TONAL_HIT_S long. Both are named
+    <stem or kick>-<frame>-<ms>ms.wav. Written once: a rerun with the same files reuses
     them."""
     with wave.open(str(stem), "rb") as w:
         rate, width, chans = w.getframerate(), w.getsampwidth(), w.getnchannels()
@@ -104,8 +105,9 @@ def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[
         cut = frames[a * step:b * step]
         kick = stem.stem == "drums" and low_share(_mono(cut, width, chans), rate) >= KICK_HIT_SHARE
         tonal = stem.stem in TONAL_STEMS
-        dst = out_dir / (f"{stem.stem}-{a}-{round(TONAL_HIT_S * 1000)}ms.wav" if tonal
-                         else f"{'kick' if kick else stem.stem}-{a}.wav")
+        # a longer cut is a new file name, so a rerun never reuses hits cut the old way
+        dst = out_dir / (f"{stem.stem}-{a}-{round(TONAL_HIT_S * 1000)}ms.wav" if tonal else
+                         f"kick-{a}-{round(KICK_HIT_S * 1000)}ms.wav" if kick else f"{stem.stem}-{a}.wav")
         if not dst.exists():
             if kick or tonal:
                 end = min(a + int((TONAL_HIT_S if tonal else KICK_HIT_S) * rate), total)
@@ -134,7 +136,10 @@ def _pcm(chs: list[list[float]], width: int) -> bytes:
     ints = [max(-full, min(full - 1, round(v * full))) for frame in zip(*chs) for v in frame]
     if width == 3:      # _samples scaled 24-bit audio to 32 bits
         return b"".join((i >> 8).to_bytes(3, "little", signed=True) for i in ints)
-    return array({2: "h", 4: "i"}[width], ints).tobytes()
+    out = array({2: "h", 4: "i"}[width], ints)
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
 
 
 def _lowpass(x: list[float], rate: int, hz: float) -> list[float]:
