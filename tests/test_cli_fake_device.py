@@ -327,7 +327,7 @@ def test_rmdir_empty_removes_only_folders_with_no_files_at_any_depth(run, fake_d
 
 def test_rmdir_empty_never_takes_the_root_or_a_protected_folder(run, fake_device):
     (fake_device / "drive" / "factory").mkdir()
-    for folder in ("/", "/factory"):
+    for folder in ("/", "/factory", "/Pack A/..", "/./factory"):
         code, out = run("device", "rmdir-empty", folder, "--yes")
         assert code != 0
     assert (fake_device / "drive" / "factory").is_dir()

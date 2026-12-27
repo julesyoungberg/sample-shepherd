@@ -646,9 +646,11 @@ def cmd_device_listing(cfg, a) -> int:
 
 
 def cmd_device_rmdir_empty(cfg, a) -> int:
-    from sample_shepherd.sync.device import remove_if_empty
+    from sample_shepherd.sync.device import DeviceError, remove_if_empty
     from sample_shepherd.sync.plan import norm
     for f in a.folders:
+        if any(part in (".", "..") for part in f.split("/")):
+            raise UserError(f"{f}: give the folder's path without . or ..")
         if norm(f) == "/" or any(norm(f) == norm(p) or norm(f).startswith(norm(p) + "/")
                                  or norm(p).startswith(norm(f) + "/") for p in cfg.protected):
             raise UserError(f"{f} is the root or holds a protected folder; refused")
@@ -657,7 +659,10 @@ def cmd_device_rmdir_empty(cfg, a) -> int:
     dev = _device(cfg)
     with device_lock(cfg.lock_file):
         for f in a.folders:
-            _out(remove_if_empty(dev, "/" + f.strip("/"), a.dry_run))
+            try:
+                _out(remove_if_empty(dev, "/" + f.strip("/"), a.dry_run))
+            except DeviceError as e:
+                raise UserError(f"{f}: {e}; nothing more removed") from None
     return 0
 
 

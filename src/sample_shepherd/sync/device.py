@@ -71,8 +71,9 @@ class Device(ABC):
         return []
 
     @abstractmethod
-    def ls(self, path: str) -> list[Entry]:
-        """List one folder of the sample storage. Raises DeviceError if it doesn't exist."""
+    def ls(self, path: str, strict: bool = False) -> list[Entry]:
+        """List one folder of the sample storage. Raises DeviceError if it doesn't exist, and
+        with strict, if any line of the backend's output can't be read."""
 
     @abstractmethod
     def mkdir(self, path: str) -> None:
@@ -125,15 +126,18 @@ def remove_if_empty(dev: Device, root: str, dry_run: bool) -> str:
     """Remove root and the folders under it when none of them holds a file; say what happened.
     Each folder is listed again right before it goes, deepest first, since Elektroid deletes a
     folder with everything in it."""
+    # strict: a line that doesn't parse could be a file, and the folder would look empty
     try:
-        dev.ls(root)
-    except DeviceError:
-        return f"{root}: not on the device"
+        dev.ls(root, strict=True)
+    except DeviceError as e:
+        if "No such file" in str(e):
+            return f"{root}: not on the device"
+        raise
     dirs, files, stack = [], 0, [root]
     while stack:
         d = stack.pop()
         dirs.append(d)
-        for e in dev.ls(d):
+        for e in dev.ls(d, strict=True):
             if e.kind == "D":
                 stack.append(d.rstrip("/") + "/" + e.name)
             else:
@@ -143,7 +147,7 @@ def remove_if_empty(dev: Device, root: str, dry_run: bool) -> str:
     if dry_run:
         return f"would remove {root} ({len(dirs)} empty folder{'s' * (len(dirs) != 1)})"
     for d in sorted(dirs, key=lambda d: d.count("/"), reverse=True):
-        if dev.ls(d):
+        if dev.ls(d, strict=True):
             return f"{root}: {d} is no longer empty, stopped"
         dev.remove_dir(d)
     return f"removed {root}"

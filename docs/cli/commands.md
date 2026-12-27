@@ -239,7 +239,12 @@ All read-only except `rmdir-empty`.
   - A folder with a file anywhere under it is kept, and the run says how many files it holds.
     Each folder is listed again right before it goes, deepest first, because Elektroid
     deletes a folder with everything in it.
-  - It refuses `/` and any folder that is, holds or sits in a `[sync] protected` folder.
+  - A listing line it can't read stops the run, since that line could be a file. Only a
+    "No such file" answer counts as a folder that isn't there.
+  - It refuses `/`, `.` and `..` in a path, and any folder that is, holds or sits in a
+    `[sync] protected` folder.
+  - Don't sample to the +Drive or run the Elektroid app while it runs: a file added between
+    its check and its delete would go with the folder.
   - `--dry-run` lists what it would remove. Without `--dry-run` it needs `--yes`.
 
 ## projects
