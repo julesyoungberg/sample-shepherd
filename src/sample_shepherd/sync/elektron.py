@@ -81,10 +81,13 @@ def parse_df(text: str) -> list[Storage]:
     return out
 
 
-def parse_sample_ls(text: str) -> list[Entry]:
+def parse_sample_ls(text: str, strict: bool = False) -> list[Entry]:
+    """strict: a line that isn't blank and doesn't parse is an error, not skipped."""
     out = []
     for line in text.splitlines():
         m = SAMPLE_LINE.match(line)
+        if not m and strict and line.strip():
+            raise DeviceError(f"can't read this folder listing line: {line.strip()[:120]!r}")
         if m:
             size = None if m.group(2) == "?B" else parse_human_size(m.group(2))
             out.append(Entry(m.group(1), m.group(4).rstrip(), size, m.group(3).lower()))
@@ -160,8 +163,8 @@ class ElektronDevice(Device):
                 return []
             raise
 
-    def ls(self, path: str) -> list[Entry]:
-        return parse_sample_ls(self._run(f"elektron:{self.sample_fs}:ls", self._p(path)))
+    def ls(self, path: str, strict: bool = False) -> list[Entry]:
+        return parse_sample_ls(self._run(f"elektron:{self.sample_fs}:ls", self._p(path)), strict)
 
     def mkdir(self, path: str) -> None:
         self._run(f"elektron:{self.sample_fs}:mkdir", self._p(path))
@@ -171,6 +174,9 @@ class ElektronDevice(Device):
 
     def delete(self, path: str) -> None:
         self._run(f"elektron:{self.sample_fs}:rm", self._p(path), tries=1)
+
+    def remove_dir(self, path: str) -> None:
+        self._run(f"elektron:{self.sample_fs}:rmdir", self._p(path), tries=1)    # recursive in Elektroid
 
     def rename(self, old: str, new: str) -> None:
         self._run(f"elektron:{self.sample_fs}:mv", self._p(old), self._p(new), tries=1)

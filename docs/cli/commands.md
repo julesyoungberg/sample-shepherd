@@ -26,6 +26,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `library ls` | Lists the indexed samples (`--tag` to filter) | nothing |
 | `device ls` / `device info` | Connected devices / a device's filesystems and free space | reads the device |
 | `device listing --out CSV` | Lists the sample storage: `path,size,hash` | reads the device; writes `CSV` |
+| `device rmdir-empty FOLDER... --yes` | Removes folders that hold no files at any depth | **the device** |
 | `projects ls` | Lists project slots | reads the device |
 | `projects backup` | Downloads projects, one folder per slot, plus `backup-index.csv` | reads the device; writes the backup folder |
 | `projects used --backups DIR --out CSV` | Samples the backed-up projects use | `CSV` |
@@ -222,7 +223,7 @@ separate program with the environment from `[fourier] env`.
 
 ## device
 
-All read-only.
+All read-only except `rmdir-empty`.
 
 - `device ls`: connected devices and their numbers. Put the number in `[device] id`.
 - `device info`: the device's filesystems, and each storage's size, used and free space
@@ -232,6 +233,19 @@ All read-only.
 - `device listing --out CSV`: every file in the sample storage with its size and content
   hash. `plan` reads it. `--root` lists one folder only. With `--json`, each file is a `row`
   event (kind `listing`); see [JSON output](#json-output).
+- `device rmdir-empty FOLDER... --yes`: removes each named folder, and the folders under it,
+  when none of them holds a file. `sync` deletes files only, so a folder it emptied stays on
+  the device until this removes it.
+  - A folder with a file anywhere under it is kept, and the run says how many files it holds.
+    Each folder is listed again right before it goes, deepest first, because Elektroid
+    deletes a folder with everything in it.
+  - A listing line it can't read stops the run, since that line could be a file. Only a
+    "No such file" answer counts as a folder that isn't there.
+  - It refuses `/`, `.` and `..` in a path, and any folder that is, holds or sits in a
+    `[sync] protected` folder.
+  - Don't sample to the +Drive or run the Elektroid app while it runs: a file added between
+    its check and its delete would go with the folder.
+  - `--dry-run` lists what it would remove. Without `--dry-run` it needs `--yes`.
 
 ## projects
 
@@ -466,7 +480,7 @@ This is how the desktop app runs the CLI. The shapes are in
 
 `--dry-run` never changes anything. For `device ls`, `device info` and `projects ls` it
 doesn't contact the device either; it prints the `elektroid-cli` command it would run.
-`device listing --dry-run` and `projects backup --dry-run` do read the device (one folder
+`device listing --dry-run`, `device rmdir-empty --dry-run` and `projects backup --dry-run` do read the device (one folder
 listing, the project list) to give you counts and a time estimate, so don't run them while
 another program is transferring.
 

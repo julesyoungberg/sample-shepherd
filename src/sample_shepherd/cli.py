@@ -645,6 +645,27 @@ def cmd_device_listing(cfg, a) -> int:
     return 0
 
 
+def cmd_device_rmdir_empty(cfg, a) -> int:
+    from sample_shepherd.sync.device import DeviceError, remove_if_empty
+    from sample_shepherd.sync.plan import norm
+    for f in a.folders:
+        if any(part in (".", "..") for part in f.split("/")):
+            raise UserError(f"{f}: give the folder's path without . or ..")
+        if norm(f) == "/" or any(norm(f) == norm(p) or norm(f).startswith(norm(p) + "/")
+                                 or norm(p).startswith(norm(f) + "/") for p in cfg.protected):
+            raise UserError(f"{f} is the root or holds a protected folder; refused")
+    if not a.dry_run and not a.yes:
+        raise UserError("removing folders needs --yes (try --dry-run first)")
+    dev = _device(cfg)
+    with device_lock(cfg.lock_file):
+        for f in a.folders:
+            try:
+                _out(remove_if_empty(dev, "/" + f.strip("/"), a.dry_run))
+            except DeviceError as e:
+                raise UserError(f"{f}: {e}; nothing more removed") from None
+    return 0
+
+
 # ----------------------------------------------------------------------------- projects
 
 def cmd_projects_ls(cfg, a) -> int:
@@ -1169,6 +1190,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(d, "listing", cmd_device_listing, "list the sample storage to CSV (read-only)", dry=True)
     p.add_argument("--out", required=True, help="CSV to write: path,size,hash")
     p.add_argument("--root", default="/", help="device folder to list (default /)")
+
+    p = add(d, "rmdir-empty", cmd_device_rmdir_empty,
+            "remove sample-storage folders that hold no files at any depth (a folder with a file is kept)", dry=True)
+    p.add_argument("folders", nargs="+", help="device folders to remove when empty, e.g. '/Pack A'")
+    p.add_argument("--yes", action="store_true", help="go ahead and remove them")
 
     pr = sub.add_parser("projects", help="project backups and the samples they use").add_subparsers(dest="sub", required=True)
     add(pr, "ls", cmd_projects_ls, "list projects on the device", dry=True)
