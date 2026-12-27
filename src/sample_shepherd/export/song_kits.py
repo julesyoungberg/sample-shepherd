@@ -98,13 +98,19 @@ def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[
         if (b - a) / rate >= MIN_HIT_S:
             spans.append((peak_db(frames[a * step:b * step], width), a, b))
     spans.sort(key=lambda s: (-s[0], s[1]))
+    tonal = stem.stem in TONAL_STEMS
+    if tonal:       # a tonal hit is TONAL_HIT_S long: skip onsets inside a louder kept one's window
+        kept, gap = [], TONAL_HIT_S * rate
+        for sp in spans:
+            if all(abs(sp[1] - k[1]) >= gap for k in kept):
+                kept.append(sp)
+        spans = kept
     out = []
     for peak, a, b in sorted(spans[:keep], key=lambda s: s[1]):
         if peak == float("-inf"):
             continue
         cut = frames[a * step:b * step]
         kick = stem.stem == "drums" and low_share(_mono(cut, width, chans), rate) >= KICK_HIT_SHARE
-        tonal = stem.stem in TONAL_STEMS
         # a longer cut is a new file name, so a rerun never reuses hits cut the old way
         dst = out_dir / (f"{stem.stem}-{a}-{round(TONAL_HIT_S * 1000)}ms.wav" if tonal else
                          f"kick-{a}-{round(KICK_HIT_S * 1000)}ms.wav" if kick else f"{stem.stem}-{a}.wav")

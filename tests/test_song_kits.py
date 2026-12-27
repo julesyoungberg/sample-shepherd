@@ -68,6 +68,11 @@ def test_bass_vocal_and_other_hits_ring_out_past_the_next_onset(tmp_path):
         assert w.getnframes() == 8000                          # TONAL_HIT_S, not cut at 0.3 s
         x = song_kits._mono(w.readframes(8000), 2, 1)
     assert abs(x[-1]) < 0.001                                  # faded out, no click
+    # a phrase with onsets closer than TONAL_HIT_S gives one hit, not three overlapping ones
+    phrase = _sound(tmp_path / "bass.wav", [(0.1, 80, 0.9, 0.5), (0.3, 90, 0.3, 0.5), (0.5, 100, 0.3, 0.5),
+                                            (1.5, 80, 0.2, 0.5)], 3.0)
+    hits = song_kits.cut_hits(phrase, tmp_path / "hits", [0.1, 0.3, 0.5, 1.5], keep=3)
+    assert [h.name for h in hits] == ["bass-800-1000ms.wav", "bass-12000-1000ms.wav"]
 
 
 def test_ringing_roles_take_no_gated_sounds(tmp_path):
