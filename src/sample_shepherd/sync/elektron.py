@@ -172,6 +172,9 @@ class ElektronDevice(Device):
     def delete(self, path: str) -> None:
         self._run(f"elektron:{self.sample_fs}:rm", self._p(path), tries=1)
 
+    def remove_dir(self, path: str) -> None:
+        self._run(f"elektron:{self.sample_fs}:rmdir", self._p(path), tries=1)    # recursive in Elektroid
+
     def rename(self, old: str, new: str) -> None:
         self._run(f"elektron:{self.sample_fs}:mv", self._p(old), self._p(new), tries=1)
 

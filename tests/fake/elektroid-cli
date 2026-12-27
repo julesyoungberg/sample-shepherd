@@ -92,11 +92,14 @@ def main(argv):
             die("Error: File exists")
         shutil.copyfile(src, target)
         return
-    if cmd == "elektron:sample:rm":
-        p = local(argv[1])
-        if not p.is_file():
+    if cmd in ("elektron:sample:rm", "elektron:sample:rmdir"):
+        p = local(argv[1])      # both delete a folder with everything in it, as Elektroid does
+        if p.is_dir():
+            shutil.rmtree(p)
+        elif p.is_file():
+            p.unlink()
+        else:
             die("Error: No such file or directory")
-        p.unlink()
         return
     if cmd == "elektron:sample:mv":
         src, dest = local(argv[1]), local(argv[2])

@@ -90,6 +90,11 @@ class Device(ABC):
         """Rename a sample on the device, never replacing an existing file."""
         raise DeviceError(f"{type(self).__name__} can't rename files")
 
+    def remove_dir(self, path: str) -> None:
+        """Remove a sample-storage folder. Backends may delete what it holds too, so callers
+        check it's empty first (remove_if_empty)."""
+        raise DeviceError(f"{type(self).__name__} can't remove folders")
+
     @abstractmethod
     def list_projects(self) -> list[ProjectSlot]: ...
 
@@ -114,6 +119,34 @@ class Device(ABC):
                     yield p, e
             if progress:
                 progress(read, read + len(stack), size)
+
+
+def remove_if_empty(dev: Device, root: str, dry_run: bool) -> str:
+    """Remove root and the folders under it when none of them holds a file; say what happened.
+    Each folder is listed again right before it goes, deepest first, since Elektroid deletes a
+    folder with everything in it."""
+    try:
+        dev.ls(root)
+    except DeviceError:
+        return f"{root}: not on the device"
+    dirs, files, stack = [], 0, [root]
+    while stack:
+        d = stack.pop()
+        dirs.append(d)
+        for e in dev.ls(d):
+            if e.kind == "D":
+                stack.append(d.rstrip("/") + "/" + e.name)
+            else:
+                files += 1
+    if files:
+        return f"{root}: holds {files} file{'s' * (files != 1)}, kept"
+    if dry_run:
+        return f"would remove {root} ({len(dirs)} empty folder{'s' * (len(dirs) != 1)})"
+    for d in sorted(dirs, key=lambda d: d.count("/"), reverse=True):
+        if dev.ls(d):
+            return f"{root}: {d} is no longer empty, stopped"
+        dev.remove_dir(d)
+    return f"removed {root}"
 
 
 def get_backend(cfg) -> Device:

@@ -223,6 +223,16 @@ List the sample storage to CSV (read-only).
 | `--out OUT` | CSV to write: path,size,hash (required) |
 | `--root ROOT` | device folder to list (default /) |
 
+### `device rmdir-empty`
+
+Remove sample-storage folders that hold no files at any depth (a folder with a file is kept).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `folders ...` | device folders to remove when empty, e.g. '/Pack A' |
+| `--yes` | go ahead and remove them |
+
 ## `projects`
 
 Project backups and the samples they use.
