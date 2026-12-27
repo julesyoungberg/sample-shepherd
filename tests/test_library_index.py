@@ -189,3 +189,13 @@ def test_ctrl_c_keeps_what_was_read_and_a_stop_drops_files_that_are_gone(tmp_pat
     with pytest.raises(StopRequested):
         library.index(master, db, stop=ctrl_c_on_second_file)
     assert set(rows(db)) == {"KICKS/Kick 0.wav"}
+
+
+def test_category_of_reads_every_layout():
+    # a numbered folder names the category; FX and VOX can also be the section folder itself
+    assert library.category_of("KICKS/punchy/BD_01.wav") == "KICKS"
+    assert library.category_of("DRUMS/01_KICKS/punchy/x/BD_01.wav") == "KICKS"
+    assert library.category_of("FX/impacts/boom/Impact_01.wav") == "FX"
+    assert library.category_of("FX/18_BLIPS/retro/Blip_01.wav") == "BLIPS"
+    assert library.category_of("VOX/chops/short/Vox_01.wav") == "VOX"
+    assert library.category_of("STEMS/song/stem.wav") is None

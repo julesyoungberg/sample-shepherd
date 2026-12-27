@@ -50,13 +50,14 @@ _NUMBERED = re.compile(r"^\d+_")      # a render numbers category folders: 01_KI
 
 
 def category_of(rel: str) -> str | None:
-    """The first folder named after a category. Both layouts work: KICKS/... and, at four
-    levels, DRUMS/01_KICKS/... (the section folder isn't a category, except VOX and FX,
-    which are both)."""
-    for part in rel.split("/")[:-1]:
-        name = _NUMBERED.sub("", part).upper()
-        if name in CATEGORIES:
-            return name
+    """The category a file is in. Both layouts work: KICKS/... and, at four levels,
+    DRUMS/01_KICKS/.... A numbered folder wins over a bare one: FX and VOX are section
+    folders as well as categories, so FX/18_BLIPS/... is BLIPS and FX/impacts/... is FX."""
+    parts = rel.split("/")[:-1]
+    for numbered in (True, False):
+        for part in parts:
+            if bool(_NUMBERED.match(part)) == numbered and _NUMBERED.sub("", part).upper() in CATEGORIES:
+                return _NUMBERED.sub("", part).upper()
     return None
 
 
