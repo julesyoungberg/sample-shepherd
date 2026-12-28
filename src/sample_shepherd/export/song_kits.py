@@ -297,16 +297,20 @@ def _main(results):
 
 
 def hub_penalty(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
-                samples: list[kits.Sample]) -> dict[str, float]:
-    """Each kick's mean likeness to every kick hit in the run (0 where a hit didn't match it).
-    A kick that's like every kick wins every kit when kits are built from likeness alone, so
-    `scores` and `fill_scores` take this off each hit's likeness for it when several kits are
-    built together, so each artist gets kicks of its own."""
-    kick = [i for i, stem in enumerate(stems) if stem == "kick"]
+                samples: list[kits.Sample], categories: tuple[str, ...] = ("KICKS",)) -> dict[str, float]:
+    """Each sound's mean likeness to every hit in the run that can fill its category (0 where a
+    hit didn't match it), for sounds of `categories`. A kick that's like every kick wins every
+    kit when kits are built from likeness alone, so `scores` and `fill_scores` take this off
+    each hit's likeness for it when several kits are built together, so each artist gets
+    sounds of its own."""
+    category = {s.rel: s.category for s in samples}
     total: dict[str, float] = defaultdict(float)
-    for found in _matches(_main([results[i] for i in kick]), ["kick"] * len(kick), by_source, samples):
-        for rel, sim in found.items():
-            total[rel] += sim / len(kick)
+    for c in categories:
+        idx = [i for i, stem in enumerate(stems) if c in STEM_CATEGORIES.get(stem, ())]
+        for found in _matches(_main([results[i] for i in idx]), [stems[i] for i in idx], by_source, samples):
+            for rel, sim in found.items():
+                if category[rel] == c:
+                    total[rel] += sim / len(idx)
     return dict(total)
 
 

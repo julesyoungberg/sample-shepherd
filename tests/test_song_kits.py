@@ -320,6 +320,17 @@ def test_kits_built_together_dont_all_take_the_kick_that_is_like_every_kick(tmp_
                    "DRUMS/01_KICKS/a/kb.wav": 0.425}
     assert song_kits.scores([a, a], ["kick"] * 2, sources, samples) == {"DRUMS/01_KICKS/a/k1.wav": 1.8}
     assert song_kits.scores([a, a], ["kick"] * 2, sources, samples, hub=hub) == {"DRUMS/01_KICKS/a/ka.wav": 0.85}
+    # --vary: the same for other categories, over the hits that can fill them (here bass hits)
+    render, db = _render(tmp_path / "v", [("TONAL/10_SUB/a/b1.wav", "P1"), ("TONAL/10_SUB/a/b2.wav", "P1"),
+                                          ("DRUMS/01_KICKS/a/k1.wav", "P1")])
+    vs = kits.render_samples(render, library.samples(db))[0]
+    vsrc = song_kits.sources(tmp_path / "v" / "master")
+    bass = [("/lib/P1/x/b1.wav", 0.8), ("/lib/P1/x/b2.wav", 0.6)]
+    kick = [("/lib/P1/x/k1.wav", 0.9)]
+    assert song_kits.hub_penalty([bass, bass, kick], ["bass", "bass", "kick"], vsrc, vs) == {
+        "DRUMS/01_KICKS/a/k1.wav": 0.9}                                       # kicks only by default
+    assert song_kits.hub_penalty([bass, bass, kick], ["bass", "bass", "kick"], vsrc, vs, ("KICKS", "SUB")) == {
+        "DRUMS/01_KICKS/a/k1.wav": 0.9, "TONAL/10_SUB/a/b1.wav": 0.8, "TONAL/10_SUB/a/b2.wav": 0.6}
     # a sound the main vote ranked, even below zero, still comes before one only the fill step found
     picks = song_kits.pick("A", samples, {"DRUMS/01_KICKS/a/kb.wav": -0.2}, 1, {"DRUMS/01_KICKS/a/ka.wav": 0.5})
     assert [Path(p.sample.rel).name for p in picks if p.role == "KICK"] == ["kb.wav", "ka.wav"]
@@ -344,6 +355,10 @@ def test_cli_builds_several_kits_together_from_a_kits_file(tmp_path, monkeypatch
     args = ["--work-dir", str(tmp_path / "work"), "export", "song-kits", "--kits", str(spec), "--render",
             str(render), "--db", str(db), "--out", str(out), "--choices", "1"]
     assert cli.main([*args, "--dry-run"]) == 0 and "(2 kits)" in capsys.readouterr().out
+    assert cli.main([*args, "--vary", "SUB", "--dry-run"]) == 0
+    single = ["--work-dir", str(tmp_path / "work"), "export", "song-kits", str(tmp_path / "songs"), "--name", "A",
+              "--vary", "SUB", *args[6:], "--dry-run"]
+    assert cli.main(single) == 2 and "give it with --kits" in capsys.readouterr().err
     assert cli.main(args) == 0
     files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav"))
     assert "ARTISTS/A/01 KICK ka.wav" in files and "ARTISTS/B/01 KICK kb.wav" in files   # not k1 twice
