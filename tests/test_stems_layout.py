@@ -97,16 +97,25 @@ def test_no_bpm_folders_and_big_folders_split_a_to_z_with_no_more_than_a_folder_
     assert not any("bpm" in f or "crash" in f for f in folders)     # Fourier's folder words aren't used
 
 
-def test_big_folders_split_by_brightness_dark_first_then_a_to_z_when_still_too_big():
-    names = [f"L{i:03d}.wav" for i in range(sl.FOLDER_MAX * 7)]
-    bright = {n: (i * 37) % len(names) for i, n in enumerate(names)}     # brightness unrelated to the name
-    sub = sl.split(names, bright)
-    words = {v.split("/")[0] for v in sub.values()}
-    assert words == {"deep", "dark", "warm", "bright", "airy"}
-    assert max(bright[n] for n in names if sub[n].startswith("deep/")) < min(bright[n] for n in names if sub[n].startswith("airy/"))
-    assert all(c <= sl.FOLDER_MAX for c in Counter(sub.values()).values())        # 70 a word: A to Z inside
-    assert sl.split(names[:3], bright) == {n: "" for n in names[:3]}
-    assert sl.split(names, None) == sl.split_az(names)                           # no measure: A to Z
+def test_big_folders_split_at_fixed_brightness_cut_offs_and_stay_put_as_loops_are_added():
+    cuts = sl.BRIGHTNESS_CUTS["keys"]
+    names = [f"L{i:03d}.wav" for i in range(sl.FOLDER_MAX + 20)]
+    bright = {n: 100 + (i * 97) % 5000 for i, n in enumerate(names)}
+    sub = sl.split(names, bright, "keys")
+    assert {v.split("/")[0] for v in sub.values()} == set(sl.BRIGHTNESS_WORDS[len(cuts) + 1])
+    assert all(sub[n].startswith("deep") for n in names if bright[n] < cuts[0])
+    more = names + [f"M{i:03d}.wav" for i in range(10)]     # its part stays under FOLDER_MAX
+    bright.update({n: 2000 for n in more[len(names):]})
+    assert {n: sl.split(more, bright, "keys")[n] for n in names} == sub          # old loops stay put
+    assert sl.split(names[:3], bright, "keys") == {n: "" for n in names[:3]}
+    assert sl.split(names, bright, "no-such-kind") == sl.split_az(names)         # no cut-offs: A to Z
+    assert sl.split(names, None, "keys") == sl.split_az(names)
+
+
+def test_a_part_still_too_big_splits_a_to_z_inside():
+    names = [f"L{i:03d}.wav" for i in range(sl.FOLDER_MAX * 2)]
+    sub = sl.split(names, {n: 0 for n in names}, "keys")       # all in the darkest part
+    assert all(v.startswith("deep/") for v in sub.values()) and len(set(sub.values())) == 2
 
 
 def test_brightness_is_higher_for_a_buzzier_wave(tmp_path):
@@ -142,6 +151,13 @@ def test_write_copies_from_the_render_and_never_into_a_used_folder(tmp_path):
     assert "STEMS/BASS/" in (tmp_path / "out" / "stems.csv").read_text()
     with pytest.raises(ValueError, match="isn't empty"):
         sl.write(placed, tmp_path / "render", tmp_path / "out")
+
+
+def test_paths_the_device_would_store_alike_are_refused(tmp_path):
+    a, b = _loop("bass", n=1), _loop("bass", n=1)
+    b.render = b.render.replace("Artist", "Arti\u0301st")      # decomposed accent: stored as "Artist"
+    with pytest.raises(ValueError, match="share a path"):
+        sl.check_paths(sl.place([a, b], {a.src: "bass", b.src: "bass"}), [])
 
 
 def test_paths_that_differ_only_in_case_are_refused_before_anything_is_copied(tmp_path):

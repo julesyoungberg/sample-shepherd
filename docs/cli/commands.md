@@ -179,15 +179,16 @@ separate program with the environment from `[fourier] env`.
     with ffmpeg, as the render's loops are, and named like them:
     `Marcus_Fjellstr~vocals_90.4_Dm_4bar_01`.
   - A folder of more than 50 loops (the Digitakt profiles' limit) splits by how bright its
-    loops sound, into up to five near-equal parts, darkest first: `deep`, `dark`, `warm`,
-    `bright`, `airy`. Brightness is zero crossings a second in the middle 2 s of the loop, and
-    the words are relative to the rest of the folder. A part still over 50 splits in
-    file-name order into parts named by their first and last names, such as
-    `01_Ama-Ben`, so a track's loops stay together. Fourier's folder names aren't used,
-    since they partly come from song titles.
+    loops sound, darkest first: `deep`, `dark`, `warm`, `bright`, `airy` (or fewer of
+    these). Brightness is zero crossings a second in the middle 2 s of the loop. The cut-offs
+    are fixed per kind (`BRIGHTNESS_CUTS` in `export/stems_layout.py`), so "dark" means the
+    same every run and a loop keeps its part when others are added. A part still over 50,
+    and a kind with no cut-offs, splits in file-name order into parts named by their first
+    and last names, such as `01_Ama-Ben`, so a track's loops stay together. Fourier's folder
+    names aren't used, since they partly come from song titles.
   - `--master` defaults to `[ingest] master`. `D` must be new or empty, and outside the
-    render, the master and the stems folder. Two files whose paths differ only in letter
-    case stop the run before anything is copied. `--dry-run` prints the count per folder and
+    render, the master and the stems folder. Two files the device would store under one
+    path (letter case or accents aside) stop the run before anything is copied. `--dry-run` prints the count per folder and
     writes nothing.
   - To put it on the device: `plan --export D --folders STEMS --moves-from OLD --used U
     --prune ...`, then `sync`. `OLD` is the export the device's `STEMS/` was synced from;
@@ -289,8 +290,10 @@ the device.
 ### How `plan` decides
 
 - **Upload** each export file whose device path (folder plus name, no extension) isn't on the
-  device. Paths compare as the device stores them: letter case aside, with non-ASCII letters
-  folded (an Elektron device stores `Fjellström` as `Fjellstrom`). `--folders` limits it to some top-level folders, and `--dest` puts them under a device
+  device. Paths compare as the device stores them, letter case aside. Elektroid sends a path
+  in CP1252, so `Señor` and `Kidd_à` stay as they are; a path with a character CP1252 lacks
+  (such as macOS's decomposed accents) is spelled in ASCII instead (`Fjellstrom`). Two
+  export files the device would store under one path stop the plan. `--folders` limits it to some top-level folders, and `--dest` puts them under a device
   folder.
 - **Rename or move** a device file instead of uploading it again, when a rebuild gave the
   same sample a new name (`BD_03` became `BD_03_F#`), a new folder, or both. This needs

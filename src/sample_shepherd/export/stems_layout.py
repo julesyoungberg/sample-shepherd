@@ -196,9 +196,19 @@ def best(z: dict[str, float], prompts: dict[str, str], fallback: str) -> str:
     return ranked[0][1]
 
 
-# Folder words for a big folder split by brightness, darkest first, by how many parts it needs.
+# A big folder splits by brightness at fixed cut-offs (zero crossings a second), so a loop
+# keeps its part as loops come and go, and "dark" means the same thing every run. Words go
+# darkest first, one more than the cut-offs. A kind not listed here splits A to Z.
+# shortcut: cut-offs are the even split points of each folder of the Dec 2026 6-stem library
+# (rounded); refit if a new library piles most loops into one part.
 BRIGHTNESS_WORDS = {2: ["dark", "bright"], 3: ["dark", "warm", "bright"],
                     4: ["deep", "dark", "warm", "bright"], 5: ["deep", "dark", "warm", "bright", "airy"]}
+BRIGHTNESS_CUTS = {
+    "breaks": [3530, 4850, 6020, 8080], "percussion": [3340, 5750], "tops": [10230],
+    "bass": [170, 320], "keys": [780, 1200, 1890, 3990], "guitar": [770, 1460, 2500],
+    "horns": [1500], "strings": [1700], "synths": [1800], "fx": [980, 3010],
+    "other": [1250], "vocals": [1120, 1860, 2700, 4000],
+}
 
 
 def brightness(path: Path, seconds: float = 2.0) -> float:
@@ -214,22 +224,23 @@ def brightness(path: Path, seconds: float = 2.0) -> float:
     return crossings * rate / max(1, len(a))
 
 
-def split(names: list[str], bright: dict[str, float] | None = None) -> dict[str, str]:
+def split(names: list[str], bright: dict[str, float] | None = None, kind: str = "") -> dict[str, str]:
     """name -> subfolder ("" when the names fit one folder). Over FOLDER_MAX, the names split
-    by brightness into up to five near-equal parts named by how they sound, darkest first
-    ("dark", "warm", "bright"), relative to the rest of the folder. A part still over
-    FOLDER_MAX, or a folder with no brightness for every name, splits A to Z (split_az)."""
+    by brightness at the kind's BRIGHTNESS_CUTS into parts named by how they sound, darkest
+    first ("dark", "warm", "bright"). A part still over FOLDER_MAX, a kind with no cut-offs
+    or names with no brightness split A to Z (split_az)."""
     if len(names) <= FOLDER_MAX:
         return {n: "" for n in names}
-    if not bright or any(n not in bright for n in names):
+    cuts = BRIGHTNESS_CUTS.get(kind)
+    if not cuts or not bright or any(n not in bright for n in names):
         return split_az(names)
-    parts = min(max(BRIGHTNESS_WORDS), -(-len(names) // FOLDER_MAX))
-    order = sorted(names, key=lambda n: (bright[n], n.lower()))
-    size = -(-len(order) // parts)
+    words = BRIGHTNESS_WORDS[len(cuts) + 1]
+    parts: dict[str, list[str]] = defaultdict(list)
+    for n in names:
+        parts[words[sum(bright[n] >= c for c in cuts)]].append(n)
     out = {}
-    for word, i in zip(BRIGHTNESS_WORDS[parts], range(parts)):
-        chunk = order[i * size:(i + 1) * size]
-        out.update({n: "/".join(x for x in (word, sub) if x) for n, sub in split_az(chunk).items()})
+    for word, part in parts.items():
+        out.update({n: "/".join(x for x in (word, sub) if x) for n, sub in split_az(part).items()})
     return out
 
 
@@ -261,7 +272,7 @@ def place(loops_: list[Loop], kind_of: dict[str, str], extra: dict[str, list[str
         by_kind[kind_of[lp.src]].append(lp)
     out = []
     for kind, mine in sorted(by_kind.items()):
-        sub = split([Path(lp.render).name for lp in mine] + (extra or {}).get(kind, []), bright)
+        sub = split([Path(lp.render).name for lp in mine] + (extra or {}).get(kind, []), bright, kind)
         for lp in sorted(mine, key=lambda x: x.render):
             name = Path(lp.render).name
             out.append(Placed(lp, kind, "/".join(x for x in (TOP, FOLDERS[kind], sub[name], name) if x)))
@@ -269,11 +280,12 @@ def place(loops_: list[Loop], kind_of: dict[str, str], extra: dict[str, list[str
 
 
 def check_paths(placed: list[Placed], vocals: list[Path], bright: dict[str, float] | None = None) -> None:
-    """Refuse before copying anything when two files would share a path, letter case aside
-    (the Mac's disk and the device ignore case)."""
+    """Refuse before copying anything when two files would share a path as the device stores
+    it (letter case aside, non-ASCII folded: sync.plan.norm)."""
+    from sample_shepherd.sync.plan import norm
     rels = [p.rel for p in placed] + vocal_rels(vocals, [Path(p.rel).name for p in placed if p.kind == "vocals"], bright)
-    taken = Counter(r.lower() for r in rels)
-    if dup := [r for r in rels if taken[r.lower()] > 1]:
+    taken = Counter(norm(Path(r).with_suffix("").as_posix()) for r in rels)
+    if dup := [r for r in rels if taken[norm(Path(r).with_suffix("").as_posix())] > 1]:
         raise ValueError(f"{len(dup)} files would share a path, e.g. {dup[0]}")
 
 
@@ -349,7 +361,7 @@ def vocal_rels(files: list[Path], others: list[str] = (), bright: dict[str, floa
     """STEMS/VOCALS paths for files, in order. `others`: names of the other files in VOCALS
     (Fourier's few vocal loops), split with these."""
     names = vocal_names(files)
-    sub = split(names + list(others), bright)
+    sub = split(names + list(others), bright, "vocals")
     return ["/".join(x for x in (TOP, FOLDERS["vocals"], sub[n], n) if x) for n in names]
 
 
