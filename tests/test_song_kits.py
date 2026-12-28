@@ -334,9 +334,13 @@ def test_cli_builds_several_kits_together_from_a_kits_file(tmp_path, monkeypatch
         cmd = [*args[:4], *bad, *args[4:]] if bad else [x for x in args if x not in ("--kits", str(spec))]
         assert cli.main([*cmd[:-4], "--out", str(tmp_path / "z"), "--choices", "1"]) == 2
         assert (why or "--name, or --kits") in capsys.readouterr().err
-    spec.write_text('A = "one.wav"\n')
-    assert cli.main([*args[:-4], "--out", str(tmp_path / "z"), "--choices", "1"]) == 2
-    assert "not: A" in capsys.readouterr().err
+    for text, why in (('A = "one.wav"\n', "not: A"),
+                      ('Henzo = ["a.wav"]\nhenzo = ["b.wav"]\n', "would be one folder"),  # one folder on a Mac
+                      ('A = ["a.wav"]\n"A " = ["b.wav"]\n', "would be one folder"),
+                      ('"A/B" = ["a.wav"]\n', "kit 'A/B'")):
+        spec.write_text(text)
+        assert cli.main([*args[:-4], "--out", str(tmp_path / "z"), "--choices", "1"]) == 2
+        assert why in capsys.readouterr().err
 
 
 def _cli_setup(tmp_path, monkeypatch, found):

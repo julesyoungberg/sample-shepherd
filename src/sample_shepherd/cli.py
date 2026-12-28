@@ -417,14 +417,21 @@ def _song_kit_lists(a) -> dict[str, list[Path]]:
             raise UserError(f"--kits {a.kits}: each line is NAME = [\"song or folder\", ...]"
                             + (f" (not: {', '.join(bad)})" if bad else ""))
         lists = {k.strip(): [Path(x).expanduser() for x in v] for k, v in data.items()}
+        where = f"--kits {a.kits}: kit"
+        # the Mac's and the device's folders ignore case, so Henzo and henzo would share one
+        seen: dict[str, str] = {}
+        for k in data:
+            if (key := k.strip().casefold()) in seen:
+                raise UserError(f"{where}s {seen[key]!r} and {k!r} would be one folder; give them different names")
+            seen[key] = k
     elif a.songs and a.name:
-        lists = {a.name.strip(): [Path(x).expanduser() for x in a.songs]}
+        lists, where = {a.name.strip(): [Path(x).expanduser() for x in a.songs]}, "--name"
     else:
         raise UserError("give songs with --name, or --kits FILE")
     from sample_shepherd.ingest import pipeline
     for name in lists:
         if not name or name != pipeline.safe(name):
-            raise UserError(f"--name {name!r}: use letters, numbers and spaces (it's a folder on the device)")
+            raise UserError(f"{where} {name!r}: use letters, numbers and spaces (it's a folder on the device)")
     return lists
 
 
