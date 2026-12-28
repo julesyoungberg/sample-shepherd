@@ -146,7 +146,9 @@ separate program with the environment from `[fourier] env`.
     hits in the songs beats one like a single hit, and a slot takes its role's top scorers.
   - Roles that are rarely a hit's closest match (open hats, toms) can run short. Their
     remaining slots take sounds from a second vote, where each hit votes for its 10 closest
-    sounds of each role. These only come after every sound the main vote ranked.
+    sounds of each role. These only come after every sound the main vote ranked. The main
+    vote reads each hit's 300 closest library sounds; the second reads 1,000, so long toms
+    and open hats are found.
   - Only clean kicks get votes: more than half their energy below 150 Hz, at least 0.25 s
     long, and falling by 30 dB from their loudest 20 ms to their last 60 ms without rising
     again by 3 dB. Open hats, toms, `SUB`, `STABS`, `VOX` and `FX` only take sounds at least

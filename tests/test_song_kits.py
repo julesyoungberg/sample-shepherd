@@ -202,6 +202,20 @@ def test_per_role_votes_only_fill_what_the_main_score_leaves_empty(tmp_path, mon
                      "HAT OP": "DRUMS/04_HATS/open-x/o1.wav"}
 
 
+def test_a_long_tom_past_the_main_matches_still_fills_its_slot(tmp_path, monkeypatch):
+    render, db = _render(tmp_path, [("DRUMS/02_SNARES/a/s1.wav", "P1"), ("DRUMS/06_TOMS/a/t1.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    monkeypatch.setattr(song_kits, "MAIN_TOP", 2)
+    sources = song_kits.sources(tmp_path / "master")
+    hit = [("/lib/P1/x/s1.wav", 0.9), ("/elsewhere/a.wav", 0.8), ("/lib/P1/x/t1.wav", 0.5)]
+    score = song_kits.scores([hit], ["drums"], sources, samples)
+    fill = song_kits.fill_scores([hit], ["drums"], sources, samples)
+    assert score == {"DRUMS/02_SNARES/a/s1.wav": 0.9}          # the main score reads 2 matches
+    assert fill["DRUMS/06_TOMS/a/t1.wav"] == 0.5                # the fill step reads them all
+    picks = song_kits.pick("X", samples, score, 1, fill)
+    assert [p.sample.rel for p in picks if p.role == "TOM"] == ["DRUMS/06_TOMS/a/t1.wav"]
+
+
 def test_check_fourier_wants_search_json(tmp_path, monkeypatch):
     from sample_shepherd.config import Config
     fake = tmp_path / "fourier"

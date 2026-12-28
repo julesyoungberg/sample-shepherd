@@ -49,7 +49,10 @@ STEM_CATEGORIES = {
 }
 PER_HIT = 10    # a hit votes for its closest sounds only, so a sound that's
                 # vaguely like everything can't add up a score from far matches
-SEARCH_TOP = 300         # library matches read per hit; most are outside the master
+MAIN_TOP = 300           # library matches per hit the main score reads; most are outside the master
+#: matches per hit the fill step reads: few long toms or open hats are in a hit's first
+#: MAIN_TOP, so with only those, 14 of 31 kits had empty tom slots
+SEARCH_TOP = 1000
 
 # Kicks. A drum hit cut at the next onset is ~0.2 s, and matched short, gated, clicky library
 # kicks; nothing judged a kick's quality, so the same few won every kit. So a kick hit is cut
@@ -294,9 +297,10 @@ def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: 
     """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
     sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
     A hit only counts for the categories its stem can fill (STEM_CATEGORIES), and only sounds
-    that pass `ok` (usable) get votes."""
+    that pass `ok` (usable) get votes. Only a hit's MAIN_TOP closest library matches count."""
     total: dict[str, float] = defaultdict(float)
-    for found in _matches(results, stems, by_source, samples, ok):
+    main = [sorted(hit, key=lambda m: -m[1])[:MAIN_TOP] for hit in results]
+    for found in _matches(main, stems, by_source, samples, ok):
         _vote(total, [(sim, rel) for rel, sim in found.items()])
     return {rel: round(v, 4) for rel, v in total.items()}
 
@@ -304,7 +308,8 @@ def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: 
 def fill_scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
                 samples: list[kits.Sample], ok: Callable[[kits.Sample], bool] | None = None) -> dict[str, float]:
     """Like `scores`, but a hit votes for its PER_HIT closest sounds of each role, so roles
-    that are rarely a hit's very closest match (open hats, toms) get candidates. Only used to
+    that are rarely a hit's very closest match (open hats, toms) get candidates; it reads all
+    of a hit's matches (up to SEARCH_TOP), not only MAIN_TOP. Only used to
     fill slots `scores` leaves empty: here a hat hit votes for toms too, so it would muddy
     the main ranking."""
     by_rel = {s.rel: s for s in samples}
