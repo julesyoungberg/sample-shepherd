@@ -805,3 +805,19 @@ triggers share this file). Newest last.
   (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
   the old manifest so the app can show the diff without a manual copy?
 - Budget: 15, 15 and 15 of 30; not all under half or at the cap, so no change.
+
+## 2026-12-28 (Monday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: see what's on the +Drive with the Device screen". `docs/app/device.md`
+  (read the +Drive, read the map, what the marks mean), linked from `docs/README.md`, with a
+  screenshot from a new `docs-screenshots/device.spec.ts` (makes the recorded plan, then opens
+  the Device screen so the marks show).
+- Found: the map's marks come from the last plan made on the Plan screen, which plans uploads
+  only, so in the desktop window the map never shows marks. The guide says so.
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Sync, Setup and Settings in the same shape, then README screenshots.
+- Open questions for Jules: should the Plan screen offer deletes (`--prune`) and renames
+  (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
+  the old manifest so the app can show the diff without a manual copy?
+- Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.

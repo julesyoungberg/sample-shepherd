@@ -25,6 +25,7 @@ one page per task, with screenshots in `docs/app/images/` from `pnpm docs:screen
 2. [Sort the library with Organize](app/organize.md): build the master with Fourier and see what a build changed.
 3. [Check a render with Export check](app/export.md): find what a device would refuse or hide before you upload.
 4. [Plan a sync with the Plan screen](app/plan.md): see what a sync would upload and turn single files off.
+5. [See what's on the +Drive with the Device screen](app/device.md): map each folder and sample by size before you plan.
 
 ## Plans
 
