@@ -122,6 +122,11 @@ separate program with the environment from `[fourier] env`.
 - `export song-kits SONG... --name N --render R --out D` builds one kit, `ARTISTS/<N>/`, of
   the render's one-shots that sound most like the hits in some songs: say a few tracks by an
   artist. Same 16 slots, `--choices` and file names as `export kits`.
+  - `--kits FILE` builds several kits in one run instead, into one `ARTISTS/` and `kits.csv`.
+    The file is TOML, one line per kit: `MIRACLES = ["~/Music/a.mp3", "~/Music/b.mp3"]`.
+    Built together, kits avoid sharing kicks: each kick's mean likeness to every kick hit of
+    every kit is taken off its likeness first, so a kick that's like all of them doesn't win
+    every kit.
   - The songs are only references. They're read, never copied into a library, a master, a
     render or the device. Their stems and hits are kept in `<work_dir>/reference/<sha256>/`,
     so a second kit from the same song doesn't split it again.

@@ -402,6 +402,32 @@ def cmd_export_kits(cfg, a) -> int:
     return 0
 
 
+def _song_kit_lists(a) -> dict[str, list[Path]]:
+    """Each kit's name and songs: from --kits FILE, or the songs and --name on the command line."""
+    import tomllib
+    if a.kits:
+        if a.songs or a.name:
+            raise UserError("give either --kits FILE or songs with --name, not both")
+        try:
+            data = tomllib.loads(Path(a.kits).expanduser().read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            raise UserError(f"--kits {a.kits}: {e}") from None
+        bad = [k for k, v in data.items() if not (isinstance(v, list) and v and all(isinstance(x, str) for x in v))]
+        if not data or bad:
+            raise UserError(f"--kits {a.kits}: each line is NAME = [\"song or folder\", ...]"
+                            + (f" (not: {', '.join(bad)})" if bad else ""))
+        lists = {k.strip(): [Path(x).expanduser() for x in v] for k, v in data.items()}
+    elif a.songs and a.name:
+        lists = {a.name.strip(): [Path(x).expanduser() for x in a.songs]}
+    else:
+        raise UserError("give songs with --name, or --kits FILE")
+    from sample_shepherd.ingest import pipeline
+    for name in lists:
+        if not name or name != pipeline.safe(name):
+            raise UserError(f"--name {name!r}: use letters, numbers and spaces (it's a folder on the device)")
+    return lists
+
+
 def cmd_export_song_kits(cfg, a) -> int:
     from sample_shepherd.export import kits, song_kits
     from sample_shepherd.ingest import pipeline
@@ -409,9 +435,7 @@ def cmd_export_song_kits(cfg, a) -> int:
     render, out = Path(a.render).expanduser(), Path(a.out).expanduser()
     db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     cache = cfg.work_dir / "reference"
-    name = a.name.strip()
-    if not name or name != pipeline.safe(name):
-        raise UserError(f"--name {a.name!r}: use letters, numbers and spaces (it's a folder on the device)")
+    lists = _song_kit_lists(a)
     if not 1 <= a.choices <= 26 or a.hits < 1:      # before any song is split
         raise UserError("--choices must be 1 to 26 and --hits at least 1")
     if not render.is_dir():
@@ -421,15 +445,16 @@ def cmd_export_song_kits(cfg, a) -> int:
     if out.exists() and any(out.iterdir()):
         raise UserError(f"{out} isn't empty; give a new folder (kits are never written over)")
     try:
-        songs = pipeline.find_sources([Path(s).expanduser() for s in a.songs])
+        songs = {name: pipeline.find_sources(paths) for name, paths in lists.items()}
         samples, unmatched = kits.render_samples(render, library.samples(db))
         by_source = song_kits.sources(Path(library.root(db)))
         roots = [Path(r).expanduser() for r in manifest.load(Path(library.root(db)))[1]]
     except (ValueError, FileNotFoundError) as e:
         raise UserError(str(e)) from None
-    if not songs:
-        raise UserError("no songs found in what you gave (wav, aif, flac or mp3)")
-    for song in songs:
+    if empty := [name for name, found in songs.items() if not found]:
+        raise UserError(f"no songs found for {', '.join(empty)} (wav, aif, flac or mp3)")
+    every = list(dict.fromkeys(s for found in songs.values() for s in found))
+    for song in every:
         if cache.resolve() in song.resolve().parents:
             raise UserError(f"{song} is in the reference cache {cache}; give the song itself")
     # The cache holds the songs' stems and hits: inside a library or stems folder, the next
@@ -443,36 +468,45 @@ def cmd_export_song_kits(cfg, a) -> int:
     except RuntimeError as e:
         raise UserError(str(e)) from None
     if a.dry_run:
-        for song in songs:
-            _out(f"  {song}")
-        _out(f"(dry run) would split {len(songs)} songs into stems (kept in {cache}, never in a library), "
+        for name, found in songs.items():
+            _out(f"  {name}: " + ", ".join(s.name for s in found))
+        _out(f"(dry run) would split {len(every)} songs into stems (kept in {cache}, never in a library), "
              f"cut up to {a.hits} hits from each stem, find the closest sounds in {render} and copy "
-             f"up to {16 * a.choices} of them to {out / song_kits.TOP / name}")
-        secs = sum(pipeline.estimate(s, cfg.ingest.model, cfg.ingest.runner)[0] for s in songs)
+             f"up to {16 * a.choices} of them per kit to {out / song_kits.TOP}/<name> ({len(songs)} kits)")
+        secs = sum(pipeline.estimate(s, cfg.ingest.model, cfg.ingest.runner)[0] for s in every)
         _out(f"about {fmt_duration(secs)} at most (splitting is most of it; songs already split are quicker)")
         return 0
-    hits = []
-    for i, song in enumerate(songs, 1):
-        _out(f"[{i}/{len(songs)}] {song.name}")
+    by_song: dict[Path, list[Path]] = {}
+    for i, song in enumerate(every, 1):
+        _out(f"[{i}/{len(every)}] {song.name}")
+        by_song[song] = []
         try:
             stems = song_kits.stems_for(song, cache, model=cfg.ingest.model, runner=cfg.ingest.runner)
             for wav in stems.values():
-                hits += song_kits.cut_hits(wav, wav.parent.parent / "hits", song_kits.essentia_onsets(wav), a.hits)
+                by_song[song] += song_kits.cut_hits(wav, wav.parent.parent / "hits",
+                                                    song_kits.essentia_onsets(wav), a.hits)
         except Exception as e:      # one bad song shouldn't lose the others' hits
             _out(f"  skipped: {e}")
+    hits = list(dict.fromkeys(h for found in by_song.values() for h in found))
     if not hits:
         raise UserError("no hits found in any song")
     _out(f"searching the library for {len(hits)} hits (Fourier, CLAP)")
     try:
-        results = song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)
-        stems = [song_kits.stem_of(h) for h in hits]
+        results = dict(zip(hits, song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)))
+        stem = {h: song_kits.stem_of(h) for h in hits}
+        # only across kits: within one, it would just favour kicks like a few of its hits
+        hub = (song_kits.hub_penalty(list(results.values()), list(stem.values()), by_source, samples)
+               if len(songs) > 1 else None)
         ok = song_kits.usable(render)
-        score = song_kits.scores(results, stems, by_source, samples, ok)
-        fill = song_kits.fill_scores(results, stems, by_source, samples, ok)
-        picks = song_kits.pick(name, samples, score, a.choices, fill)
+        picks = []
+        for name, found in songs.items():
+            mine = list(dict.fromkeys(h for s in found for h in by_song[s]))
+            res, st = [results[h] for h in mine], [stem[h] for h in mine]
+            picks += song_kits.pick(name, samples, song_kits.scores(res, st, by_source, samples, ok, hub),
+                                    a.choices, song_kits.fill_scores(res, st, by_source, samples, ok, hub))
     except (RuntimeError, ValueError) as e:
         raise UserError(str(e)) from None
-    matched, in_master, in_render = song_kits.traced(results, by_source, samples)
+    matched, in_master, in_render = song_kits.traced(list(results.values()), by_source, samples)
     _out(f"{matched} library sounds matched; {in_master} are in the master, {in_render} in this render")
     if unmatched:
         _out(f"{unmatched} render files left out: no single index row by category and name")
@@ -484,15 +518,17 @@ def cmd_export_song_kits(cfg, a) -> int:
                         + ("the paths in Fourier's index differ from the master's manifest.json (a symlinked "
                            "library folder, or accented names stored differently?)" if not in_master else
                            f"is {render} rendered from the master {library.root(db)}?"))
+    for name in songs:
+        mine = [p for p in picks if p.genre == name]
+        _out(f"{name}: {sum(1 for p in mine if p.sample)} of {len(mine)} sounds")
+        for p in mine:
+            if a.verbose:
+                _out(f"  {p.slot:2} {p.role:6} {p.choice + 1} "
+                     + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(nothing close)"))
     found = [p for p in picks if p.sample]
-    _out(f"{name}: {len(found)} of {len(picks)} sounds")
-    for p in picks:
-        if a.verbose:
-            _out(f"  {p.slot:2} {p.role:6} {p.choice + 1} "
-                 + (f"{p.sample.rel}  [{p.sample.pack}]" if p.sample else "(nothing close)"))
     size = kits.write(picks, render, out)
-    a.events.summary.update(kits=1, files=len(found), bytes=size)
-    _out(f"copied {len(found)} files, {fmt_bytes(size)}, to {out / song_kits.TOP / name}; "
+    a.events.summary.update(kits=len(songs), files=len(found), bytes=size)
+    _out(f"copied {len(found)} files, {fmt_bytes(size)}, to {out / song_kits.TOP}; "
          f"picks listed in {out / 'kits.csv'}")
     _out(f"next: sample-shepherd plan --export {out} --folders {song_kits.TOP} ...")
     return 0
@@ -1159,8 +1195,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(e, "song-kits", cmd_export_song_kits,
             "a kit of the library sounds closest to the hits in some songs, into ARTISTS/<name>/ "
             "(the songs are only read, never added to a library)", dry=True)
-    p.add_argument("songs", nargs="+", help="songs or folders of songs to match (only read)")
-    p.add_argument("--name", required=True, help="the kit's folder name, e.g. the artist")
+    p.add_argument("songs", nargs="*", help="songs or folders of songs to match (only read)")
+    p.add_argument("--name", help="the kit's folder name, e.g. the artist")
+    p.add_argument("--kits", help="TOML file of several kits, NAME = [songs or folders]; built together "
+                                  "so each gets kicks of its own (instead of songs and --name)")
     p.add_argument("--render", required=True, help="the rendered folder to pick from (only read)")
     p.add_argument("--db", help="library index of the master it was rendered from "
                                 "(default: <work_dir>/library.sqlite)")

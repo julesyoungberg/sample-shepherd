@@ -148,7 +148,8 @@ A kit of the library sounds closest to the hits in some songs, into ARTISTS/<nam
 |---|---|
 | `--dry-run` | show what would happen; change nothing |
 | `songs ...` | songs or folders of songs to match (only read) |
-| `--name NAME` | the kit's folder name, e.g. the artist (required) |
+| `--name NAME` | the kit's folder name, e.g. the artist |
+| `--kits KITS` | TOML file of several kits, NAME = [songs or folders]; built together so each gets kicks of its own (instead of songs and --name) |
 | `--render RENDER` | the rendered folder to pick from (only read) (required) |
 | `--db DB` | library index of the master it was rendered from (default: &lt;work_dir&gt;/library.sqlite) |
 | `--choices CHOICES` | sounds per slot to pick from by ear (default 3) |

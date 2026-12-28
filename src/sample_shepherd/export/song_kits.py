@@ -272,10 +272,10 @@ def role_of(s: kits.Sample) -> tuple[str, str]:
     return s.category, words
 
 
-def _matches(results, stems, by_source, samples, ok=None):
+def _matches(results, stems, by_source, samples, ok=None, hub=None):
     """Per hit, each render one-shot it matched (in a category its stem can fill, and `ok`) and
-    its best likeness. Library sounds the render left out (or the master never took) don't
-    count."""
+    its best likeness, less its `hub` penalty if any. Library sounds the render left out (or
+    the master never took) don't count."""
     by_key = {(s.category, Path(s.rel).stem): s for s in samples}
     for hit, stem in zip(results, stems):
         allowed = STEM_CATEGORIES.get(stem, set())
@@ -284,7 +284,7 @@ def _matches(results, stems, by_source, samples, ok=None):
             s = by_key.get(by_source.get(path, ("", "")))
             if s and s.category in allowed and sim > found.get(s.rel, -1.0) and (ok is None or ok(s)):
                 found[s.rel] = sim
-        yield found
+        yield {rel: sim - hub.get(rel, 0.0) for rel, sim in found.items()} if hub else found
 
 
 def _vote(total, found_votes):
@@ -292,21 +292,41 @@ def _vote(total, found_votes):
         total[rel] += sim
 
 
+def _main(results):
+    return [sorted(hit, key=lambda m: -m[1])[:MAIN_TOP] for hit in results]
+
+
+def hub_penalty(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
+                samples: list[kits.Sample]) -> dict[str, float]:
+    """Each kick's mean likeness to every kick hit in the run (0 where a hit didn't match it).
+    A kick that's like every kick wins every kit when kits are built from likeness alone, so
+    `scores` and `fill_scores` take this off each hit's likeness for it when several kits are
+    built together, so each artist gets kicks of its own."""
+    kick = [i for i, stem in enumerate(stems) if stem == "kick"]
+    total: dict[str, float] = defaultdict(float)
+    for found in _matches(_main([results[i] for i in kick]), ["kick"] * len(kick), by_source, samples):
+        for rel, sim in found.items():
+            total[rel] += sim / len(kick)
+    return dict(total)
+
+
 def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
-           samples: list[kits.Sample], ok: Callable[[kits.Sample], bool] | None = None) -> dict[str, float]:
+           samples: list[kits.Sample], ok: Callable[[kits.Sample], bool] | None = None,
+           hub: dict[str, float] | None = None) -> dict[str, float]:
     """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
     sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
     A hit only counts for the categories its stem can fill (STEM_CATEGORIES), and only sounds
-    that pass `ok` (usable) get votes. Only a hit's MAIN_TOP closest library matches count."""
+    that pass `ok` (usable) get votes. Only a hit's MAIN_TOP closest library matches count.
+    `hub` (hub_penalty) is taken off each likeness before a hit picks its closest."""
     total: dict[str, float] = defaultdict(float)
-    main = [sorted(hit, key=lambda m: -m[1])[:MAIN_TOP] for hit in results]
-    for found in _matches(main, stems, by_source, samples, ok):
+    for found in _matches(_main(results), stems, by_source, samples, ok, hub):
         _vote(total, [(sim, rel) for rel, sim in found.items()])
     return {rel: round(v, 4) for rel, v in total.items()}
 
 
 def fill_scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: dict[str, tuple[str, str]],
-                samples: list[kits.Sample], ok: Callable[[kits.Sample], bool] | None = None) -> dict[str, float]:
+                samples: list[kits.Sample], ok: Callable[[kits.Sample], bool] | None = None,
+                hub: dict[str, float] | None = None) -> dict[str, float]:
     """Like `scores`, but a hit votes for its PER_HIT closest sounds of each role, so roles
     that are rarely a hit's very closest match (open hats, toms) get candidates; it reads all
     of a hit's matches (up to SEARCH_TOP), not only MAIN_TOP. Only used to
@@ -314,7 +334,7 @@ def fill_scores(results: list[list[tuple[str, float]]], stems: list[str], by_sou
     the main ranking."""
     by_rel = {s.rel: s for s in samples}
     total: dict[str, float] = defaultdict(float)
-    for found in _matches(results, stems, by_source, samples, ok):
+    for found in _matches(results, stems, by_source, samples, ok, hub):
         by_role: dict[tuple[str, str], list[tuple[float, str]]] = defaultdict(list)
         for rel, sim in found.items():
             by_role[role_of(by_rel[rel])].append((sim, rel))
@@ -344,7 +364,7 @@ def pick(name: str, samples: list[kits.Sample], score: dict[str, float], choices
     for role, cat, words, n in kits.ROLES:
         cands = sorted((s for s in samples if (s.rel in score or s.rel in fill)
                         and s.category == cat and words in s.rel.lower()),
-                       key=lambda s: (-score.get(s.rel, 0.0), -fill.get(s.rel, 0.0), s.rel))
+                       key=lambda s: (s.rel not in score, -score.get(s.rel, 0.0), -fill.get(s.rel, 0.0), s.rel))
         for _ in range(n):
             slot += 1
             for c in range(choices):

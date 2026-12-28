@@ -289,6 +289,56 @@ def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, m
         assert cli.main(bad) == 2 and "must be 1 to 26" in capsys.readouterr().err
 
 
+def test_kits_built_together_dont_all_take_the_kick_that_is_like_every_kick(tmp_path, monkeypatch):
+    render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/ka.wav", "P1"),
+                                    ("DRUMS/01_KICKS/a/kb.wav", "P1")])
+    samples, _ = kits.render_samples(render, library.samples(db))
+    sources = song_kits.sources(tmp_path / "master")
+    monkeypatch.setattr(song_kits, "PER_HIT", 1)
+    a = [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/ka.wav", 0.85)]       # k1 is close to every kick hit
+    b = [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/kb.wav", 0.85)]
+    hub = song_kits.hub_penalty([a, a, b, b], ["kick"] * 4, sources, samples)
+    assert hub == {"DRUMS/01_KICKS/a/k1.wav": 0.9, "DRUMS/01_KICKS/a/ka.wav": 0.425,
+                   "DRUMS/01_KICKS/a/kb.wav": 0.425}
+    assert song_kits.scores([a, a], ["kick"] * 2, sources, samples) == {"DRUMS/01_KICKS/a/k1.wav": 1.8}
+    assert song_kits.scores([a, a], ["kick"] * 2, sources, samples, hub=hub) == {"DRUMS/01_KICKS/a/ka.wav": 0.85}
+    # a sound the main vote ranked, even below zero, still comes before one only the fill step found
+    picks = song_kits.pick("A", samples, {"DRUMS/01_KICKS/a/kb.wav": -0.2}, 1, {"DRUMS/01_KICKS/a/ka.wav": 0.5})
+    assert [Path(p.sample.rel).name for p in picks if p.role == "KICK"] == ["kb.wav", "ka.wav"]
+
+
+def test_cli_builds_several_kits_together_from_a_kits_file(tmp_path, monkeypatch, capsys):
+    names = ("k1", "ka", "kb")
+    render, db = _render(tmp_path, [(f"DRUMS/01_KICKS/a/{k}.wav", "P1") for k in names])
+    for k in names:
+        _sound(render / f"DRUMS/01_KICKS/a/{k}.wav", KICK, 0.4)
+    make_wav(tmp_path / "songs" / "one.wav"), make_wav(tmp_path / "songs" / "two.wav")
+    monkeypatch.setattr(song_kits, "stems_for", lambda song, cache, model, runner: {
+        "drums": _sound(cache / song.stem / "stems" / "drums.wav", KICK, 0.6)})
+    monkeypatch.setattr(song_kits, "essentia_onsets", lambda wav: [0.0])
+    monkeypatch.setattr(song_kits, "check_fourier", lambda cfg: None)
+    monkeypatch.setattr(song_kits, "fourier_search", lambda cfg: lambda hits, top: [
+        [("/lib/P1/x/k1.wav", 0.9), ("/lib/P1/x/" + ("ka" if "/one/" in str(h) else "kb") + ".wav", 0.85)]
+        for h in hits])
+    spec = tmp_path / "kits.toml"
+    spec.write_text(f'A = ["{tmp_path / "songs" / "one.wav"}"]\nB = ["{tmp_path / "songs" / "two.wav"}"]\n')
+    out = tmp_path / "kits"
+    args = ["--work-dir", str(tmp_path / "work"), "export", "song-kits", "--kits", str(spec), "--render",
+            str(render), "--db", str(db), "--out", str(out), "--choices", "1"]
+    assert cli.main([*args, "--dry-run"]) == 0 and "(2 kits)" in capsys.readouterr().out
+    assert cli.main(args) == 0
+    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*.wav"))
+    assert "ARTISTS/A/01 KICK ka.wav" in files and "ARTISTS/B/01 KICK kb.wav" in files   # not k1 twice
+    assert (out / "kits.csv").read_text().count("\nA,") == 16
+    for bad, why in (([str(tmp_path / "songs"), "--name", "C"], "not both"), ([], None)):
+        cmd = [*args[:4], *bad, *args[4:]] if bad else [x for x in args if x not in ("--kits", str(spec))]
+        assert cli.main([*cmd[:-4], "--out", str(tmp_path / "z"), "--choices", "1"]) == 2
+        assert (why or "--name, or --kits") in capsys.readouterr().err
+    spec.write_text('A = "one.wav"\n')
+    assert cli.main([*args[:-4], "--out", str(tmp_path / "z"), "--choices", "1"]) == 2
+    assert "not: A" in capsys.readouterr().err
+
+
 def _cli_setup(tmp_path, monkeypatch, found):
     render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1")])
     make_wav(tmp_path / "songs" / "one.wav")
