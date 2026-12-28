@@ -28,15 +28,16 @@ with that saved listing, so open this screen before you make a plan.
 - The thin strip under it is the whole drive: each folder's share, then free space as an
   empty band. Hover a folder's band for its name and size.
 - Below, each folder gets a bar as long as its bytes compared with the largest folder. Each
-  cell in a bar is one sample, as wide as its bytes, colored by its category (`01_KICKS` is
-  a kick). Hover a cell for its path and size.
-- A cell with a light outline is a sample a project uses (`keep-used` in the plan). A hatched
+  cell in a bar is one sample, as wide as its bytes. A bar takes the color of its folder's
+  category (`01_KICKS` is kicks); a folder that isn't a category, such as `recorded`, is grey.
+  Hover a cell for its path and size.
+- A cell with an outline is a sample a project uses (`keep-used` in the plan). A hatched
   cell is one the plan deletes (`delete`).
 
 The marks come from the last plan made on the Plan screen since the app opened. That screen
-plans uploads only, so in the desktop window the map shows no marks yet. A plan made on the
-command line with `--prune` and `--used` has them, as in the picture
-([how `plan` decides](../cli/commands.md#how-plan-decides)).
+plans uploads only, so in the desktop window the map shows no marks yet. The app can't open a
+plan made on the command line; the picture's marks come from the recorded plan a plain
+browser shows.
 
 ## Notes
 
