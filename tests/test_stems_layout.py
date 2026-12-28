@@ -1,5 +1,6 @@
 """`export stems-layout`: STEMS/ by kind of sound, no BPM folders."""
 import shutil
+from collections import Counter
 
 import pytest
 
@@ -15,10 +16,20 @@ def _loop(stem, cat="PHRASES", family="lead-120-135bpm-swelling", n=1):
     return sl.Loop(f"{track}/loops/{stem}/{name}.wav", cat, family, f"LOOPS/09_PHRASES/{family}/{name}.wav")
 
 
-def _search(sims):
-    """A fake CLAP search: sims maps kind -> {library-relative src: sim}."""
+def _search(sims, crowd=()):
+    """A fake CLAP search: sims maps kind -> {library-relative src: sim}. Every loop in
+    `crowd` scores 0.30 on every kind, so the loops under test stand out (or don't) from it."""
     texts = {**{t: k for k, t in sl.DRUM_PROMPTS.items()}, **{t: k for k, t in sl.OTHER_PROMPTS.items()}}
-    return lambda text, top: [(f"{LIB}/{src}", s) for src, s in sims.get(texts[text], {}).items()]
+
+    def search(text, top):
+        kind = texts[text]
+        got = {**{lp.src: 0.30 + 0.01 * (i % 3) for i, lp in enumerate(crowd)}, **sims.get(kind, {})}
+        return [(f"{LIB}/{src}", s) for src, s in got.items()]
+    return search
+
+
+def _crowd(stem, n=12):
+    return [_loop(stem, family="crowd", n=100 + i) for i in range(n)]
 
 
 def test_the_stem_decides_first_and_fouriers_category_never_does():
@@ -26,14 +37,15 @@ def test_the_stem_decides_first_and_fouriers_category_never_does():
     loops = [_loop("bass", cat="BASS"), _loop("vocals", cat="VOX"), _loop("guitar"),
              _loop("piano", cat="CYMBALS", family="crash-noisy-long-tail"),
              _loop("other", cat="CYMBALS", n=2), _loop("drums", cat="CYMBALS", n=3)]
+    crowd = _crowd("other") + _crowd("drums")
     sims = {"strings": {loops[4].src: 0.6}, "breaks": {loops[5].src: 0.6}}
-    got, _ = sl.kinds(loops, sl.Path(LIB), _search(sims))
+    got, _ = sl.kinds(loops + crowd, sl.Path(LIB), _search(sims, crowd))
     assert [got[lp.src] for lp in loops] == ["bass", "vocals", "guitar", "keys", "strings", "breaks"]
 
 
 def test_real_fx_still_win_their_folder():
-    lp = _loop("other", cat="FX")
-    got, _ = sl.kinds([lp], sl.Path(LIB), _search({"fx": {lp.src: 0.6}, "synths": {lp.src: 0.4}}))
+    lp, crowd = _loop("other", cat="FX"), _crowd("other")
+    got, _ = sl.kinds([lp] + crowd, sl.Path(LIB), _search({"fx": {lp.src: 0.6}, "synths": {lp.src: 0.33}}, crowd))
     assert got[lp.src] == "fx"
 
 
@@ -43,38 +55,47 @@ def test_clap_paths_that_never_match_the_library_are_an_error_not_a_silent_other
         sl.kinds([lp], sl.Path("/elsewhere"), _search({"keys": {lp.src: 0.9}}))
 
 
-def test_clap_sorts_other_and_drums_only_when_one_kind_clearly_wins():
-    sax, unsure, quiet, tops = _loop("other", n=1), _loop("other", n=2), _loop("other", n=3), _loop("drums", "DRUMLOOPS", n=4)
-    sims = {"horns": {sax.src: 0.60, unsure.src: 0.50}, "keys": {sax.src: 0.40, unsure.src: 0.495},
-            "synths": {quiet.src: sl.MIN_SIM - 0.01}, "tops": {tops.src: 0.5}, "breaks": {tops.src: 0.3}}
-    got, unscored = sl.kinds([sax, unsure, quiet, tops], sl.Path(LIB), _search(sims))
+def test_clap_sorts_by_how_far_a_loop_stands_out_and_only_when_one_kind_clearly_wins():
+    sax, organ, unsure, plain = (_loop("other", n=i) for i in range(1, 5))
+    tops = _loop("drums", "DRUMLOOPS", n=5)
+    crowd = _crowd("other") + _crowd("drums")
+    # unsure stands out as much for horns as for keys; tops scores lower than breaks in raw
+    # likeness, but stands out far more from the drum crowd
+    sims = {"horns": {sax.src: 0.60, organ.src: 0.31, unsure.src: 0.50},
+            "keys": {sax.src: 0.31, organ.src: 0.60, unsure.src: 0.50},
+            "synths": {plain.src: 0.31}, "tops": {tops.src: 0.45}, "breaks": {tops.src: 0.31}}
+    loops = [sax, organ, unsure, plain, tops]
+    got, unscored = sl.kinds(loops + crowd, sl.Path(LIB), _search(sims, crowd))
     assert unscored == 0
-    assert [got[lp.src] for lp in (sax, unsure, quiet, tops)] == ["horns", "other", "other", "tops"]
+    assert [got[lp.src] for lp in loops] == ["horns", "keys", "other", "other", "tops"]
 
 
 def test_drum_loops_default_to_breaks():
     lp = _loop("drums", "DRUMLOOPS")
-    other = _loop("other", n=2)
-    got, unscored = sl.kinds([lp, other], sl.Path(LIB), _search({"keys": {other.src: 0.5}}))
+    crowd = _crowd("other")
+    got, unscored = sl.kinds([lp] + crowd, sl.Path(LIB), _search({}, crowd))
     assert got[lp.src] == "breaks" and unscored == 1
 
 
-@pytest.mark.parametrize("family,want", [("lead-120-135bpm-swelling", "swelling"), ("075-080bpm", ""),
-                                         ("bass-140-180bpm-rolling-sub-bassline", "rolling-sub-bassline"),
-                                         ("124bpm-tops-clean", "clean")])
-def test_character_drops_role_and_bpm(family, want):
-    assert sl.character(family) == want
-
-
-def test_no_bpm_folders_and_big_folders_split_by_character():
+def test_no_bpm_folders_and_big_folders_split_a_to_z_with_no_more_than_a_folder_holds():
     small = [_loop("bass", family="bass-120-130bpm-swelling", n=i) for i in range(3)]
-    big = [_loop("other", family=f, n=i) for i, f in
-           enumerate(["lead-120-135bpm-swelling"] * (sl.SPLIT_OVER - 2) + ["lead-090-120bpm-dark"] * 3)]
+    big = [_loop("other", family="lead-120-135bpm-crash-tonal", n=i) for i in range(sl.FOLDER_MAX + 10)]
     kind = {**{lp.src: "bass" for lp in small}, **{lp.src: "synths" for lp in big}}
     placed = sl.place(small + big, kind)
-    folders = {p.rel.rsplit("/", 1)[0] for p in placed}
-    assert folders == {"STEMS/BASS", "STEMS/SYNTHS/swelling", "STEMS/SYNTHS/mixed"}   # dark: under MIN_GROUP
-    assert not any("bpm" in f for f in folders)
+    folders = Counter(p.rel.rsplit("/", 1)[0] for p in placed)
+    assert folders == {"STEMS/BASS": 3, "STEMS/SYNTHS/01_Art-Art": 30, "STEMS/SYNTHS/02_Art-Art": 30}
+    assert not any("bpm" in f or "crash" in f for f in folders)     # Fourier's folder words aren't used
+
+
+def test_vocals_split_a_to_z_too(tmp_path):
+    files = [make_wav(tmp_path / f"stems/G/T{i:03d} - S [90 Dm]/loops/vocals/T{i:03d} - S vocals 90 Dm 4bar 01.wav")
+             for i in range(sl.FOLDER_MAX + 1)]
+    rels = sl.vocal_rels(files)
+    assert {r.rsplit("/", 1)[0] for r in rels} == {"STEMS/VOCALS/01_T00-T02", "STEMS/VOCALS/02_T02-T05"}
+    # Fourier's own vocal loops split with them, so VOCALS holds no loose files beside its parts
+    fourier = _loop("vocals", cat="VOX")
+    placed = sl.place([fourier], {fourier.src: "vocals"}, {"vocals": sl.vocal_names(files)})
+    assert placed[0].rel.count("/") == 3
 
 
 def test_write_copies_from_the_render_and_never_into_a_used_folder(tmp_path):
@@ -138,5 +159,15 @@ def test_vocal_names_keep_their_tags_and_land_in_vocals(tmp_path):
                    "A very long artist name - A very long song title vocals 120 Am 4bar 07.wav")
     done = sl.write_vocals([src], tmp_path / "stems", tmp_path / "out", convert=shutil.copy)
     rel = done[0][0]
-    assert rel.startswith("STEMS/VOCALS/") and rel.endswith("4bar_07.wav") and " " not in rel
+    assert rel.startswith("STEMS/VOCALS/") and rel.endswith("~vocals_120_Am_4bar_07.wav") and " " not in rel
     assert len(rel.rsplit("/", 1)[1]) <= sl.NAME_MAX + 4
+
+
+def test_vocal_names_of_tracks_that_start_the_same_never_clash(tmp_path):
+    # Marcus Fjellström's "Library Music - 07 ..." and "- 13 ...": same start, same tags
+    files = [make_wav(tmp_path / f"stems/G/Marcus Fjellström - Library Music - {n} [90 Dm]/loops/vocals/"
+                      f"Marcus Fjellström - Library Music - {n} vocals 90 Dm 4bar 01.wav") for n in ("07 LM-107", "13 LM-113")]
+    rels = sl.vocal_rels(files)
+    assert len({r.lower() for r in rels}) == 2 and all(r.endswith("~vocals_90_Dm_4bar_01.wav") for r in rels)
+    assert all(len(r.rsplit("/", 1)[1]) <= sl.NAME_MAX + 4 for r in rels)
+    sl.check_paths([], files)

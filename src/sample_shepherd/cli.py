@@ -524,8 +524,8 @@ def cmd_export_stems_layout(cfg, a) -> int:
         raise UserError(str(e)) from None
     if unscored:
         _out(f"{unscored} drum or other loops got no CLAP score and went to BREAKS or OTHER")
-    placed = stems_layout.place(loops, kind_of)
     vocals = stems_layout.vocal_loops(stems_dir, a.vocals, skip={lp.src for lp in loops})
+    placed = stems_layout.place(loops, kind_of, {"vocals": stems_layout.vocal_names(vocals)})
     try:
         stems_layout.check_paths(placed, vocals)
     except ValueError as e:
@@ -541,7 +541,8 @@ def cmd_export_stems_layout(cfg, a) -> int:
         return 0
     try:
         size = stems_layout.write(placed, render, out)
-        stems_layout.write_vocals(vocals, stems_dir, out)
+        stems_layout.write_vocals(vocals, stems_dir, out,
+                                  others=[Path(p.rel).name for p in placed if p.kind == "vocals"])
     except (ValueError, RuntimeError) as e:
         raise UserError(str(e)) from None
     _out(f"copied {len(placed)} loops ({fmt_bytes(size)}) and {len(vocals)} vocal loops to {out / stems_layout.TOP}; "

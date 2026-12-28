@@ -1,17 +1,17 @@
 # Graph Report - sample-shepherd  (2026-12-27)
 
 ## Corpus Check
-- 191 files · ~131,059 words
+- 191 files · ~133,181 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 44 file(s) not represented in the graph (top: .patch 19, .jsonl 10, (none) 6)
 
 ## Summary
-- 1976 nodes · 4126 edges · 114 communities (89 shown, 25 thin omitted)
+- 2006 nodes · 4198 edges · 116 communities (91 shown, 25 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 223 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4f2bb2c5`
+- Built from commit: `2740beac`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,7 +21,7 @@
 - Working notes: Digitakt II library build
 - build_parser
 - pytest
-- projects.py
+- csv
 - check.py
 - BUDGETS
 - site/package.json
@@ -44,15 +44,15 @@
 - cli_reference.py
 - Evaluating category sorting
 - content.js
-- Phase 2b plan: keep more files, three folder levels
+- main
 - digitakt_2_50.yaml
 - digitakt_2_50_3.yaml
 - digitakt_2_50_4.yaml
 - generic_folder_3.yaml
 - generic_folder_4.yaml
 - DeviceError
-- pathlib
-- UserError
+- json
+- organize/tags.py
 - test_song_kits.py
 - main.rs
 - test_ingest_identify.py
@@ -66,17 +66,17 @@
 - test_ingest.py
 - util.py
 - export/+page.svelte
-- re
+- stems_layout.py
 - test_projects.py
 - app/package.json
 - library/+page.svelte
-- util.py
+- library.py
 - plan/+page.svelte
 - split.py
-- DeviceInfo
+- baselines.py
 - tauri.conf.json
 - sidecar.ts
-- listing.py
+- write_csv
 - sample-shepherd: handoff to the project coordinator
 - @playwright/test
 - setup/+page.svelte
@@ -85,7 +85,7 @@
 - Storage
 - sync/+page.svelte
 - compilerOptions
-- pathlib
+- re
 - device/+page.svelte
 - kits.py
 - digitakt_2_50_5.yaml
@@ -97,8 +97,9 @@
 - library.ts
 - style.spec.ts
 - song_kits.py
+- elektroid-cli
 - site/src/routes/+layout.svelte
-- StopRequested
+- time
 - ssr
 - sample-shepherd-app
 - cmd_export_song_kits
@@ -111,25 +112,27 @@
 - report.py
 - cli.py
 - sample-shepherd
+- test_app_event_types.py
+- fill_scores
 - Find a sample in the Library
 - Plan a sync with the Plan screen
+- Config
 - Check a render with Export check
 - Sort the library with Organize
 - site/src/routes/+page.svelte
 - allowBuilds
-- dataclasses
 - Patch 0009 section folders (CATEGORY_SECTIONS)
 
 ## God Nodes (most connected - your core abstractions)
-1. `make_wav()` - 76 edges
+1. `make_wav()` - 77 edges
 2. `build_parser()` - 40 edges
 3. `make_plan()` - 35 edges
 4. `_out()` - 33 edges
-5. `DeviceError` - 30 edges
-6. `run_sync()` - 30 edges
-7. `ElektronDevice` - 29 edges
+5. `run_sync()` - 30 edges
+6. `ElektronDevice` - 29 edges
+7. `DeviceError` - 28 edges
 8. `Working notes: Digitakt II library build` - 28 edges
-9. `cmd_export_song_kits()` - 26 edges
+9. `cmd_export_song_kits()` - 27 edges
 10. `UserError` - 24 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -137,12 +140,12 @@
   docs/cli/configuration.md → src/sample_shepherd/util.py
 - `Sync safety: per-device lock, --yes gate on rm/rmdir` --conceptually_related_to--> `device_lock()`  [INFERRED]
   docs/research-fourier-elektroid.md → src/sample_shepherd/util.py
-- `Device interface (sample_shepherd.sync.device.Device)` --references--> `Device`  [EXTRACTED]
-  docs/adding-a-device.md → src/sample_shepherd/sync/device.py
-- `Adding a device family` --references--> `get_backend()`  [EXTRACTED]
-  docs/adding-a-device.md → src/sample_shepherd/sync/device.py
 - `Safety invariants in the code` --references--> `device_lock()`  [EXTRACTED]
   CLAUDE.md → src/sample_shepherd/util.py
+- `Device interface (sample_shepherd.sync.device.Device)` --references--> `Device`  [EXTRACTED]
+  docs/adding-a-device.md → src/sample_shepherd/sync/device.py
+- `Back up every project first; never test by restoring` --semantically_similar_to--> `Safety first rules`  [INFERRED] [semantically similar]
+  docs/device-session-1-checklist.md → README.md
 
 ## Import Cycles
 - 1-file cycle: `app/src-tauri/src/main.rs -> app/src-tauri/src/main.rs`
@@ -156,35 +159,35 @@
 - **Fourier local patch series 0001-0009** — docs_history_phase1_report_sd_vendor_prefix_patch, docs_history_phase2b_plan_patch_0004_adaptive_folders, docs_history_phase2b_report_patch_0005_tempo_groups, docs_history_phase2b_report_patch_0006_foley_materials, docs_history_phase2c_plan_patch_0007_tonal_names, docs_history_phase2c_plan_patch_0008_finer_groups, docs_history_working_notes_digitakt_2_50_4_profile [INFERRED 0.85]
 - **Sync safety guards (dry-run, --yes, project-use protection, device lock)** — claude_safety_invariants, readme_safety_first, docs_cli_commands_how_plan_decides, src_sample_shepherd_util_device_lock, docs_adding_a_device_empty_sample_list_rule [INFERRED 0.85]
 
-## Communities (114 total, 25 thin omitted)
+## Communities (116 total, 25 thin omitted)
 
 ### Community 0 - "drive_match.py"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (16): main(), DriveFile, load_drive(), load_sources(), Match, Matcher, _md5(), new_paths() (+8 more)
 
 ### Community 1 - "plan.py"
-Cohesion: 0.13
-Nodes (15): export_files(), join(), load_plan(), load_replace(), _old_name(), ordered(), PlanError, PlanRow (+7 more)
+Cohesion: 0.11
+Nodes (18): export_files(), Guard, join(), load_plan(), load_replace(), norm(), _old_name(), ordered() (+10 more)
 
 ### Community 2 - "Working notes: Digitakt II library build"
-Cohesion: 0.08
-Nodes (28): Phase 0 report: setup and inspection, CLAP model (laion/clap-htsat-unfused), Device path locks set at publish v1 / render --release, Fourier Samples (pinned 131ee62), Phase 1 test subset (480 files, 4 packs), Source library: Samples/sample packs (44,396 audio files), Samples/Sounds folder (undecided source), Phase 1 report: test run on 4 packs (+20 more)
+Cohesion: 0.05
+Nodes (52): Phase 0 report: setup and inspection, CLAP model (laion/clap-htsat-unfused), Device path locks set at publish v1 / render --release, Fourier Samples (pinned 131ee62), Phase 1 test subset (480 files, 4 packs), Source library: Samples/sample packs (44,396 audio files), Samples/Sounds folder (undecided source), Phase 1 report: test run on 4 packs (+44 more)
 
 ### Community 3 - "build_parser"
-Cohesion: 0.15
-Nodes (22): build_parser(), cmd_config_show(), cmd_device_info(), cmd_device_listing(), progress(), cmd_device_ls(), cmd_device_rmdir_empty(), cmd_eval_import() (+14 more)
+Cohesion: 0.12
+Nodes (29): build_parser(), cmd_config_init(), cmd_config_show(), cmd_device_info(), cmd_device_ls(), cmd_device_rmdir_empty(), cmd_eval_import(), cmd_export_kits() (+21 more)
 
 ### Community 4 - "pytest"
-Cohesion: 0.16
-Nodes (6): test_bad_setting_inside_a_section_is_an_error(), test_fmt_bytes_uses_binary_units_like_elektroid(), test_unknown_setting_is_an_error(), test_evaluate_rejects_mismatched_lengths(), test_metrics_by_hand(), test_not_a_zip()
+Cohesion: 0.20
+Nodes (6): test_an_elektroid_cli_left_running_keeps_the_device_lock(), test_bad_setting_inside_a_section_is_an_error(), test_device_lock_is_exclusive(), test_fmt_bytes_uses_binary_units_like_elektroid(), test_parse_human_size(), test_unknown_setting_is_an_error()
 
-### Community 5 - "projects.py"
-Cohesion: 0.19
-Nodes (11): completeness(), device_path(), _get(), hash_hex(), load_used(), read_manifest(), sha256(), slot_folder() (+3 more)
+### Community 5 - "csv"
+Cohesion: 0.14
+Nodes (10): bundled_labels(), Label, labels_from_ratings(), load_labels(), merge(), path_key(), relative_to_root(), write_labels() (+2 more)
 
 ### Community 6 - "check.py"
-Cohesion: 0.25
-Nodes (9): cmd_export_check(), cmd_export_profiles(), cmd_export_render(), bundled_dir(), find(), list_profiles(), resolve(), search_dirs() (+1 more)
+Cohesion: 0.19
+Nodes (11): cmd_export_profiles(), cmd_export_render(), cmd_organize_build(), _use_stems_build(), bundled_dir(), find(), list_profiles(), Profile (+3 more)
 
 ### Community 7 - "BUDGETS"
 Cohesion: 0.06
@@ -196,27 +199,27 @@ Nodes (25): devDependencies, @fontsource-variable/instrument-sans@^5.2.0, svelte
 
 ### Community 9 - "test_eval.py"
 Cohesion: 0.12
-Nodes (15): manifest(), run(), _run(), test_baselines(), test_cli_eval_predictions_json_and_dry_run(), test_cli_import_ratings(), test_cli_sample_refuses_overwrite(), test_csv_predictions_and_abstain() (+7 more)
+Nodes (15): manifest(), test_baselines(), test_cli_eval_predictions_json_and_dry_run(), test_cli_import_ratings(), test_cli_sample_refuses_overwrite(), test_csv_predictions_and_abstain(), test_evaluate_rejects_mismatched_lengths(), test_load_labels_checks() (+7 more)
 
 ### Community 10 - "test_ingest_split.py"
-Cohesion: 0.12
-Nodes (14): detected(), run_ok(), run(), test_detection_fills_in_missing_tags(), test_disagreeing_tempo_keeps_tag_and_starts_grid_on_a_tick_that_fits_it(), test_estimate_uses_the_local_device_speed(), test_local_device_prefers_a_gpu(), test_local_split_runs_demucs_on_the_local_device_and_moves_stems_in() (+6 more)
+Cohesion: 0.15
+Nodes (10): detected(), test_detection_fills_in_missing_tags(), test_disagreeing_tempo_keeps_tag_and_starts_grid_on_a_tick_that_fits_it(), test_estimate_uses_the_local_device_speed(), test_local_device_prefers_a_gpu(), test_no_tempo_without_tags_or_beats(), test_split_reports_demucs_failures(), test_tags_win_over_detection_but_beats_set_the_grid() (+2 more)
 
 ### Community 11 - "test_cli_fake_device.py"
-Cohesion: 0.09
-Nodes (14): read_csv(), calls(), run(), _run(), test_a_path_another_sample_took_gets_that_sample_and_the_old_file_moves_on(), test_export_check_cli(), test_full_flow(), test_interrupted_backup_is_redone() (+6 more)
+Cohesion: 0.10
+Nodes (14): read_csv(), calls(), test_a_path_another_sample_took_gets_that_sample_and_the_old_file_moves_on(), test_export_check_cli(), test_full_flow(), test_interrupted_backup_is_redone(), test_listing_backup_and_used_only_read_the_device(), test_plan_expands_home_in_export_and_used() (+6 more)
 
 ### Community 12 - "config.py"
-Cohesion: 0.07
-Nodes (18): data_args(), main(), _check_keys(), Config, example_config(), find_config_file(), _hint(), Ingest (+10 more)
+Cohesion: 0.18
+Nodes (10): _check_keys(), example_config(), find_config_file(), _hint(), Ingest, _ingest(), load(), _path() (+2 more)
 
 ### Community 13 - "elektron.py"
 Cohesion: 0.13
-Nodes (15): DeviceError, parse_info(), parse_project_ls(), parse_sample_ls(), _subprocess_runner(), parse_human_size(), test_parse_human_size(), test_a_folder_listing_line_that_does_not_parse_stops_the_empty_folder_removal() (+7 more)
+Nodes (15): DeviceInfo, ProjectSlot, parse_info(), parse_ld(), parse_project_ls(), parse_sample_ls(), parse_human_size(), test_a_folder_listing_line_that_does_not_parse_stops_the_empty_folder_removal() (+7 more)
 
 ### Community 14 - "test_stems_layout.py"
-Cohesion: 0.18
-Nodes (14): _loop(), _search(), test_character_drops_role_and_bpm(), test_clap_paths_that_never_match_the_library_are_an_error_not_a_silent_other(), test_clap_sorts_other_and_drums_only_when_one_kind_clearly_wins(), test_drum_loops_default_to_breaks(), test_loops_skips_slice_copies_and_reports_missing(), test_no_bpm_folders_and_big_folders_split_by_character() (+6 more)
+Cohesion: 0.17
+Nodes (16): _crowd(), _loop(), _search(), test_clap_paths_that_never_match_the_library_are_an_error_not_a_silent_other(), test_clap_sorts_by_how_far_a_loop_stands_out_and_only_when_one_kind_clearly_wins(), test_drum_loops_default_to_breaks(), test_loops_skips_slice_copies_and_reports_missing(), test_no_bpm_folders_and_big_folders_split_a_to_z_with_no_more_than_a_folder_holds() (+8 more)
 
 ### Community 15 - "Device session 1 checklist"
 Cohesion: 0.20
@@ -224,7 +227,7 @@ Nodes (7): Elektron Digitakt II, How plan decides (upload, delete candidates, ke
 
 ### Community 16 - "Device"
 Cohesion: 0.08
-Nodes (5): Device interface (sample_shepherd.sync.device.Device), Device, Entry, remove_if_empty(), test_only_no_such_file_means_the_folder_is_not_there()
+Nodes (7): Adding a device family, Device interface (sample_shepherd.sync.device.Device), Device, Entry, get_backend(), remove_if_empty(), test_only_no_such_file_means_the_folder_is_not_there()
 
 ### Community 17 - "Desktop app plan"
 Cohesion: 0.14
@@ -235,16 +238,12 @@ Cohesion: 0.14
 Nodes (16): Before a release, Build and check, Publish, Releasing to PyPI, Roadmap, Desktop app (desktop-app-plan.md), Landing page (site/, not deployed), TUI or web page for reviewing plans (+8 more)
 
 ### Community 19 - "test_json_events.py"
-Cohesion: 0.05
-Nodes (15): _master(), run_json(), _run(), test_a_crash_still_ends_the_stream_with_an_error(), test_device_listing_stops_between_folders_when_asked(), test_export_check_streams_every_issue(), test_ingest_dry_run_sends_a_row_per_file(), test_library_index_reports_progress_for_each_file_it_reads() (+7 more)
-
-### Community 21 - "CLAUDE.md repo rules"
-Cohesion: 0.17
-Nodes (3): CLAUDE.md repo rules, Adding a device family, App testing plan
+Cohesion: 0.06
+Nodes (12): _master(), test_device_listing_stops_between_folders_when_asked(), test_export_check_streams_every_issue(), test_ingest_dry_run_sends_a_row_per_file(), test_library_index_reports_progress_for_each_file_it_reads(), test_library_ls_streams_each_indexed_sample(), test_organize_build_stops_fourier_like_ctrl_c_when_asked(), test_organize_diff_refuses_a_file_that_is_not_a_manifest() (+4 more)
 
 ### Community 22 - "make_wav"
-Cohesion: 0.16
-Nodes (16): make_wav(), rows(), snapshot(), test_a_stopped_index_keeps_what_it_read_and_the_next_run_finishes(), test_cli_library_index_dry_run_writes_nothing(), test_ctrl_c_keeps_what_was_read_and_a_stop_drops_files_that_are_gone(), test_index_fills_ratings_from_fourier_ratings_json(), test_index_reads_the_master_and_updates_incrementally() (+8 more)
+Cohesion: 0.13
+Nodes (20): make_wav(), run_ok(), run(), test_local_split_runs_demucs_on_the_local_device_and_moves_stems_in(), test_split_fails_without_moving_anything_when_a_stem_is_missing(), rows(), snapshot(), test_a_stopped_index_keeps_what_it_read_and_the_next_run_finishes() (+12 more)
 
 ### Community 23 - "sample-shepherd README"
 Cohesion: 0.25
@@ -266,9 +265,9 @@ Nodes (11): Packaging per OS and license collection, Evaluating category sorting
 Cohesion: 0.18
 Nodes (9): changelog, credits, devices, docs, faq, features, pitch, REPO (+1 more)
 
-### Community 28 - "Phase 2b plan: keep more files, three folder levels"
-Cohesion: 0.11
-Nodes (24): digitakt_2_50 device profile (files_per_folder 50), fourier review ratings (Keep/Drop/Misfiled), Phase 2 report: full build of sample packs, acapella as VOX word, device-session-1-checklist.md, Fourier verify gate (master.next held back on failure), libsndfile MP3 decoder SIGBUS on concurrent threads, config/overlay.yaml (MAX_PER_FAMILY, FOLDER_MAX, FOLDER_MIN_FILES) (+16 more)
+### Community 28 - "main"
+Cohesion: 0.09
+Nodes (11): main(), Events, run(), _run(), test_missing_elektroid_is_a_clear_error(), world(), run(), _run() (+3 more)
 
 ### Community 29 - "digitakt_2_50.yaml"
 Cohesion: 0.25
@@ -292,19 +291,19 @@ Nodes (7): extends, status, value, id, name, paths, folder_depth
 
 ### Community 34 - "DeviceError"
 Cohesion: 0.09
-Nodes (12): DropOnce, FlakyDevice, MemoryDevice, RecordingDevice, RenamingDevice, SilentMoveDevice, test_a_failed_set_aside_stops_the_sync_so_a_rerun_finishes_the_swap(), test_a_move_to_another_folder_runs_and_the_first_move_is_checked_on_the_device() (+4 more)
+Nodes (13): DeviceError, DropOnce, FlakyDevice, MemoryDevice, RecordingDevice, RenamingDevice, SilentMoveDevice, test_a_failed_set_aside_stops_the_sync_so_a_rerun_finishes_the_swap() (+5 more)
 
-### Community 35 - "pathlib"
-Cohesion: 0.11
-Nodes (12): main(), ls(), main(), parse_size(), main(), tree(), ls_names(), main() (+4 more)
+### Community 35 - "json"
+Cohesion: 0.13
+Nodes (9): main(), walk_render(), why_reasons(), main(), main(), tree(), majority(), json_mode() (+1 more)
 
-### Community 36 - "UserError"
-Cohesion: 0.18
-Nodes (14): cmd_config_init(), cmd_ingest(), report(), cmd_plan(), cmd_plan_edit(), cmd_projects_used(), cmd_volca_upload(), _emit_plan_rows() (+6 more)
+### Community 36 - "organize/tags.py"
+Cohesion: 0.23
+Nodes (5): from_manifest(), Genres, load_genres(), packs(), _sound_words()
 
 ### Community 37 - "test_song_kits.py"
-Cohesion: 0.15
-Nodes (14): _cli_setup(), _fake_run(), _render(), test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_their_roles(), test_check_fourier_wants_search_json(), test_cli_checks_fourier_before_splitting_any_song(), test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(), stems_for() (+6 more)
+Cohesion: 0.14
+Nodes (15): _cli_setup(), _render(), _sound(), test_a_kick_hit_keeps_its_tail_but_not_the_drums_after_it(), test_a_sound_like_many_hits_beats_one_like_a_single_hit_and_stems_keep_to_their_roles(), test_cli_checks_fourier_before_splitting_any_song(), test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(), stems_for() (+7 more)
 
 ### Community 38 - "main.rs"
 Cohesion: 0.06
@@ -315,32 +314,32 @@ Cohesion: 0.09
 Nodes (22): artist_names(), best_acoustid_match(), _discogs_search(), fingerprint(), identify(), norm(), primary_artist(), release_matches() (+14 more)
 
 ### Community 40 - "test_tags.py"
-Cohesion: 0.11
+Cohesion: 0.13
 Nodes (9): _setup(), test_cli_dry_run_writes_nothing_and_a_run_copies_named_choices(), test_kits_take_one_shots_of_each_role_from_the_genres_packs_spread_over_packs(), test_out_inside_the_render_is_refused_and_untagged_index_is_explained(), make_master(), test_bad_genres_files_are_errors(), test_genres_need_a_master(), test_index_tags_a_master_and_ls_filters_by_tag() (+1 more)
 
 ### Community 42 - "run_sync"
-Cohesion: 0.14
-Nodes (8): Guard, norm(), _renames(), _set_aside(), _done(), run_sync(), SyncStopped, AppendLog
+Cohesion: 0.12
+Nodes (4): _done(), run_sync(), SyncStopped, AppendLog
 
 ### Community 47 - "test_ingest.py"
 Cohesion: 0.10
 Nodes (19): cli(), _run(), FakeTools, noop_report(), source(), stem(), test_a_crash_after_filing_but_before_saving_is_not_filed_twice(), test_a_crash_keeps_finished_stages_and_a_rerun_resumes() (+11 more)
 
 ### Community 48 - "util.py"
-Cohesion: 0.14
-Nodes (11): check_render(), default_name_limit(), Issue, Profile, wav_info(), WavInfo, test_a_home_relative_render_folder_is_checked(), test_a_missing_render_folder_is_an_error() (+3 more)
+Cohesion: 0.12
+Nodes (11): cmd_export_check(), check_render(), default_name_limit(), Issue, wav_info(), WavInfo, test_a_home_relative_render_folder_is_checked(), test_a_missing_render_folder_is_an_error() (+3 more)
 
 ### Community 49 - "export/+page.svelte"
 Cohesion: 0.17
 Nodes (10): IssueRow, CheckSummary, parseCheck(), $lib/fixtures/export-check.jsonl?raw, check(), checking, { issues, summary }, profile (+2 more)
 
-### Community 50 - "re"
-Cohesion: 0.06
-Nodes (29): cmd_export_stems_layout(), _rx(), _middle_cut(), best(), character(), check_paths(), ffmpeg_convert(), fourier_text_search() (+21 more)
+### Community 50 - "stems_layout.py"
+Cohesion: 0.09
+Nodes (20): cmd_export_stems_layout(), best(), check_paths(), ffmpeg_convert(), fourier_text_search(), _index(), kinds(), Loop (+12 more)
 
 ### Community 51 - "test_projects.py"
-Cohesion: 0.12
-Nodes (10): add_slot(), fake_device(), make_project(), no_retry_sleep(), private_lock_dir(), test_entry_without_file_name(), test_missing_samples_list_with_samples_in_the_zip_is_an_error(), test_project_without_samples_uses_none() (+2 more)
+Cohesion: 0.13
+Nodes (11): add_slot(), fake_device(), make_project(), no_retry_sleep(), private_lock_dir(), test_entry_without_file_name(), test_missing_samples_list_with_samples_in_the_zip_is_an_error(), test_not_a_zip() (+3 more)
 
 ### Community 52 - "app/package.json"
 Cohesion: 0.10
@@ -350,9 +349,9 @@ Nodes (28): devDependencies, @fontsource-variable/instrument-sans@^5.2.0, @playw
 Cohesion: 0.08
 Nodes (28): inDesktopApp(), readAudio(), categoryOptions, { data }, filters, folders, indexError, indexing (+20 more)
 
-### Community 54 - "util.py"
-Cohesion: 0.16
-Nodes (11): Changes, _check_paths(), _check_root(), _connect_ro(), _eta(), index(), load_ratings(), root() (+3 more)
+### Community 54 - "library.py"
+Cohesion: 0.07
+Nodes (24): Changes, _check_paths(), _check_root(), _connect_ro(), _eta(), index(), load_ratings(), root() (+16 more)
 
 ### Community 55 - "plan/+page.svelte"
 Cohesion: 0.09
@@ -362,6 +361,10 @@ Nodes (22): PlanRow, $lib/fixtures/plan.jsonl?raw, Action, Band, FLOWS, flows(),
 Cohesion: 0.14
 Nodes (8): separate(), demucs_command(), local_device(), _run(), split(), _split_local(), _split_modal(), to_wav()
 
+### Community 57 - "baselines.py"
+Cohesion: 0.30
+Nodes (8): folder(), _folder_category(), name(), named(), _parts(), rules(), _rx(), words()
+
 ### Community 58 - "tauri.conf.json"
 Cohesion: 0.11
 Nodes (18): app, security, windows, withGlobalTauri, build, beforeBuildCommand, beforeDevCommand, devUrl (+10 more)
@@ -370,9 +373,9 @@ Nodes (18): app, security, windows, withGlobalTauri, build, beforeBuildCommand, 
 Cohesion: 0.10
 Nodes (17): CliEvent, choose(), error, { value = $bindable(), what, extensions }, canPick(), Channel, CliRun, OpenOptions (+9 more)
 
-### Community 60 - "listing.py"
-Cohesion: 0.40
-Nodes (3): collect(), load(), write()
+### Community 60 - "write_csv"
+Cohesion: 0.18
+Nodes (7): cmd_device_listing(), cmd_projects_used(), watch_for_stop(), collect(), load(), write(), write_csv()
 
 ### Community 61 - "sample-shepherd: handoff to the project coordinator"
 Cohesion: 0.22
@@ -383,8 +386,8 @@ Cohesion: 0.29
 Nodes (6): ToolRow, { data }, events, finished, missing, tools
 
 ### Community 64 - "volca.py"
-Cohesion: 0.12
-Nodes (20): collect_files(), find_volca(), parse_slot_ls(), Plan, plan_uploads(), Slot, Upload, volca_bytes() (+12 more)
+Cohesion: 0.13
+Nodes (18): _subprocess_runner(), collect_files(), find_volca(), parse_slot_ls(), Plan, plan_uploads(), Slot, Upload (+10 more)
 
 ### Community 65 - "style/+page.svelte"
 Cohesion: 0.21
@@ -402,17 +405,17 @@ Nodes (19): ErrorEvent, Event, IngestRow, ProgressEvent, StartEvent, parseSync()
 Cohesion: 0.22
 Nodes (8): compilerOptions, allowJs, checkJs, forceConsistentCasingInFileNames, skipLibCheck, strict, extends, include
 
-### Community 69 - "pathlib"
-Cohesion: 0.20
-Nodes (7): main(), walk_render(), why_reasons(), category_of(), main(), named(), why_out_ids()
+### Community 69 - "re"
+Cohesion: 0.14
+Nodes (8): category_of(), main(), named(), why_out_ids(), test_readme_repo_links_point_to_existing_files(), test_site_repo_links_point_to_existing_files(), test_skill_commands_parse(), test_skill_has_frontmatter()
 
 ### Community 70 - "device/+page.svelte"
 Cohesion: 0.09
 Nodes (21): Cell, driveMap(), FolderBar, folderCategory(), ListingSummary, Mark, marksFrom(), parseListing() (+13 more)
 
 ### Community 71 - "kits.py"
-Cohesion: 0.18
-Nodes (9): genres_of(), _order(), Pick, pick(), render_samples(), Sample, write(), pick() (+1 more)
+Cohesion: 0.14
+Nodes (11): genres_of(), _middle_cut(), _order(), Pick, pick(), render_samples(), Sample, write() (+3 more)
 
 ### Community 72 - "digitakt_2_50_5.yaml"
 Cohesion: 0.25
@@ -435,8 +438,8 @@ Cohesion: 0.33
 Nodes (5): description, identifier, permissions, $schema, windows
 
 ### Community 79 - "slicing.py"
-Cohesion: 0.22
-Nodes (6): cut_hits(), cut_loops(), file_peak_db(), _full_scale(), peak_db(), _samples()
+Cohesion: 0.25
+Nodes (5): _rms(), cut_loops(), file_peak_db(), peak_db(), _samples()
 
 ### Community 80 - "library.ts"
 Cohesion: 0.15
@@ -447,16 +450,16 @@ Cohesion: 0.67
 Nodes (3): contrast(), luminance(), sections
 
 ### Community 83 - "song_kits.py"
-Cohesion: 0.13
-Nodes (10): essentia_onsets(), fill_scores(), _matches(), role_of(), scores(), sources(), stem_of(), stems_for() (+2 more)
+Cohesion: 0.12
+Nodes (16): _channels(), cut_hits(), _env_db(), essentia_onsets(), good_kick(), good_kicks(), ok(), kick_cut() (+8 more)
 
-### Community 86 - "StopRequested"
-Cohesion: 0.18
-Nodes (4): cmd_organize_build(), _use_stems_build(), watch_for_stop(), StopRequested
+### Community 86 - "time"
+Cohesion: 0.33
+Nodes (6): ls(), main(), parse_size(), ls_names(), main(), run()
 
 ### Community 91 - "cmd_export_song_kits"
-Cohesion: 0.18
-Nodes (5): cmd_export_song_kits(), _inside(), _library_tags(), fourier_search(), load()
+Cohesion: 0.16
+Nodes (7): cmd_export_song_kits(), cmd_ingest(), report(), _inside(), fourier_search(), fmt_duration(), StopRequested
 
 ### Community 92 - "organize/+page.svelte"
 Cohesion: 0.11
@@ -467,8 +470,8 @@ Cohesion: 0.15
 Nodes (18): cmd_organize_doctor(), cmd_organize_install(), cmd_organize_patches(), cmd_tools(), _tool_version(), check_fourier(), search(), search() (+10 more)
 
 ### Community 95 - "make_plan"
-Cohesion: 0.21
-Nodes (21): Listed, make_plan(), by_action(), test_a_file_an_earlier_sync_set_aside_is_moved_on_not_uploaded_again(), test_a_name_twice_in_the_export_is_never_a_rename_target(), test_a_path_that_now_holds_another_sample_is_set_aside_first(), test_a_sample_that_moved_folders_is_moved_and_one_outside_the_synced_folders_is_not(), test_a_sample_whose_name_gained_a_tag_is_renamed_not_uploaded_again() (+13 more)
+Cohesion: 0.20
+Nodes (22): Listed, make_plan(), UsedSample, by_action(), test_a_file_an_earlier_sync_set_aside_is_moved_on_not_uploaded_again(), test_a_name_twice_in_the_export_is_never_a_rename_target(), test_a_path_that_now_holds_another_sample_is_set_aside_first(), test_a_sample_that_moved_folders_is_moved_and_one_outside_the_synced_folders_is_not() (+14 more)
 
 ### Community 96 - "settings/+page.svelte"
 Cohesion: 0.19
@@ -479,16 +482,24 @@ Cohesion: 0.50
 Nodes (3): Desktop app, Run it, The desktop window (Tauri)
 
 ### Community 99 - "report.py"
-Cohesion: 0.06
-Nodes (28): folder(), _folder_category(), majority(), name(), named(), _parts(), rules(), words() (+20 more)
+Cohesion: 0.11
+Nodes (10): bootstrap_ci(), ClassStats, evaluate(), Result, by_provenance(), _f(), format_report(), results_json() (+2 more)
 
 ### Community 100 - "cli.py"
 Cohesion: 0.15
-Nodes (14): cmd_eval_categories(), cmd_eval_sample(), cmd_library_ls(), cmd_organize_diff(), _err(), _fail(), _labels_path(), load_config() (+6 more)
+Nodes (14): progress(), cmd_eval_categories(), cmd_eval_sample(), cmd_library_index(), cmd_library_ls(), _err(), _fail(), _labels_path() (+6 more)
 
 ### Community 101 - "sample-shepherd"
 Cohesion: 0.29
 Nodes (6): Device notes, For programs, Rules, sample-shepherd, Setup, The flow
+
+### Community 102 - "test_app_event_types.py"
+Cohesion: 0.27
+Nodes (4): schema_types(), test_events_ts_matches_the_schema(), test_recorded_fixtures_match_the_schema(), ts_fields()
+
+### Community 104 - "fill_scores"
+Cohesion: 0.25
+Nodes (5): fill_scores(), _matches(), role_of(), scores(), _vote()
 
 ### Community 105 - "Find a sample in the Library"
 Cohesion: 0.40
@@ -498,6 +509,10 @@ Nodes (5): Find a sample in the Library, Hear and inspect a sample, Index the li
 Cohesion: 0.40
 Nodes (5): Make a plan, Notes, Plan a sync with the Plan screen, Read the plan, Turn rows off
 
+### Community 109 - "Config"
+Cohesion: 0.29
+Nodes (4): Config, _fake_run(), test_check_fourier_wants_search_json(), test_fourier_search_reads_a_json_line_per_hit_and_explains_an_old_fourier()
+
 ### Community 110 - "Check a render with Export check"
 Cohesion: 0.50
 Nodes (4): Check a render, Check a render with Export check, Notes, Read the result
@@ -506,33 +521,29 @@ Nodes (4): Check a render, Check a render with Export check, Notes, Read the res
 Cohesion: 0.50
 Nodes (4): Build the master, Notes, See what a build changed, Sort the library with Organize
 
-### Community 116 - "dataclasses"
-Cohesion: 0.25
-Nodes (4): Change, diff(), renames(), test_manifest_renames_pair_one_name_with_one_name()
-
 ### Community 119 - "Patch 0009 section folders (CATEGORY_SECTIONS)"
 Cohesion: 0.50
 Nodes (5): Profile extends: chain and value/status fields, Patch 0004 adaptive folders (FOLDER_ADAPTIVE, folder_depth 3), Patch 0009 section folders (CATEGORY_SECTIONS), Fourier patch series 0001-0009, Bundled device profiles (digitakt_2_50, _3, _4, generic_folder_3/_4)
 
 ## Knowledge Gaps
 - **43 isolated node(s):** `PATH`, `sample-shepherd`, `$lib/fixtures/export-check.jsonl?raw`, `$lib/fixtures/plan.jsonl?raw`, `$lib/fixtures/device-info.jsonl?raw` (+38 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 784 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 793 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Documentation index` connect `sample-shepherd README` to `README.md`, `Working notes: Digitakt II library build`, `Device session 1 checklist`, `Desktop app plan`, `Roadmap`, `CLAUDE.md repo rules`?**
-  _High betweenness centrality (0.179) - this node is a cross-community bridge._
+- **Why does `Documentation index` connect `sample-shepherd README` to `README.md`, `Working notes: Digitakt II library build`, `Device session 1 checklist`, `Device`, `Desktop app plan`, `Roadmap`?**
+  _High betweenness centrality (0.186) - this node is a cross-community bridge._
 - **What connects `PATH`, `sample-shepherd`, `$lib/fixtures/export-check.jsonl?raw` to the rest of the system?**
   _43 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `plan.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.12561576354679804 - nodes in this community are weakly interconnected._
-- **Why does `Working notes: Digitakt II library build` connect `Working notes: Digitakt II library build` to `drive_match.py`, `pathlib`, `pathlib`, `Device session 1 checklist`, `sample-shepherd README`, `Phase 2b plan: keep more files, three folder levels`?**
-  _High betweenness centrality (0.148) - this node is a cross-community bridge._
-- **Should `Working notes: Digitakt II library build` be split into smaller, more focused modules?**
-  _Cohesion score 0.0796221322537112 - nodes in this community are weakly interconnected._
+- **Should `drive_match.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.13793103448275862 - nodes in this community are weakly interconnected._
 - **Why does `Desktop app` connect `README.md` to `library.ts`?**
-  _High betweenness centrality (0.143) - this node is a cross-community bridge._
-- **Should `BUDGETS` be split into smaller, more focused modules?**
-  _Cohesion score 0.05714285714285714 - nodes in this community are weakly interconnected._
+  _High betweenness centrality (0.170) - this node is a cross-community bridge._
+- **Should `plan.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.10510510510510511 - nodes in this community are weakly interconnected._
+- **Why does `Working notes: Digitakt II library build` connect `Working notes: Digitakt II library build` to `drive_match.py`, `json`, `sample-shepherd README`, `Device session 1 checklist`?**
+  _High betweenness centrality (0.167) - this node is a cross-community bridge._
+- **Should `Working notes: Digitakt II library build` be split into smaller, more focused modules?**
+  _Cohesion score 0.05110809588421529 - nodes in this community are weakly interconnected._

@@ -166,16 +166,21 @@ separate program with the environment from `[fourier] env`.
     make its loops cymbals.
   - Drum loops and loops of the "other" stem are sorted by CLAP: the loop's sound against a
     text description of each kind, FX included, with Fourier's `search --json` (patch
-    0015). A loop goes to a kind only when that kind matches well enough and clearly better
-    than the next; otherwise drums go to `BREAKS` and the rest to `OTHER`. The run says how
+    0015). Raw likeness differs from one description to the next, so each kind's scores are
+    compared among the loops of the same stem (z-scores). A loop goes to a kind only when it
+    stands out for that kind and clearly more than for the next; otherwise drums go to
+    `BREAKS` and the rest to `OTHER`. The run says how
     many got no CLAP score, and stops when none did (the search's paths don't match the
     stems folder). Fourier's `SLICE` copies of drum loops are left out.
   - Fourier routes vocal loops to `VOX`, which takes one-shots only, so `VOCALS` also takes
     the `--vocals` loudest 4-bar vocal loops of each track (default 2), never two next to
     each other, straight from `[ingest] stems_dir`. They're converted to 48 kHz 16-bit WAV
-    with ffmpeg, as the render's loops are.
-  - A folder of more than 40 loops gets one subfolder per sound word of Fourier's folder
-    names ("swelling", "rolling-sub-bassline"), and small ones share `mixed`.
+    with ffmpeg, as the render's loops are, and named like them:
+    `Marcus_Fjellstr~vocals_90.4_Dm_4bar_01`.
+  - A folder of more than 50 loops (the Digitakt profiles' limit) splits in file-name order
+    into near-equal parts named by their first and last names, such as `01_Ama-Ben`. Track
+    names come first in file names, so a track's loops stay together. Fourier's folder
+    names aren't used, since they partly come from song titles.
   - `--master` defaults to `[ingest] master`. `D` must be new or empty, and outside the
     render, the master and the stems folder. Two files whose paths differ only in letter
     case stop the run before anything is copied. `--dry-run` prints the count per folder and
