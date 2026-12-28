@@ -443,6 +443,8 @@ def cmd_export_song_kits(cfg, a) -> int:
     db = Path(a.db).expanduser() if a.db else cfg.work_dir / "library.sqlite"
     cache = cfg.work_dir / "reference"
     lists = _song_kit_lists(a)
+    if a.vary and not a.kits:
+        raise UserError("--vary works across kits: give it with --kits FILE")
     if not 1 <= a.choices <= 26 or a.hits < 1:      # before any song is split
         raise UserError("--choices must be 1 to 26 and --hits at least 1")
     if not render.is_dir():
@@ -502,8 +504,8 @@ def cmd_export_song_kits(cfg, a) -> int:
         results = dict(zip(hits, song_kits.fourier_search(cfg)(hits, song_kits.SEARCH_TOP)))
         stem = {h: song_kits.stem_of(h) for h in hits}
         # only across kits: within one, it would just favour kicks like a few of its hits
-        hub = (song_kits.hub_penalty(list(results.values()), list(stem.values()), by_source, samples)
-               if len(songs) > 1 else None)
+        hub = (song_kits.hub_penalty(list(results.values()), list(stem.values()), by_source, samples,
+                                     ("KICKS", *a.vary)) if len(songs) > 1 else None)
         ok = song_kits.usable(render)
         picks = []
         for name, found in songs.items():
@@ -1206,6 +1208,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name", help="the kit's folder name, e.g. the artist")
     p.add_argument("--kits", help="TOML file of several kits, NAME = [songs or folders]; built together "
                                   "so each gets kicks of its own (instead of songs and --name)")
+    p.add_argument("--vary", action="append", default=[], choices=("TOMS", "SUB", "STABS", "FX"),
+                   help="with --kits, also keep these from going to most kits, as kicks are "
+                        "(repeat for several; off by default)")
     p.add_argument("--render", required=True, help="the rendered folder to pick from (only read)")
     p.add_argument("--db", help="library index of the master it was rendered from "
                                 "(default: <work_dir>/library.sqlite)")

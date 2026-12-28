@@ -127,6 +127,9 @@ separate program with the environment from `[fourier] env`.
     Built together, kits avoid sharing kicks: each kick's mean likeness to every kick hit of
     every kit is taken off its likeness first, so a kick that's like all of them doesn't win
     every kit.
+  - `--vary TOMS`, `SUB`, `STABS` or `FX` (repeat for several; off by default) does the same
+    for that category, over the hits that can fill it. Without it, a few toms, basses, stabs
+    and FX sounds can land in most kits.
   - The songs are only references. They're read, never copied into a library, a master, a
     render or the device. Their stems and hits are kept in `<work_dir>/reference/<sha256>/`,
     so a second kit from the same song doesn't split it again.
