@@ -394,23 +394,40 @@ def check_fourier(cfg, run=subprocess.run) -> None:
                            "build, see docs/fourier-patches.md")
 
 
+#: hit paths passed to one `fourier search`: the command line has a size limit (1 MiB on
+#: macOS, environment included), and a --kits run of 31 artists has ~8,000 hits
+ARG_BYTES = 256 * 1024
+
+
 def fourier_search(cfg, run=subprocess.run) -> Search:
-    """Search Fourier's CLAP index for each hit, all in one run (the model loads once)."""
+    """Search Fourier's CLAP index for each hit, in as few runs as the command line allows (the
+    model loads once a run)."""
+    def batches(hits: list[Path]):
+        batch, size = [], 0
+        for h in hits:
+            n = len(str(h).encode()) + len("--like-file") + 2
+            if batch and size + n > ARG_BYTES:
+                yield batch
+                batch, size = [], 0
+            batch.append(h)
+            size += n
+        if batch:
+            yield batch
+
     def search(hits: list[Path], top: int) -> list[list[tuple[str, float]]]:
-        if not hits:
-            return []
-        args = [a for h in hits for a in ("--like-file", str(h))]
-        r = run(fourier.command(cfg, "search", "--json", "--top", str(top), *args),
-                env=fourier.env_for(cfg), capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        if r.returncode:
-            hint = (" (this Fourier has no `search --json`: install the patched build, "
-                    "see docs/fourier-patches.md)") if "--json" in r.stderr else ""
-            raise RuntimeError(f"fourier search failed{hint}: {r.stderr.strip()[-500:]}")
         found = {}
-        for line in r.stdout.splitlines():
-            if line.startswith("{"):
-                q = json.loads(line)
-                found[q["query"]] = [(x["path"], float(x["sim"])) for x in q["results"]]
+        for batch in batches(hits):
+            args = [a for h in batch for a in ("--like-file", str(h))]
+            r = run(fourier.command(cfg, "search", "--json", "--top", str(top), *args),
+                    env=fourier.env_for(cfg), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            if r.returncode:
+                hint = (" (this Fourier has no `search --json`: install the patched build, "
+                        "see docs/fourier-patches.md)") if "--json" in r.stderr else ""
+                raise RuntimeError(f"fourier search failed{hint}: {r.stderr.strip()[-500:]}")
+            for line in r.stdout.splitlines():
+                if line.startswith("{"):
+                    q = json.loads(line)
+                    found[q["query"]] = [(x["path"], float(x["sim"])) for x in q["results"]]
         missing = [str(h) for h in hits if str(h) not in found]
         if missing:
             raise RuntimeError(f"fourier search gave no results line for {len(missing)} hits, e.g. {missing[0]}")

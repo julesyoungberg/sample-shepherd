@@ -255,6 +255,24 @@ def test_fourier_search_reads_a_json_line_per_hit_and_explains_an_old_fourier(tm
         song_kits.fourier_search(cfg, run)([Path("/h/c.wav")], 300)
 
 
+
+def test_fourier_search_splits_many_hits_over_several_runs(tmp_path, monkeypatch):
+    from sample_shepherd.config import Config
+    calls = []
+
+    def run(cmd, **kw):         # answers for the hits it was given
+        calls.append(cmd)
+        qs = [cmd[i + 1] for i, x in enumerate(cmd) if x == "--like-file"]
+        out = "\n".join(json.dumps({"query": q, "results": [{"path": "/lib/k.wav", "sim": int(q[6]) / 10}]})
+                        for q in qs)
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+    monkeypatch.setattr(song_kits, "ARG_BYTES", 60)     # two "--like-file /h/hitN.wav" per run
+    hits = [Path(f"/h/hit{i}.wav") for i in range(5)]
+    got = song_kits.fourier_search(Config(work_dir=tmp_path), run)(hits, 300)
+    assert len(calls) == 3 and [c.count("--like-file") for c in calls] == [2, 2, 1]
+    assert got == [[("/lib/k.wav", i / 10)] for i in range(5)]          # in the hits' order
+
+
 def test_cli_dry_run_touches_nothing_and_a_run_writes_one_artist_kit(tmp_path, monkeypatch, capsys):
     render, db = _render(tmp_path, [("DRUMS/01_KICKS/a/k1.wav", "P1"), ("DRUMS/01_KICKS/a/k2.wav", "P1"),
                                     ("DRUMS/02_SNARES/a/s1.wav", "P1")])
