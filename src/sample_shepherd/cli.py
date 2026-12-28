@@ -525,9 +525,14 @@ def cmd_export_stems_layout(cfg, a) -> int:
     if unscored:
         _out(f"{unscored} drum or other loops got no CLAP score and went to BREAKS or OTHER")
     vocals = stems_layout.vocal_loops(stems_dir, a.vocals, skip={lp.src for lp in loops})
-    placed = stems_layout.place(loops, kind_of, {"vocals": stems_layout.vocal_names(vocals)})
+    vnames = stems_layout.vocal_names(vocals)
+    _err(f"measuring brightness of {len(loops) + len(vocals)} loops")
+    bright = {Path(lp.render).name: stems_layout.brightness(render / lp.render) for lp in loops}
+    bright.update({n: stems_layout.brightness(f) for n, f in zip(vnames, vocals)})
+    placed = stems_layout.place(loops, kind_of, {"vocals": vnames}, bright)
+    vocal_others = [Path(p.rel).name for p in placed if p.kind == "vocals"]
     try:
-        stems_layout.check_paths(placed, vocals)
+        stems_layout.check_paths(placed, vocals, bright)
     except ValueError as e:
         raise UserError(str(e)) from None
     from collections import Counter
@@ -541,8 +546,7 @@ def cmd_export_stems_layout(cfg, a) -> int:
         return 0
     try:
         size = stems_layout.write(placed, render, out)
-        stems_layout.write_vocals(vocals, stems_dir, out,
-                                  others=[Path(p.rel).name for p in placed if p.kind == "vocals"])
+        stems_layout.write_vocals(vocals, stems_dir, out, others=vocal_others, bright=bright)
     except (ValueError, RuntimeError) as e:
         raise UserError(str(e)) from None
     _out(f"copied {len(placed)} loops ({fmt_bytes(size)}) and {len(vocals)} vocal loops to {out / stems_layout.TOP}; "

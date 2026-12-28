@@ -73,6 +73,8 @@ OTHER_PROMPTS = {
 # a new library's OTHER or BREAKS folder gets too big or folders get wrong sounds.
 MIN_Z = 0.5         # a kind must match this many standard deviations above the stem's mean
 MARGIN = 0.3        # and beat the next kind by this much
+MIN_LIFT = 0.05     # and lie this far above the mean in raw likeness: z-scores rank loops even
+                    # when none fits, so a kind no loop clearly matches sends them all to OTHER
 
 FOLDER_MAX = 50     # files a folder, as the digitakt_2_50 profiles; a bigger one splits A to Z
 
@@ -170,7 +172,8 @@ def kinds(loops_: list[Loop], library: Path, search: Search) -> tuple[dict[str, 
 
 
 def _z_scores(raw: list[dict[str, float]], prompts: dict[str, str]) -> list[dict[str, float]]:
-    """Each kind's likeness as a z-score among these loops; a loop with no score gets none."""
+    """Each kind's likeness as a z-score among these loops. A loop gets none for a kind it has
+    no score for, or matches less than MIN_LIFT above the mean."""
     out: list[dict[str, float]] = [{} for _ in raw]
     for k in prompts:
         vals = [r[k] for r in raw if k in r]
@@ -178,7 +181,7 @@ def _z_scores(raw: list[dict[str, float]], prompts: dict[str, str]) -> list[dict
             continue
         mean, sd = statistics.fmean(vals), statistics.pstdev(vals)
         for r, o in zip(raw, out):
-            if k in r and sd:
+            if k in r and sd and r[k] - mean >= MIN_LIFT:
                 o[k] = (r[k] - mean) / sd
     return out
 
@@ -191,6 +194,43 @@ def best(z: dict[str, float], prompts: dict[str, str], fallback: str) -> str:
     if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MARGIN:
         return fallback
     return ranked[0][1]
+
+
+# Folder words for a big folder split by brightness, darkest first, by how many parts it needs.
+BRIGHTNESS_WORDS = {2: ["dark", "bright"], 3: ["dark", "warm", "bright"],
+                    4: ["deep", "dark", "warm", "bright"], 5: ["deep", "dark", "warm", "bright", "airy"]}
+
+
+def brightness(path: Path, seconds: float = 2.0) -> float:
+    """Zero crossings a second in the middle `seconds` of a WAV's first channel: a cheap
+    measure of how bright it sounds (hats, air and fizz cross zero far more often than a
+    sub or a muted pad)."""
+    with wave.open(str(path), "rb") as w:
+        rate, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        take = min(n, int(rate * seconds))
+        w.setpos((n - take) // 2)
+        a = slicing._samples(w.readframes(take), w.getsampwidth())[::ch]
+    crossings = sum((x < 0) != (y < 0) for x, y in zip(a, a[1:]))
+    return crossings * rate / max(1, len(a))
+
+
+def split(names: list[str], bright: dict[str, float] | None = None) -> dict[str, str]:
+    """name -> subfolder ("" when the names fit one folder). Over FOLDER_MAX, the names split
+    by brightness into up to five near-equal parts named by how they sound, darkest first
+    ("dark", "warm", "bright"), relative to the rest of the folder. A part still over
+    FOLDER_MAX, or a folder with no brightness for every name, splits A to Z (split_az)."""
+    if len(names) <= FOLDER_MAX:
+        return {n: "" for n in names}
+    if not bright or any(n not in bright for n in names):
+        return split_az(names)
+    parts = min(max(BRIGHTNESS_WORDS), -(-len(names) // FOLDER_MAX))
+    order = sorted(names, key=lambda n: (bright[n], n.lower()))
+    size = -(-len(order) // parts)
+    out = {}
+    for word, i in zip(BRIGHTNESS_WORDS[parts], range(parts)):
+        chunk = order[i * size:(i + 1) * size]
+        out.update({n: "/".join(x for x in (word, sub) if x) for n, sub in split_az(chunk).items()})
+    return out
 
 
 def split_az(names: list[str]) -> dict[str, str]:
@@ -210,26 +250,28 @@ def split_az(names: list[str]) -> dict[str, str]:
     return out
 
 
-def place(loops_: list[Loop], kind_of: dict[str, str], extra: dict[str, list[str]] | None = None) -> list[Placed]:
-    """Each loop's path under STEMS/: its kind's folder, split A to Z when it's too big. No
+def place(loops_: list[Loop], kind_of: dict[str, str], extra: dict[str, list[str]] | None = None,
+          bright: dict[str, float] | None = None) -> list[Placed]:
+    """Each loop's path under STEMS/: its kind's folder, split when it's too big (split). No
     folder says a BPM; Fourier's folder names aren't used, since they partly come from titles.
-    `extra`: kind -> names of other files going in its folder (the vocal loops), split with it."""
+    `extra`: kind -> names of other files going in its folder (the vocal loops), split with it.
+    `bright`: file name -> brightness."""
     by_kind: dict[str, list[Loop]] = defaultdict(list)
     for lp in loops_:
         by_kind[kind_of[lp.src]].append(lp)
     out = []
     for kind, mine in sorted(by_kind.items()):
-        sub = split_az([Path(lp.render).name for lp in mine] + (extra or {}).get(kind, []))
+        sub = split([Path(lp.render).name for lp in mine] + (extra or {}).get(kind, []), bright)
         for lp in sorted(mine, key=lambda x: x.render):
             name = Path(lp.render).name
             out.append(Placed(lp, kind, "/".join(x for x in (TOP, FOLDERS[kind], sub[name], name) if x)))
     return out
 
 
-def check_paths(placed: list[Placed], vocals: list[Path]) -> None:
+def check_paths(placed: list[Placed], vocals: list[Path], bright: dict[str, float] | None = None) -> None:
     """Refuse before copying anything when two files would share a path, letter case aside
     (the Mac's disk and the device ignore case)."""
-    rels = [p.rel for p in placed] + vocal_rels(vocals, [Path(p.rel).name for p in placed if p.kind == "vocals"])
+    rels = [p.rel for p in placed] + vocal_rels(vocals, [Path(p.rel).name for p in placed if p.kind == "vocals"], bright)
     taken = Counter(r.lower() for r in rels)
     if dup := [r for r in rels if taken[r.lower()] > 1]:
         raise ValueError(f"{len(dup)} files would share a path, e.g. {dup[0]}")
@@ -297,16 +339,17 @@ def vocal_names(files: list[Path]) -> list[str]:
     short mark from their track's folder."""
     names = [vocal_name(f) for f in files]
     seen = Counter(n.lower() for n in names)
-    names = [vocal_name(f, f"_{zlib.crc32(str(f.parent.parent.parent).encode()) & 0xfff:03x}")
+    # the mark hashes genre/track, not the whole path, so the library can move without renames
+    names = [vocal_name(f, f"_{zlib.crc32('/'.join(f.parts[-5:-3]).encode()) & 0xfff:03x}")
              if seen[n.lower()] > 1 else n for f, n in zip(files, names)]
     return names
 
 
-def vocal_rels(files: list[Path], others: list[str] = ()) -> list[str]:
+def vocal_rels(files: list[Path], others: list[str] = (), bright: dict[str, float] | None = None) -> list[str]:
     """STEMS/VOCALS paths for files, in order. `others`: names of the other files in VOCALS
-    (Fourier's few vocal loops), split A to Z with these."""
+    (Fourier's few vocal loops), split with these."""
     names = vocal_names(files)
-    sub = split_az(names + list(others))
+    sub = split(names + list(others), bright)
     return ["/".join(x for x in (TOP, FOLDERS["vocals"], sub[n], n) if x) for n in names]
 
 
@@ -319,11 +362,12 @@ def ffmpeg_convert(src: Path, dst: Path) -> None:
 
 
 def write_vocals(files: list[Path], stems_dir: Path, out: Path,
-                 convert: Callable[[Path, Path], None] = ffmpeg_convert, others: list[str] = ()) -> list[tuple[str, str]]:
+                 convert: Callable[[Path, Path], None] = ffmpeg_convert, others: list[str] = (),
+                 bright: dict[str, float] | None = None) -> list[tuple[str, str]]:
     """Convert each vocal loop into STEMS/VOCALS of `out` (`others` as in vocal_rels).
     Returns (path, source) pairs."""
     done = []
-    for f, rel in zip(files, vocal_rels(files, others)):
+    for f, rel in zip(files, vocal_rels(files, others, bright)):
         dst = out / rel
         if dst.exists():
             raise ValueError(f"{rel} is already there")

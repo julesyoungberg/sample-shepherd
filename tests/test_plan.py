@@ -270,3 +270,12 @@ def test_moves_from_moves_a_loop_only_when_its_old_file_has_the_same_bytes(tmp_p
         ("/STEMS/LOOPS/lead/Song_other_4bar_03", "/STEMS/KEYS/Song_other_4bar_03", "moved")]
     assert by_action(rows)["upload"] == ["/STEMS/BASS/Song_bass_4bar_01"]
     assert "rename" not in by_action(make_plan(listing, USED, new, folders=["STEMS"], prune=True))
+
+
+def test_a_name_the_device_stored_ascii_folded_is_already_there(tmp_path):
+    # the Digitakt stores "Fjellström" as "Fjellstrom": uploading it again would waste a slot
+    r = tmp_path / "render"
+    make_wav(r / "STEMS" / "VOCALS" / "Marcus_Fjellström~vocals_90_Dm_4bar_01.wav")
+    rows = make_plan([Listed("/STEMS/VOCALS/Marcus_Fjellstrom~vocals_90_Dm_4bar_01", 1000, "1")], USED, r,
+                     folders=["STEMS"], prune=True)
+    assert [x.action for x in rows] == ["skip-exists"]

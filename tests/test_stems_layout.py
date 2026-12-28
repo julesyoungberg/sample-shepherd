@@ -70,6 +70,16 @@ def test_clap_sorts_by_how_far_a_loop_stands_out_and_only_when_one_kind_clearly_
     assert [got[lp.src] for lp in loops] == ["horns", "keys", "other", "other", "tops"]
 
 
+def test_scores_that_are_only_noise_send_every_loop_to_the_fallback():
+    import random
+    rnd = random.Random(1)
+    loops = [_loop("other", n=i) for i in range(60)] + [_loop("drums", "DRUMLOOPS", n=100 + i) for i in range(60)]
+    sims = {k: {lp.src: 0.30 + rnd.uniform(-0.03, 0.03) for lp in loops}
+            for k in {**sl.DRUM_PROMPTS, **sl.OTHER_PROMPTS}}
+    got, _ = sl.kinds(loops, sl.Path(LIB), _search(sims))
+    assert Counter(got.values()) == {"other": 60, "breaks": 60}
+
+
 def test_drum_loops_default_to_breaks():
     lp = _loop("drums", "DRUMLOOPS")
     crowd = _crowd("other")
@@ -85,6 +95,31 @@ def test_no_bpm_folders_and_big_folders_split_a_to_z_with_no_more_than_a_folder_
     folders = Counter(p.rel.rsplit("/", 1)[0] for p in placed)
     assert folders == {"STEMS/BASS": 3, "STEMS/SYNTHS/01_Art-Art": 30, "STEMS/SYNTHS/02_Art-Art": 30}
     assert not any("bpm" in f or "crash" in f for f in folders)     # Fourier's folder words aren't used
+
+
+def test_big_folders_split_by_brightness_dark_first_then_a_to_z_when_still_too_big():
+    names = [f"L{i:03d}.wav" for i in range(sl.FOLDER_MAX * 7)]
+    bright = {n: (i * 37) % len(names) for i, n in enumerate(names)}     # brightness unrelated to the name
+    sub = sl.split(names, bright)
+    words = {v.split("/")[0] for v in sub.values()}
+    assert words == {"deep", "dark", "warm", "bright", "airy"}
+    assert max(bright[n] for n in names if sub[n].startswith("deep/")) < min(bright[n] for n in names if sub[n].startswith("airy/"))
+    assert all(c <= sl.FOLDER_MAX for c in Counter(sub.values()).values())        # 70 a word: A to Z inside
+    assert sl.split(names[:3], bright) == {n: "" for n in names[:3]}
+    assert sl.split(names, None) == sl.split_az(names)                           # no measure: A to Z
+
+
+def test_brightness_is_higher_for_a_buzzier_wave(tmp_path):
+    import math
+    import wave
+    def tone(path, hz):
+        with wave.open(str(path), "wb") as w:
+            w.setnchannels(2), w.setsampwidth(2), w.setframerate(8000)
+            w.writeframes(b"".join(int(8000 * math.sin(2 * math.pi * hz * i / 8000)).to_bytes(2, "little", signed=True) * 2
+                                   for i in range(8000)))
+        return path
+    low, high = sl.brightness(tone(tmp_path / "low.wav", 100)), sl.brightness(tone(tmp_path / "high.wav", 2000))
+    assert 150 < low < 250 and 3500 < high < 4500 and high > low
 
 
 def test_vocals_split_a_to_z_too(tmp_path):
@@ -165,9 +200,12 @@ def test_vocal_names_keep_their_tags_and_land_in_vocals(tmp_path):
 
 def test_vocal_names_of_tracks_that_start_the_same_never_clash(tmp_path):
     # Marcus Fjellström's "Library Music - 07 ..." and "- 13 ...": same start, same tags
-    files = [make_wav(tmp_path / f"stems/G/Marcus Fjellström - Library Music - {n} [90 Dm]/loops/vocals/"
-                      f"Marcus Fjellström - Library Music - {n} vocals 90 Dm 4bar 01.wav") for n in ("07 LM-107", "13 LM-113")]
+    def files_under(root):
+        return [make_wav(root / f"G/Marcus Fjellström - Library Music - {n} [90 Dm]/loops/vocals/"
+                         f"Marcus Fjellström - Library Music - {n} vocals 90 Dm 4bar 01.wav") for n in ("07 LM-107", "13 LM-113")]
+    files = files_under(tmp_path / "stems")
     rels = sl.vocal_rels(files)
+    assert sl.vocal_rels(files_under(tmp_path / "moved" / "stems")) == rels       # the library can move
     assert len({r.lower() for r in rels}) == 2 and all(r.endswith("~vocals_90_Dm_4bar_01.wav") for r in rels)
     assert all(len(r.rsplit("/", 1)[1]) <= sl.NAME_MAX + 4 for r in rels)
     sl.check_paths([], files)

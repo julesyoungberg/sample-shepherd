@@ -33,6 +33,7 @@ import collections
 import filecmp
 import os
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -73,7 +74,10 @@ class PlanError(ValueError):
 
 
 def norm(path: str) -> str:
-    return "/" + path.strip().strip("/").lower()
+    """A path as the device compares it: letter case aside, and with non-ASCII letters folded
+    the way an Elektron device stores them (ö -> o, other symbols -> ?)."""
+    text = unicodedata.normalize("NFKD", path.strip().strip("/").lower())
+    return "/" + "".join(c if ord(c) < 128 else ("" if unicodedata.combining(c) else "?") for c in text)
 
 
 def join(dest: str, rel: str) -> str:
