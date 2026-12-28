@@ -15,6 +15,7 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 import wave
 from array import array
 from collections import defaultdict
@@ -28,11 +29,16 @@ from sample_shepherd.organize import fourier
 from sample_shepherd.sync.projects import sha256
 
 TOP = "ARTISTS"            # the device folder, next to GENRES
-HIT_S = 0.6                # longest hit cut from a stem; the next onset cuts it sooner
+HIT_S = 0.6                # longest drum hit cut from a stem; the next onset cuts it sooner
+#: Bass, vocal and other hits are cut to TONAL_HIT_S whatever comes next: cut at the next
+#: onset (a syllable, a note) they were ~0.35 s and matched clipped one-shots (picks about half
+#: the library's length, vocals a tenth).
+TONAL_STEMS = ("bass", "other", "vocals")
+TONAL_HIT_S = 1.0
 MIN_HIT_S = 0.05           # shorter than this is a flam or noise, not a hit
 STEMS = ("drums", "bass", "other", "vocals")
 #: the categories a stem's hits may fill: a kick bleeding into the bass stem, or a breath in the
-#: vocals, never lands in a drum slot. Kick hits are drum hits cut as "kick-<frame>.wav"
+#: vocals, never lands in a drum slot. Kick hits are drum hits cut as "kick-<frame>-<ms>ms.wav"
 #: (cut_hits), and only they vote for kicks.
 STEM_CATEGORIES = {
     "kick": {"KICKS"},
@@ -53,6 +59,9 @@ KICK_HIT_SHARE = 0.6     # a drum hit with this share of its energy below LOW_HZ
 KICK_HIT_S = 0.5         # a kick hit's length, past the next onset ...
 KICK_TAIL_HZ = 200       # ... keeping only the part below this after it, so the drums that follow drop out
 GOOD_KICK = {"share": 0.5, "min_s": 0.25, "decay_db": 30.0, "reattack_db": 3.0}
+#: roles whose sounds ring out: a gated one shorter than LONG_MIN_S can't fill them
+LONG_ROLES = {("HATS", "open"), ("TOMS", ""), ("SUB", ""), ("STABS", ""), ("VOX", ""), ("FX", "")}
+LONG_MIN_S = 0.3
 
 Onsets = Callable[[Path], list[float]]          # a WAV's onset times in seconds
 Search = Callable[[list[Path], int], list[list[tuple[str, float]]]]   # (hits, top) -> per hit: (path, sim)
@@ -73,8 +82,9 @@ def stems_for(song: Path, cache: Path, *, model: str, runner: str, split=splitti
 def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[Path]:
     """The `keep` loudest hits of a stem as WAVs in out_dir, each from its onset to the next
     one (at most HIT_S). A drums hit that's mostly low end is a kick: it's cut to KICK_HIT_S
-    and named kick-<frame>.wav (see kick_cut). Written once: a rerun with the same files
-    reuses them."""
+    (see tail_cut). Bass, vocal and other hits are TONAL_HIT_S long. Both are named
+    <stem or kick>-<frame>-<ms>ms.wav. Written once: a rerun with the same files reuses
+    them."""
     with wave.open(str(stem), "rb") as w:
         rate, width, chans = w.getframerate(), w.getsampwidth(), w.getnchannels()
         frames = w.readframes(w.getnframes())
@@ -88,17 +98,27 @@ def cut_hits(stem: Path, out_dir: Path, onsets: list[float], keep: int) -> list[
         if (b - a) / rate >= MIN_HIT_S:
             spans.append((peak_db(frames[a * step:b * step], width), a, b))
     spans.sort(key=lambda s: (-s[0], s[1]))
+    tonal = stem.stem in TONAL_STEMS
+    if tonal:       # a tonal hit is TONAL_HIT_S long: skip onsets inside a louder kept one's window
+        kept, gap = [], TONAL_HIT_S * rate
+        for sp in spans:
+            if all(abs(sp[1] - k[1]) >= gap for k in kept):
+                kept.append(sp)
+        spans = kept
     out = []
     for peak, a, b in sorted(spans[:keep], key=lambda s: s[1]):
         if peak == float("-inf"):
             continue
         cut = frames[a * step:b * step]
         kick = stem.stem == "drums" and low_share(_mono(cut, width, chans), rate) >= KICK_HIT_SHARE
-        dst = out_dir / f"{'kick' if kick else stem.stem}-{a}.wav"
+        # a longer cut is a new file name, so a rerun never reuses hits cut the old way
+        dst = out_dir / (f"{stem.stem}-{a}-{round(TONAL_HIT_S * 1000)}ms.wav" if tonal else
+                         f"kick-{a}-{round(KICK_HIT_S * 1000)}ms.wav" if kick else f"{stem.stem}-{a}.wav")
         if not dst.exists():
-            if kick:
-                cut = kick_cut(frames[a * step:min(a + int(KICK_HIT_S * rate), total) * step], b - a,
-                               rate, width, chans)
+            if kick or tonal:
+                end = min(a + int((TONAL_HIT_S if tonal else KICK_HIT_S) * rate), total)
+                # a tonal hit keeps everything after the next onset (cut = its whole length)
+                cut = tail_cut(frames[a * step:end * step], end - a if tonal else b - a, rate, width, chans)
             out_dir.mkdir(parents=True, exist_ok=True)
             with wave.open(str(dst), "wb") as w:
                 w.setnchannels(chans), w.setsampwidth(width), w.setframerate(rate)
@@ -122,7 +142,10 @@ def _pcm(chs: list[list[float]], width: int) -> bytes:
     ints = [max(-full, min(full - 1, round(v * full))) for frame in zip(*chs) for v in frame]
     if width == 3:      # _samples scaled 24-bit audio to 32 bits
         return b"".join((i >> 8).to_bytes(3, "little", signed=True) for i in ints)
-    return array({2: "h", 4: "i"}[width], ints).tobytes()
+    out = array({2: "h", 4: "i"}[width], ints)
+    if sys.byteorder == "big":
+        out.byteswap()
+    return out.tobytes()
 
 
 def _lowpass(x: list[float], rate: int, hz: float) -> list[float]:
@@ -148,8 +171,8 @@ def low_share(x: list[float], rate: int) -> float:
     return sum(v * v for v in _lowpass(x, rate, LOW_HZ)) / total if total else 0.0
 
 
-def kick_cut(frames: bytes, cut: int, rate: int, width: int, chans: int) -> bytes:
-    """A kick hit with its tail: full band up to `cut` (the next onset), then only below
+def tail_cut(frames: bytes, cut: int, rate: int, width: int, chans: int) -> bytes:
+    """A hit with its tail: full band up to `cut` (the next onset), then only below
     KICK_TAIL_HZ (10 ms crossfade, filtered both ways so the tail doesn't shift), and a 20 ms
     fade-out at the end."""
     chs = _channels(frames, width, chans)
@@ -194,16 +217,26 @@ def good_kick(path: Path) -> bool:
     return e[p] - sum(e[-3:]) / len(e[-3:]) >= GOOD_KICK["decay_db"] and reattack < GOOD_KICK["reattack_db"]
 
 
-def good_kicks(render: Path) -> Callable[[kits.Sample], bool]:
-    """Which render sounds may fill a slot: any but a kick that isn't good_kick. Each kick is
-    measured once, when a hit first matches it."""
+def _seconds(path: Path) -> float:
+    try:
+        with wave.open(str(path), "rb") as w:
+            return w.getnframes() / w.getframerate()
+    except (OSError, EOFError, wave.Error):
+        return 0.0
+
+
+def usable(render: Path) -> Callable[[kits.Sample], bool]:
+    """Which render sounds may fill a slot: a kick only if good_kick, a sound of a LONG_ROLES
+    role only if at least LONG_MIN_S long, anything else. Each sound is checked once, when a
+    hit first matches it."""
     seen: dict[str, bool] = {}
 
     def ok(s: kits.Sample) -> bool:
-        if s.category != "KICKS":
-            return True
         if s.rel not in seen:
-            seen[s.rel] = good_kick(render / s.rel)
+            if s.category == "KICKS":
+                seen[s.rel] = good_kick(render / s.rel)
+            else:
+                seen[s.rel] = role_of(s) not in LONG_ROLES or _seconds(render / s.rel) >= LONG_MIN_S
         return seen[s.rel]
     return ok
 
@@ -225,8 +258,8 @@ def sources(master: Path) -> dict[str, tuple[str, str]]:
 
 
 def stem_of(hit: Path) -> str:
-    """The stem a hit was cut from: cut_hits names it <stem>-<frame>.wav."""
-    return hit.name.rsplit("-", 1)[0]
+    """The stem a hit was cut from: cut_hits names it <stem>-<frame>[-<ms>ms].wav."""
+    return hit.name.split("-", 1)[0]
 
 
 def role_of(s: kits.Sample) -> tuple[str, str]:
@@ -261,7 +294,7 @@ def scores(results: list[list[tuple[str, float]]], stems: list[str], by_source: 
     """Each render one-shot's likeness summed over the hits it's among the PER_HIT closest
     sounds of, by render path: a sound like many hits in the songs beats one like a single hit.
     A hit only counts for the categories its stem can fill (STEM_CATEGORIES), and only sounds
-    that pass `ok` (good_kicks) get votes."""
+    that pass `ok` (usable) get votes."""
     total: dict[str, float] = defaultdict(float)
     for found in _matches(results, stems, by_source, samples, ok):
         _vote(total, [(sim, rel) for rel, sim in found.items()])
