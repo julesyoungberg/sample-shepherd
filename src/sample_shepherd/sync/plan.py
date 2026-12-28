@@ -33,6 +33,7 @@ import collections
 import filecmp
 import os
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -72,8 +73,37 @@ class PlanError(ValueError):
     pass
 
 
+# Letters g_str_to_ascii spells out rather than dropping an accent from.
+_TO_ASCII = {"ß": "ss", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ø": "o", "Ø": "O", "đ": "d",
+             "Đ": "D", "ł": "l", "Ł": "L", "þ": "th", "Þ": "TH", "–": "-", "—": "-", "‘": "'",
+             "’": "'", "“": '"', "”": '"', "…": "..."}
+
+
+def device_form(path: str) -> str:
+    """A path as an Elektron device stores it. Elektroid sends the whole path in CP1252
+    (connectors/elektron.c, elektron_get_cp1252). When any character can't be, the whole path
+    goes through g_str_to_ascii instead: accents dropped (a decomposed "o" + diaeresis is "o"),
+    a few letters spelled out, anything else "?"."""
+    try:
+        path.encode("cp1252")
+        return path
+    except UnicodeEncodeError:
+        pass
+    out = []
+    for c in path:
+        if c.isascii():
+            out.append(c)
+        elif c in _TO_ASCII:
+            out.append(_TO_ASCII[c])
+        else:
+            base = "".join(x for x in unicodedata.normalize("NFKD", c) if not unicodedata.combining(x))
+            out.append(base if base.isascii() else "?")
+    return "".join(out)
+
+
 def norm(path: str) -> str:
-    return "/" + path.strip().strip("/").lower()
+    """A path as the device compares it: in its stored form (device_form), letter case aside."""
+    return "/" + device_form(path.strip().strip("/")).lower()
 
 
 def join(dest: str, rel: str) -> str:
@@ -147,6 +177,9 @@ def make_plan(listing: list[Listed], used: list[UsedSample] | None, render: Path
         tops = sorted({rel.split("/")[0] for _, rel in files}) if not folders else folders
         for local, rel in files:
             dpath = join(dest, rel)
+            if norm(dpath) in export_paths:
+                raise PlanError(f"two export files would be {device_form(dpath)!r} on the device "
+                                f"(names differ only in letter case or accents); rename one")
             export_paths.add(norm(dpath))
             size = local.stat().st_size
             if norm(dpath) in on_device:

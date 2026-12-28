@@ -16,8 +16,10 @@ import json
 import math
 import re
 import shutil
+import statistics
 import subprocess
 import wave
+import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,9 +54,9 @@ STEM_KIND = {"bass": "bass", "vocals": "vocals", "guitar": "guitar", "piano": "k
 FX_PROMPT = "an impact, whoosh, riser or ambience"
 DRUM_PROMPTS = {
     "fx": FX_PROMPT,
-    "breaks": "a drum break with kick and snare",
-    "tops": "hi-hats and cymbals only, no kick drum",
-    "percussion": "hand percussion, congas, bongos and shakers",
+    "breaks": "breakbeat drum loop",
+    "tops": "hi-hat loop",
+    "percussion": "conga and bongo percussion loop",
 }
 OTHER_PROMPTS = {
     "fx": FX_PROMPT,
@@ -64,14 +66,17 @@ OTHER_PROMPTS = {
     "strings": "string section, violins and cellos",
     "synths": "synthesizer",
 }
-# shortcut: thresholds picked by listening to the top matches on the Dec 2026 stems library;
-# retune if a new library's OTHER folder gets too big or folders get wrong sounds.
-MIN_SIM = 0.30      # a kind's description must match at least this well
-MARGIN = 0.02       # and beat the next kind by this much
+# Raw CLAP likeness isn't comparable across descriptions ("hi-hat loop" scores lower on
+# everything than "breakbeat drum loop"), so each kind's scores are turned into z-scores
+# among the loops of the same stem: how far above that stem's usual match a loop is.
+# shortcut: thresholds picked from the top matches on the Dec 2026 6-stem library; retune if
+# a new library's OTHER or BREAKS folder gets too big or folders get wrong sounds.
+MIN_Z = 0.5         # a kind must match this many standard deviations above the stem's mean
+MARGIN = 0.3        # and beat the next kind by this much
+MIN_LIFT = 0.05     # and lie this far above the mean in raw likeness: z-scores rank loops even
+                    # when none fits, so a kind no loop clearly matches sends them all to OTHER
 
-SPLIT_OVER = 40     # a folder with more files than this gets one subfolder per character
-MIN_GROUP = 6       # characters with fewer files than this share a "mixed" subfolder
-_NOT_CHARACTER = re.compile(r"^(\d+(-\d+)?bpm|bass|lead|chords|acid|live|tops|full|classic|\d+)$")
+FOLDER_MAX = 50     # files a folder, as the digitakt_2_50 profiles; a bigger one splits A to Z
 
 VOCALS_PER_TRACK = 2     # loudest 4-bar vocal loops taken from each track
 NAME_MAX = 44            # as long as the render's own loop names
@@ -91,7 +96,7 @@ class Loop:
 class Placed:
     loop: Loop
     kind: str
-    rel: str          # path under the output folder: STEMS/<folder>[/<character>]/<name>
+    rel: str          # path under the output folder: STEMS/<folder>[/<A to Z part>]/<name>
 
 
 def stem_of(src: str) -> str:
@@ -145,65 +150,142 @@ def kinds(loops_: list[Loop], library: Path, search: Search) -> tuple[dict[str, 
             for kind in [k for k, t in {**DRUM_PROMPTS, **OTHER_PROMPTS}.items() if t == text]:
                 sims[str(Path(path).resolve())][kind] = sim
     out, unscored, sorted_ = {}, 0, 0
+    groups: dict[str, list[Loop]] = defaultdict(list)
     for lp in loops_:
         stem = stem_of(lp.src)
         if stem in STEM_KIND:
             out[lp.src] = STEM_KIND[stem]
-            continue
-        prompts = DRUM_PROMPTS if stem == "drums" else OTHER_PROMPTS
-        sim = sims.get(str((library / lp.src).resolve()))
-        sorted_ += 1
-        if not sim:
-            unscored += 1
-        out[lp.src] = best(sim or {}, prompts, "breaks" if stem == "drums" else "other")
+        else:
+            groups["drums" if stem == "drums" else "other"].append(lp)
+    for group, members in groups.items():
+        prompts = DRUM_PROMPTS if group == "drums" else OTHER_PROMPTS
+        raw = [sims.get(str((library / lp.src).resolve()), {}) for lp in members]
+        sorted_ += len(members)
+        unscored += sum(not r for r in raw)
+        z = _z_scores(raw, prompts)
+        for lp, zz in zip(members, z):
+            out[lp.src] = best(zz, prompts, "breaks" if group == "drums" else "other")
     if sorted_ and unscored == sorted_:
         raise RuntimeError(f"CLAP gave no score to any of {sorted_} loops: do the paths from "
                            f"`fourier search` lie under {library}?")
     return out, unscored
 
 
-def best(sim: dict[str, float], prompts: dict[str, str], fallback: str) -> str:
-    """The kind whose description matches clearly best, else `fallback`."""
-    ranked = sorted(((sim.get(k, 0.0), k) for k in prompts), reverse=True)
-    if not ranked or ranked[0][0] < MIN_SIM:
+def _z_scores(raw: list[dict[str, float]], prompts: dict[str, str]) -> list[dict[str, float]]:
+    """Each kind's likeness as a z-score among these loops. A loop gets none for a kind it has
+    no score for, or matches less than MIN_LIFT above the mean."""
+    out: list[dict[str, float]] = [{} for _ in raw]
+    for k in prompts:
+        vals = [r[k] for r in raw if k in r]
+        if len(vals) < 2:
+            continue
+        mean, sd = statistics.fmean(vals), statistics.pstdev(vals)
+        for r, o in zip(raw, out):
+            if k in r and sd and r[k] - mean >= MIN_LIFT:
+                o[k] = (r[k] - mean) / sd
+    return out
+
+
+def best(z: dict[str, float], prompts: dict[str, str], fallback: str) -> str:
+    """The kind that matches clearly best (z-scores), else `fallback`."""
+    ranked = sorted(((z.get(k, 0.0), k) for k in prompts), reverse=True)
+    if not ranked or ranked[0][0] < MIN_Z:
         return fallback
     if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MARGIN:
         return fallback
     return ranked[0][1]
 
 
-def character(family: str) -> str:
-    """The sound words of a Fourier folder name, without its role and BPM:
-    "lead-120-135bpm-swelling" -> "swelling", "075-080bpm" -> ""."""
-    family = re.sub(r"\d+-\d+bpm|\d+bpm", "", family)
-    words = [w for w in family.split("-") if w and not _NOT_CHARACTER.match(w)]
-    return "-".join(words)
+# A big folder splits by brightness at fixed cut-offs (zero crossings a second), so a loop
+# keeps its part as loops come and go, and "dark" means the same thing every run. Words go
+# darkest first, one more than the cut-offs. A kind not listed here splits A to Z.
+# shortcut: cut-offs are the even split points of each folder of the Dec 2026 6-stem library
+# (rounded); refit if a new library piles most loops into one part.
+BRIGHTNESS_WORDS = {2: ["dark", "bright"], 3: ["dark", "warm", "bright"],
+                    4: ["deep", "dark", "warm", "bright"], 5: ["deep", "dark", "warm", "bright", "airy"]}
+BRIGHTNESS_CUTS = {
+    "breaks": [3530, 4850, 6020, 8080], "percussion": [3340, 5750], "tops": [10230],
+    "bass": [170, 320], "keys": [780, 1200, 1890, 3990], "guitar": [770, 1460, 2500],
+    "horns": [1500], "strings": [1700], "synths": [1800], "fx": [980, 3010],
+    "other": [1250], "vocals": [1120, 1860, 2700, 4000],
+}
 
 
-def place(loops_: list[Loop], kind_of: dict[str, str]) -> list[Placed]:
-    """Each loop's path under STEMS/. Folders over SPLIT_OVER files split by character."""
+def brightness(path: Path, seconds: float = 2.0) -> float:
+    """Zero crossings a second in the middle `seconds` of a WAV's first channel: a cheap
+    measure of how bright it sounds (hats, air and fizz cross zero far more often than a
+    sub or a muted pad)."""
+    with wave.open(str(path), "rb") as w:
+        rate, ch, n = w.getframerate(), w.getnchannels(), w.getnframes()
+        take = min(n, int(rate * seconds))
+        w.setpos((n - take) // 2)
+        a = slicing._samples(w.readframes(take), w.getsampwidth())[::ch]
+    crossings = sum((x < 0) != (y < 0) for x, y in zip(a, a[1:]))
+    return crossings * rate / max(1, len(a))
+
+
+def split(names: list[str], bright: dict[str, float] | None = None, kind: str = "") -> dict[str, str]:
+    """name -> subfolder ("" when the names fit one folder). Over FOLDER_MAX, the names split
+    by brightness at the kind's BRIGHTNESS_CUTS into parts named by how they sound, darkest
+    first ("dark", "warm", "bright"). A part still over FOLDER_MAX, a kind with no cut-offs
+    or names with no brightness split A to Z (split_az)."""
+    if len(names) <= FOLDER_MAX:
+        return {n: "" for n in names}
+    cuts = BRIGHTNESS_CUTS.get(kind)
+    if not cuts or not bright or any(n not in bright for n in names):
+        return split_az(names)
+    words = BRIGHTNESS_WORDS[len(cuts) + 1]
+    parts: dict[str, list[str]] = defaultdict(list)
+    for n in names:
+        parts[words[sum(bright[n] >= c for c in cuts)]].append(n)
+    out = {}
+    for word, part in parts.items():
+        out.update({n: "/".join(x for x in (word, sub) if x) for n, sub in split_az(part).items()})
+    return out
+
+
+def split_az(names: list[str]) -> dict[str, str]:
+    """name -> subfolder ("" when the names fit one folder). Over FOLDER_MAX, the names split
+    in file-name order (track names come first, so a track's loops stay together) into
+    near-equal parts named by their first and last names: "01_Ama-Ben"."""
+    if len(names) <= FOLDER_MAX:
+        return {n: "" for n in names}
+    order = sorted(names, key=str.lower)
+    parts = -(-len(order) // FOLDER_MAX)
+    size = -(-len(order) // parts)
+    out = {}
+    for i in range(parts):
+        chunk = order[i * size:(i + 1) * size]
+        label = f"{i + 1:02d}_{chunk[0][:3]}-{chunk[-1][:3]}"
+        out.update({n: label for n in chunk})
+    return out
+
+
+def place(loops_: list[Loop], kind_of: dict[str, str], extra: dict[str, list[str]] | None = None,
+          bright: dict[str, float] | None = None) -> list[Placed]:
+    """Each loop's path under STEMS/: its kind's folder, split when it's too big (split). No
+    folder says a BPM; Fourier's folder names aren't used, since they partly come from titles.
+    `extra`: kind -> names of other files going in its folder (the vocal loops), split with it.
+    `bright`: file name -> brightness."""
     by_kind: dict[str, list[Loop]] = defaultdict(list)
     for lp in loops_:
         by_kind[kind_of[lp.src]].append(lp)
     out = []
     for kind, mine in sorted(by_kind.items()):
-        folder = f"{TOP}/{FOLDERS[kind]}"
-        counts = Counter(character(lp.family) for lp in mine)
+        sub = split([Path(lp.render).name for lp in mine] + (extra or {}).get(kind, []), bright, kind)
         for lp in sorted(mine, key=lambda x: x.render):
-            sub = ""
-            if len(mine) > SPLIT_OVER:
-                c = character(lp.family)
-                sub = (c if c and counts[c] >= MIN_GROUP else "mixed") + "/"
-            out.append(Placed(lp, kind, f"{folder}/{sub}{Path(lp.render).name}"))
+            name = Path(lp.render).name
+            out.append(Placed(lp, kind, "/".join(x for x in (TOP, FOLDERS[kind], sub[name], name) if x)))
     return out
 
 
-def check_paths(placed: list[Placed], vocals: list[Path]) -> None:
-    """Refuse before copying anything when two files would share a path, letter case aside
-    (the Mac's disk and the device ignore case)."""
-    rels = [p.rel for p in placed] + [vocal_rel(f) for f in vocals]
-    taken = Counter(r.lower() for r in rels)
-    if dup := [r for r in rels if taken[r.lower()] > 1]:
+def check_paths(placed: list[Placed], vocals: list[Path], bright: dict[str, float] | None = None) -> None:
+    """Refuse before copying anything when two files would share a path as the device stores
+    it (letter case aside, non-ASCII folded: sync.plan.norm)."""
+    from sample_shepherd.sync.plan import norm
+    rels = [p.rel for p in placed] + vocal_rels(vocals, [Path(p.rel).name for p in placed if p.kind == "vocals"], bright)
+    taken = Counter(norm(Path(r).with_suffix("").as_posix()) for r in rels)
+    if dup := [r for r in rels if taken[norm(Path(r).with_suffix("").as_posix())] > 1]:
         raise ValueError(f"{len(dup)} files would share a path, e.g. {dup[0]}")
 
 
@@ -252,15 +334,35 @@ def vocal_loops(stems_dir: Path, per_track: int = VOCALS_PER_TRACK, skip: set[st
     return out
 
 
-def vocal_name(path: Path) -> str:
-    """The device name of a vocal loop: its file name with underscores for spaces, cut from
-    the middle so the BPM, key and bar tags survive."""
+def vocal_name(path: Path, mark: str = "") -> str:
+    """The device name of a vocal loop, shaped like the render's loop names: the start of
+    the track's name, "~", then the stem, BPM, key and bars ("Marcus_Fjell~vocals_90.4_Dm_4bar_01").
+    `mark` goes before the "~", to tell apart two tracks whose names start the same."""
     stem = re.sub(r"\s+", "_", path.stem)
-    return _middle_cut(stem, NAME_MAX) + ".wav"
+    head, sep, tags = stem.rpartition("_vocals_")
+    if not sep:
+        return _middle_cut(stem, NAME_MAX - len(mark)) + mark + ".wav"
+    tags = "vocals_" + tags
+    return head[:max(1, NAME_MAX - len(tags) - 1 - len(mark))].rstrip("_-") + mark + "~" + tags + ".wav"
 
 
-def vocal_rel(path: Path) -> str:
-    return f"{TOP}/{FOLDERS['vocals']}/{vocal_name(path)}"
+def vocal_names(files: list[Path]) -> list[str]:
+    """Device names for files, in order; names that would clash (letter case aside) get a
+    short mark from their track's folder."""
+    names = [vocal_name(f) for f in files]
+    seen = Counter(n.lower() for n in names)
+    # the mark hashes genre/track, not the whole path, so the library can move without renames
+    names = [vocal_name(f, f"_{zlib.crc32('/'.join(f.parts[-5:-3]).encode()) & 0xfff:03x}")
+             if seen[n.lower()] > 1 else n for f, n in zip(files, names)]
+    return names
+
+
+def vocal_rels(files: list[Path], others: list[str] = (), bright: dict[str, float] | None = None) -> list[str]:
+    """STEMS/VOCALS paths for files, in order. `others`: names of the other files in VOCALS
+    (Fourier's few vocal loops), split with these."""
+    names = vocal_names(files)
+    sub = split(names + list(others), bright, "vocals")
+    return ["/".join(x for x in (TOP, FOLDERS["vocals"], sub[n], n) if x) for n in names]
 
 
 def ffmpeg_convert(src: Path, dst: Path) -> None:
@@ -272,11 +374,12 @@ def ffmpeg_convert(src: Path, dst: Path) -> None:
 
 
 def write_vocals(files: list[Path], stems_dir: Path, out: Path,
-                 convert: Callable[[Path, Path], None] = ffmpeg_convert) -> list[tuple[str, str]]:
-    """Convert each vocal loop into STEMS/VOCALS of `out`. Returns (path, source) pairs."""
+                 convert: Callable[[Path, Path], None] = ffmpeg_convert, others: list[str] = (),
+                 bright: dict[str, float] | None = None) -> list[tuple[str, str]]:
+    """Convert each vocal loop into STEMS/VOCALS of `out` (`others` as in vocal_rels).
+    Returns (path, source) pairs."""
     done = []
-    for f in files:
-        rel = vocal_rel(f)
+    for f, rel in zip(files, vocal_rels(files, others, bright)):
         dst = out / rel
         if dst.exists():
             raise ValueError(f"{rel} is already there")

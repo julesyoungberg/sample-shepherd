@@ -270,3 +270,24 @@ def test_moves_from_moves_a_loop_only_when_its_old_file_has_the_same_bytes(tmp_p
         ("/STEMS/LOOPS/lead/Song_other_4bar_03", "/STEMS/KEYS/Song_other_4bar_03", "moved")]
     assert by_action(rows)["upload"] == ["/STEMS/BASS/Song_bass_4bar_01"]
     assert "rename" not in by_action(make_plan(listing, USED, new, folders=["STEMS"], prune=True))
+
+
+@pytest.mark.parametrize("local,device", [
+    # as the Dec 25 listing shows them: a path CP1252 can carry is kept as it is...
+    ("Kidd_à_Kass", "Kidd_à_Kass"), ("Äkta_ära", "Äkta_ära"), ("Loop—02", "Loop—02"), ("Señor", "Señor"),
+    # ...and one with a character it can't (macOS's decomposed accents) is spelled in ASCII
+    ("Fjellstro\u0308m", "Fjellstrom"), ("EnsueA\u0303±o", "EnsueA?o"),
+])
+def test_paths_compare_as_the_device_stores_them(tmp_path, local, device):
+    r = tmp_path / "render"
+    make_wav(r / "STEMS" / f"{local}.wav")
+    rows = make_plan([Listed(f"/STEMS/{device}", 1000, "1")], USED, r, folders=["STEMS"], prune=True)
+    assert [x.action for x in rows] == ["skip-exists"]
+
+
+def test_two_export_names_the_device_would_store_alike_are_refused(tmp_path):
+    r = tmp_path / "render"
+    make_wav(r / "STEMS" / "Nin\u0303o.wav")          # decomposed: stored as "Nino"
+    make_wav(r / "STEMS" / "Nino.wav")
+    with pytest.raises(PlanError, match="would be"):
+        make_plan([], USED, r, folders=["STEMS"])
