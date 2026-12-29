@@ -26,6 +26,7 @@ one page per task, with screenshots in `docs/app/images/` from `pnpm docs:screen
 3. [Check a render with Export check](app/export.md): find what a device would refuse or hide before you upload.
 4. [Plan a sync with the Plan screen](app/plan.md): see what a sync would upload and turn single files off.
 5. [See what's on the +Drive with the Device screen](app/device.md): map each folder and sample by size before you plan.
+6. [Send a plan to the device with the Sync screen](app/sync.md): upload what the plan lists, stop and resume.
 
 ## Plans
 

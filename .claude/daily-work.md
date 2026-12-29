@@ -821,3 +821,18 @@ triggers share this file). Newest last.
   (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
   the old manifest so the app can show the diff without a manual copy?
 - Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.
+
+## 2026-12-29 (Tuesday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guide: send a plan to the device with the Sync screen". `docs/app/sync.md`
+  (run a sync, stop and resume, deletes), linked from `docs/README.md`, with a screenshot from
+  a new `docs-screenshots/sync.spec.ts` (plain browser, recorded stopped run).
+- Found: the delete question on the Sync screen never shows in the desktop window, since the
+  Plan screen plans uploads only. The guide says so.
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: guides for Setup and Settings in the same shape, then README screenshots.
+- Open questions for Jules: should the Plan screen offer deletes (`--prune`) and renames
+  (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
+  the old manifest so the app can show the diff without a manual copy?
+- Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.
