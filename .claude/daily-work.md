@@ -836,3 +836,18 @@ triggers share this file). Newest last.
   (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
   the old manifest so the app can show the diff without a manual copy?
 - Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.
+
+## 2026-12-30 (Wednesday, weekday run)
+
+- Minutes used: about 15 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "App guides: Setup and Settings screens". `docs/app/setup.md` (check tools,
+  what to do when one is missing) and `docs/app/settings.md` (look, paths, shortcuts), linked
+  from `docs/README.md`, with screenshots from new `docs-screenshots/setup.spec.ts` and
+  `settings.spec.ts` (plain browser, recorded output).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: every app screen now has a guide. README screenshots from the same script (Jules asked
+  for screenshots in the README once the app UI exists).
+- Open questions for Jules: should the Plan screen offer deletes (`--prune`) and renames
+  (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
+  the old manifest so the app can show the diff without a manual copy?
+- Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.
