@@ -22,7 +22,8 @@ The picture shows a recorded check where `elektroid-cli` is found and Fourier is
 - The commands listed under **Needed for** won't run until it's installed.
 - Install it with the steps in the README's
   [Prerequisites](../../README.md#prerequisites). Our device profiles need our patched
-  Fourier build: `sample-shepherd organize install-fourier`.
+  Fourier build: run `sample-shepherd organize install-fourier --dir <path>`, then set
+  `[fourier] command` to `<path>/.venv/bin/fourier`.
 - If it's installed but not found, point the config at it (`[elektroid] cli` or `[fourier] command`
   in [Configuration](../cli/configuration.md)). The [Settings screen](settings.md) shows the
   paths in use.
@@ -30,5 +31,6 @@ The picture shows a recorded check where `elektroid-cli` is found and Fourier is
 
 ## Notes
 
-- `export check`, `plan` and `projects used` need neither tool: they read files only.
+- `export check`, `plan` and `projects used` need neither tool: they read files only
+  (`projects used` reads backups, not the device).
 - In a plain browser (`pnpm dev` in `app/`) the screen shows the recorded check.

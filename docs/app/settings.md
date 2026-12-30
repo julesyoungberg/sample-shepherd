@@ -28,7 +28,7 @@ to edit. Every setting is described in [Configuration](../cli/configuration.md).
 
 ## Keyboard shortcuts
 
-The last section lists the app's shortcuts. Today they're all on the Library screen:
+The last section lists the app's shortcuts. Both are on the Library screen:
 
 - **Space**: play or stop the selected sample.
 - **Up** and **Down**: select the sample above or below and play it.
