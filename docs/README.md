@@ -27,6 +27,8 @@ one page per task, with screenshots in `docs/app/images/` from `pnpm docs:screen
 4. [Plan a sync with the Plan screen](app/plan.md): see what a sync would upload and turn single files off.
 5. [See what's on the +Drive with the Device screen](app/device.md): map each folder and sample by size before you plan.
 6. [Send a plan to the device with the Sync screen](app/sync.md): upload what the plan lists, stop and resume.
+7. [Check your tools with the Setup screen](app/setup.md): see whether `elektroid-cli` and Fourier are found.
+8. [Pick a look and see your paths with the Settings screen](app/settings.md): switch theme and read the config in use.
 
 ## Plans
 
