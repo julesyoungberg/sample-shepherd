@@ -256,6 +256,7 @@ Move copied recordings into [recordings] sorted_dir/<category> by a Fourier mast
 |---|---|
 | `--dry-run` | show what would happen; change nothing |
 | `--master MASTER` | a Fourier master built with [recordings] local_dir as a library folder (required) |
+| `--backups BACKUPS` | a complete `projects backup` from the last day; needed to move |
 | `--yes` | go ahead and move them |
 
 ## `projects`

@@ -2,7 +2,8 @@
 
 `copy_new` downloads each recording in [recordings] device_dir that isn't in the index yet into
 [recordings] local_dir, and adds it to the index (local_dir/recordings.csv, keyed by the
-device's content hash, so a recording that moves or gets renamed isn't copied twice).
+device's content hash and size, so a recording that moves or gets renamed isn't copied twice;
+the hash alone is only 32 bits).
 
 The categories come from a Fourier build that has local_dir as a library folder: `plan_moves`
 looks each recording up in the master's manifest.json and moves it, under the same name, into
@@ -19,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from sample_shepherd.sync.device import Device, DeviceError
-from sample_shepherd.util import AppendLog, read_csv
+from sample_shepherd.util import AppendLog, estimate_seconds, fmt_bytes, fmt_duration, read_csv
 
 INDEX = "recordings.csv"
 HEADER = ["device_path", "hash", "size", "file", "copied"]
@@ -40,10 +41,14 @@ def device_files(dev: Device, device_dir: str, sorted_dir: str):
             yield path, e
 
 
+def key(h: str, size) -> str:
+    return f"{h}:{'' if size is None else size}"
+
+
 def load_index(local_dir: Path) -> dict[str, dict[str, str]]:
-    """hash -> its index row."""
+    """key(hash, size) -> its index row."""
     p = Path(local_dir) / INDEX
-    return {r["hash"]: r for r in read_csv(p)} if p.exists() else {}
+    return {key(r["hash"], r["size"]): r for r in read_csv(p)} if p.exists() else {}
 
 
 def free_name(local_dir: Path, name: str, h: str) -> Path:
@@ -53,7 +58,8 @@ def free_name(local_dir: Path, name: str, h: str) -> Path:
     return p if not p.exists() else local_dir / f"{name} {h[:8]}.wav"
 
 
-def copy_new(dev: Device, device_dir: str, sorted_dir: str, local_dir: Path, dry_run: bool, out=print) -> int:
+def copy_new(dev: Device, device_dir: str, sorted_dir: str, local_dir: Path, dry_run: bool, transfer,
+             out=print) -> int:
     """Copy each recording the index doesn't have; return how many (would be) copied."""
     local_dir = Path(local_dir)
     index = load_index(local_dir)
@@ -61,12 +67,14 @@ def copy_new(dev: Device, device_dir: str, sorted_dir: str, local_dir: Path, dry
     for path, e in device_files(dev, device_dir, sorted_dir):
         if not e.hash:
             no_hash += 1    # nothing to tell it apart by once it moves, so it'd be copied again
-        elif e.hash not in index:
+        elif key(e.hash, e.size) not in index:
             new.append((path, e))
-            index[e.hash] = {}      # the same recording twice in the folder: copy it once
+            index[key(e.hash, e.size)] = {}      # the same recording twice in the folder: copy it once
     if no_hash:
         out(f"skipped {no_hash} recordings the device gave no content hash for")
-    out(f"{len(new)} new recordings to copy to {local_dir}")
+    size = sum(e.size or 0 for _, e in new)
+    est = estimate_seconds(size, len(new), transfer.bytes_per_second, transfer.seconds_per_call)
+    out(f"{len(new)} new recordings to copy to {local_dir} ({fmt_bytes(size)}, about {fmt_duration(est)})")
     if dry_run or not new:
         for path, _ in new:
             out(f"  would copy {path}")
@@ -85,7 +93,7 @@ def copy_new(dev: Device, device_dir: str, sorted_dir: str, local_dir: Path, dry
                 if dest.exists():
                     raise DeviceError(f"{path}: {dest.name} and the name with its hash are both taken")
                 shutil.move(got[0], dest)
-            log.write(path, e.hash, e.size or "", dest.name, dt.datetime.now().isoformat(timespec="seconds"))
+            log.write(path, e.hash, "" if e.size is None else e.size, dest.name, dt.datetime.now().isoformat(timespec="seconds"))
             out(f"  {path} -> {dest.name}")
     return len(new)
 
@@ -111,7 +119,7 @@ def plan_moves(dev: Device, device_dir: str, sorted_dir: str, local_dir: Path, m
     taken: set[str] = set()
     moves = []
     for path, e in device_files(dev, device_dir, sorted_dir):
-        row = index.get(e.hash or "")
+        row = index.get(key(e.hash, e.size)) if e.hash else None
         cat = cats.get((Path(local_dir) / row["file"]).resolve()) if row else None
         if not row:
             moves.append(Move(path, "", "not copied to the computer yet (run `recordings copy`)"))

@@ -32,10 +32,12 @@ sample-shepherd recordings copy --dry-run   # what's new
 sample-shepherd recordings copy
 ```
 
+- The dry run gives the count, total size and a time estimate.
 - Each recording becomes `<local_dir>/<name>.wav`. If that name is taken (the device reuses a
   name once the first recording has moved away), it becomes `<name> <hash>.wav`.
 - `<local_dir>/recordings.csv` lists every copy: device path, the device's content hash, size,
-  file and when it was copied. A recording is copied once, by its hash, even after it moves.
+  file and when it was copied. A recording is copied once, by its hash and size, even after it
+  moves.
 - A recording the device lists without a content hash is skipped and counted.
 - Each download goes into a fresh hidden folder first and is renamed into place, so a stopped
   copy never leaves half a file under a real name.
@@ -74,10 +76,13 @@ device at the same moment could spoil a transfer, so unload the agent while you 
 ## Sort
 
 ```sh
-sample-shepherd projects backup                                    # first, every time
 sample-shepherd recordings sort --master ~/sample-work/master --dry-run
-sample-shepherd recordings sort --master ~/sample-work/master --yes
+sample-shepherd projects backup --out ~/sample-work/backups/today
+sample-shepherd recordings sort --master ~/sample-work/master --yes --backups ~/sample-work/backups/today
 ```
+
+- `--yes` also needs `--backups DIR`: a complete `projects backup` (every slot, nothing
+  half-downloaded) made in the last day. `sort` refuses to move anything without one.
 
 - `--master` is a Fourier master built with `local_dir` as a library folder. Each recording
   still in `device_dir` is looked up there by its copy, and moves under the same name to
@@ -91,5 +96,5 @@ sample-shepherd recordings sort --master ~/sample-work/master --yes
 
 The Digitakt finds a project's samples by their content, not their folder, so a moved sample
 should still load. That comes from other users' reports, not from Elektron. Deleting a sample
-does break the projects that use it, which is why `sort` never deletes. Back up projects
-before each `sort --yes`, and open a project that uses a moved recording to check it.
+does break the projects that use it, which is why `sort` never deletes and wants a fresh
+backup. After a sort, open a project that uses a moved recording to check it.

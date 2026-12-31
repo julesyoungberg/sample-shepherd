@@ -739,7 +739,8 @@ def cmd_recordings_copy(cfg, a) -> int:
             if a.if_connected and not any(d.number == cfg.device_id for d in dev.list_devices()):
                 _out("no device connected; nothing to copy")
                 return 0
-            recordings.copy_new(dev, rec.device_dir, rec.sorted_dir, rec.local_dir, a.dry_run, out=_out)
+            recordings.copy_new(dev, rec.device_dir, rec.sorted_dir, rec.local_dir, a.dry_run,
+                                cfg.transfer, out=_out)
     except DeviceBusy:
         if not a.if_connected:
             raise
@@ -748,11 +749,27 @@ def cmd_recordings_copy(cfg, a) -> int:
     return 0
 
 
+def _check_fresh_backup(backups: Path | None) -> None:
+    """Moves should keep projects working, but that's from users' reports, not Elektron, so
+    a real sort wants every project backed up today first."""
+    from sample_shepherd.sync import projects
+    if backups is None:
+        raise UserError("moving recordings needs --backups DIR: a `projects backup` made in the last day")
+    found, total, problems = projects.completeness(backups)
+    if problems:
+        raise UserError(f"{backups}: not a complete project backup ({problems[0]})")
+    age = dt.datetime.now().timestamp() - (backups / projects.SLOTS_FILE).stat().st_mtime
+    if age > 24 * 3600:
+        raise UserError(f"{backups} is {fmt_duration(age)} old; run `projects backup` again first")
+
+
 def cmd_recordings_sort(cfg, a) -> int:
     from sample_shepherd.sync import recordings
     rec = _recordings_cfg(cfg)
     if not a.dry_run and not a.yes:
         raise UserError("moving recordings needs --yes (try --dry-run first, and back up projects)")
+    if not a.dry_run:
+        _check_fresh_backup(Path(a.backups).expanduser() if a.backups else None)
     dev = _device(cfg)
     with device_lock(cfg.lock_file):
         moves = recordings.plan_moves(dev, rec.device_dir, rec.sorted_dir, rec.local_dir, Path(a.master).expanduser())
@@ -1316,6 +1333,7 @@ def build_parser() -> argparse.ArgumentParser:
             dry=True)
     p.add_argument("--master", required=True,
                    help="a Fourier master built with [recordings] local_dir as a library folder")
+    p.add_argument("--backups", help="a complete `projects backup` from the last day; needed to move")
     p.add_argument("--yes", action="store_true", help="go ahead and move them")
 
     pr = sub.add_parser("projects", help="project backups and the samples they use").add_subparsers(dest="sub", required=True)

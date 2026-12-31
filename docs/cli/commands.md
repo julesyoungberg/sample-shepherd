@@ -31,7 +31,7 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `projects backup` | Downloads projects, one folder per slot, plus `backup-index.csv` | reads the device; writes the backup folder |
 | `projects used --backups DIR --out CSV` | Samples the backed-up projects use | `CSV` |
 | `recordings copy` | Copies new recordings from the device to the computer ([guide](recordings.md)) | reads the device; writes `[recordings] local_dir` |
-| `recordings sort --master M --yes` | Moves copied recordings into category folders on the device | **the device** (moves only) |
+| `recordings sort --master M --yes --backups DIR` | Moves copied recordings into category folders on the device | **the device** (moves only) |
 | `plan ... --out CSV` | Works out what to upload and delete | `CSV` |
 | `plan-edit CSV --exclude ID...` | Turns plan rows off or back on by id | `CSV` |
 | `sync --plan CSV` | Carries out a plan, logging each step | **the device** |
@@ -310,7 +310,8 @@ the device. The steps, the config and copying when you plug in are in the
 - `recordings sort --master M`: moves each copied recording still in `device_dir` to
   `[recordings] sorted_dir/<CATEGORY>/...`, by the category master `M` gave its copy. It only
   makes folders and moves files, never deletes. `--dry-run` reads the device and lists the
-  moves; without it, it needs `--yes`. Back up projects first.
+  moves; without it, it needs `--yes` and `--backups DIR`, a complete `projects backup` from
+  the last day.
 
 ## plan
 
