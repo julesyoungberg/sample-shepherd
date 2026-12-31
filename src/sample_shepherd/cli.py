@@ -6,6 +6,7 @@
   sample-shepherd library    index
   sample-shepherd device     ls | info | listing
   sample-shepherd projects   ls | backup | used
+  sample-shepherd recordings copy | sort   (new device recordings -> computer, then into folders)
   sample-shepherd plan       listing + used + export -> plan CSV
   sample-shepherd plan-edit  turn plan rows off or back on by id
   sample-shepherd sync       carry out a plan (resumable)
@@ -71,6 +72,9 @@ def cmd_config_show(cfg, a) -> int:
     _out(f"                 master {cfg.stems_master}, fourier_home {cfg.stems_fourier_home}")
     _out(f"                 {ing.model} on {ing.runner}, drop under {ing.drop_below_db} dB, "
          f"flag under {ing.min_confidence}, fpcalc {ing.fpcalc}")
+    rec = cfg.recordings
+    _out(f"recordings:      device {rec.device_dir or '(none)'} -> {rec.local_dir or '(none)'}, "
+         f"sorted into {rec.sorted_dir}")
     # the app's Settings screen shows these; fourier env stays out, as it can hold tokens
     a.events.summary.update(config_file=str(cfg.path) if cfg.path else None, work_dir=str(cfg.work_dir),
                             elektroid_cli=cfg.elektroid_cli, fourier=cfg.fourier_command,
@@ -717,6 +721,55 @@ def cmd_device_rmdir_empty(cfg, a) -> int:
     return 0
 
 
+# ----------------------------------------------------------------------------- recordings
+
+def _recordings_cfg(cfg):
+    rec = cfg.recordings
+    if not rec.device_dir or not rec.local_dir:
+        raise UserError("set [recordings] device_dir and local_dir in the config (see docs/cli/recordings.md)")
+    return rec
+
+
+def cmd_recordings_copy(cfg, a) -> int:
+    from sample_shepherd.sync import recordings
+    rec = _recordings_cfg(cfg)
+    dev = _device(cfg)
+    try:
+        with device_lock(cfg.lock_file):
+            if a.if_connected and not any(d.number == cfg.device_id for d in dev.list_devices()):
+                _out("no device connected; nothing to copy")
+                return 0
+            recordings.copy_new(dev, rec.device_dir, rec.sorted_dir, rec.local_dir, a.dry_run, out=_out)
+    except DeviceBusy:
+        if not a.if_connected:
+            raise
+        _out("the device is busy (another sample-shepherd command is using it); trying again next time")
+        return 0
+    return 0
+
+
+def cmd_recordings_sort(cfg, a) -> int:
+    from sample_shepherd.sync import recordings
+    rec = _recordings_cfg(cfg)
+    if not a.dry_run and not a.yes:
+        raise UserError("moving recordings needs --yes (try --dry-run first, and back up projects)")
+    dev = _device(cfg)
+    with device_lock(cfg.lock_file):
+        moves = recordings.plan_moves(dev, rec.device_dir, rec.sorted_dir, rec.local_dir, Path(a.master).expanduser())
+        go = [m for m in moves if m.to]
+        est = estimate_seconds(0, len(go), cfg.transfer.bytes_per_second, cfg.transfer.seconds_per_call)
+        _out(f"{len(go)} recordings to move into {rec.sorted_dir} (about {fmt_duration(est)}; "
+             f"nothing is uploaded or deleted), {len(moves) - len(go)} stay")
+        for m in moves:
+            _out(f"  {m.device_path} -> {m.to}" if m.to else f"  {m.device_path} stays: {m.reason}")
+        if a.dry_run or not go:
+            return 0
+        _out("moving:")
+        n = recordings.apply_moves(dev, moves, out=_out)
+    _out(f"moved {n} recordings")
+    return 0
+
+
 # ----------------------------------------------------------------------------- projects
 
 def cmd_projects_ls(cfg, a) -> int:
@@ -1251,6 +1304,19 @@ def build_parser() -> argparse.ArgumentParser:
             "remove sample-storage folders that hold no files at any depth (a folder with a file is kept)", dry=True)
     p.add_argument("folders", nargs="+", help="device folders to remove when empty, e.g. '/Pack A'")
     p.add_argument("--yes", action="store_true", help="go ahead and remove them")
+
+    rc = sub.add_parser("recordings", help="new recordings on the device: copy to the computer, sort on the device"
+                        ).add_subparsers(dest="sub", required=True)
+    p = add(rc, "copy", cmd_recordings_copy,
+            "copy new recordings from [recordings] device_dir into local_dir (reads the device only)", dry=True)
+    p.add_argument("--if-connected", action="store_true",
+                   help="exit quietly when the device isn't connected or is busy (for running on a timer)")
+    p = add(rc, "sort", cmd_recordings_sort,
+            "move copied recordings into [recordings] sorted_dir/<category> by a Fourier master; never deletes",
+            dry=True)
+    p.add_argument("--master", required=True,
+                   help="a Fourier master built with [recordings] local_dir as a library folder")
+    p.add_argument("--yes", action="store_true", help="go ahead and move them")
 
     pr = sub.add_parser("projects", help="project backups and the samples they use").add_subparsers(dest="sub", required=True)
     add(pr, "ls", cmd_projects_ls, "list projects on the device", dry=True)

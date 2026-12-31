@@ -235,6 +235,29 @@ Remove sample-storage folders that hold no files at any depth (a folder with a f
 | `folders ...` | device folders to remove when empty, e.g. '/Pack A' |
 | `--yes` | go ahead and remove them |
 
+## `recordings`
+
+New recordings on the device: copy to the computer, sort on the device.
+
+### `recordings copy`
+
+Copy new recordings from [recordings] device_dir into local_dir (reads the device only).
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `--if-connected` | exit quietly when the device isn't connected or is busy (for running on a timer) |
+
+### `recordings sort`
+
+Move copied recordings into [recordings] sorted_dir/<category> by a Fourier master; never deletes.
+
+| Argument | Description |
+|---|---|
+| `--dry-run` | show what would happen; change nothing |
+| `--master MASTER` | a Fourier master built with [recordings] local_dir as a library folder (required) |
+| `--yes` | go ahead and move them |
+
 ## `projects`
 
 Project backups and the samples they use.

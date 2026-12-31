@@ -91,6 +91,11 @@ class Device(ABC):
         """Rename a sample on the device, never replacing an existing file."""
         raise DeviceError(f"{type(self).__name__} can't rename files")
 
+    def download(self, path: str, dest_dir: Path) -> None:
+        """Download one sample-storage file into dest_dir as a WAV. Backends may replace a
+        file of the same name there, so callers give an empty folder."""
+        raise DeviceError(f"{type(self).__name__} can't download samples")
+
     def remove_dir(self, path: str) -> None:
         """Remove a sample-storage folder. Backends may delete what it holds too, so callers
         check it's empty first (remove_if_empty)."""

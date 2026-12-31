@@ -13,7 +13,9 @@ install it. These pages go further.
    it keeps your device and projects safe.
 4. [Ingesting purchased tracks](cli/ingest.md): bought tracks to stems and loops on the
    Digitakt, under their own top-level folder.
-5. [Command reference](cli/reference.md): every command and flag, generated from the code.
+5. [New recordings from the device](cli/recordings.md): copy what you record on the Digitakt
+   to the computer, then sort it into category folders on the device.
+6. [Command reference](cli/reference.md): every command and flag, generated from the code.
 
 ## Desktop app
 

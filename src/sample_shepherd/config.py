@@ -39,6 +39,15 @@ class Ingest:
     fpcalc: str = "fpcalc"
 
 
+@dataclass
+class Recordings:
+    """`recordings`: copy new device recordings to the computer and sort them on the device.
+    See docs/cli/recordings.md."""
+    device_dir: str | None = None         # device folder the device saves new recordings to
+    local_dir: Path | None = None         # where copies go; give it to Fourier as a library folder
+    sorted_dir: str = "/RECORDINGS"       # device folder they're sorted into
+
+
 MODELS = ("htdemucs_ft", "htdemucs_6s")
 RUNNERS = ("local", "modal")
 
@@ -56,6 +65,7 @@ class Config:
     protected: list[str] = field(default_factory=lambda: ["/factory"])
     transfer: Transfer = field(default_factory=Transfer)
     ingest: Ingest = field(default_factory=Ingest)
+    recordings: Recordings = field(default_factory=Recordings)
 
     @property
     def stems_master(self) -> Path:
@@ -119,6 +129,7 @@ SECTIONS = {
     "transfer": {"bytes_per_second", "seconds_per_call"},
     "ingest": {"inbox", "stems_dir", "master", "fourier_home", "model", "runner", "drop_below_db",
                "min_confidence", "fpcalc"},
+    "recordings": {"device_dir", "local_dir", "sorted_dir"},
 }
 
 
@@ -181,7 +192,23 @@ def load(explicit: str | None = None) -> Config:
     cfg.transfer = Transfer(float(tr.get("bytes_per_second", cfg.transfer.bytes_per_second)),
                             float(tr.get("seconds_per_call", cfg.transfer.seconds_per_call)))
     cfg.ingest = _ingest(path, base, data.get("ingest", {}))
+    cfg.recordings = _recordings(path, base, data.get("recordings", {}))
     return cfg
+
+
+def _recordings(path: Path, base: Path, d: dict) -> Recordings:
+    rec = Recordings()
+    for key in ("device_dir", "sorted_dir"):
+        if key in d:
+            v = "/" + str(d[key]).strip("/")
+            if v == "/":
+                raise ValueError(f"{path}: [recordings] {key} must be a folder, not the device's root")
+            setattr(rec, key, v)
+    if rec.device_dir and (rec.device_dir == rec.sorted_dir or rec.device_dir.startswith(rec.sorted_dir + "/")):
+        raise ValueError(f"{path}: [recordings] device_dir can't be inside sorted_dir")
+    if "local_dir" in d:
+        rec.local_dir = _path(base, d["local_dir"])
+    return rec
 
 
 def _ingest(path: Path, base: Path, d: dict) -> Ingest:

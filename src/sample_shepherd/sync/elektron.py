@@ -181,6 +181,9 @@ class ElektronDevice(Device):
     def rename(self, old: str, new: str) -> None:
         self._run(f"elektron:{self.sample_fs}:mv", self._p(old), self._p(new), tries=1)
 
+    def download(self, path: str, dest_dir: Path) -> None:
+        self._run(f"elektron:{self.sample_fs}:dl", self._p(path), str(dest_dir))     # writes <name>.wav
+
     def list_projects(self) -> list[ProjectSlot]:
         return parse_project_ls(self._run(f"elektron:{self.project_fs}:ls", self._p("/")))
 

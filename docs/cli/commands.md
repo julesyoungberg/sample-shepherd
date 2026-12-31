@@ -30,6 +30,8 @@ and its projects safe. Every flag is in the [command reference](reference.md);
 | `projects ls` | Lists project slots | reads the device |
 | `projects backup` | Downloads projects, one folder per slot, plus `backup-index.csv` | reads the device; writes the backup folder |
 | `projects used --backups DIR --out CSV` | Samples the backed-up projects use | `CSV` |
+| `recordings copy` | Copies new recordings from the device to the computer ([guide](recordings.md)) | reads the device; writes `[recordings] local_dir` |
+| `recordings sort --master M --yes` | Moves copied recordings into category folders on the device | **the device** (moves only) |
 | `plan ... --out CSV` | Works out what to upload and delete | `CSV` |
 | `plan-edit CSV --exclude ID...` | Turns plan rows off or back on by id | `CSV` |
 | `sync --plan CSV` | Carries out a plan, logging each step | **the device** |
@@ -296,6 +298,20 @@ All read-only except `rmdir-empty`.
   than treating it as "uses nothing". A package with neither (the Digitakt II's way of
   saving a project that uses no samples) counts as using none.
 
+## recordings
+
+Copies what you record on the device to the computer, then sorts it into category folders on
+the device. The steps, the config and copying when you plug in are in the
+[recordings guide](recordings.md).
+
+- `recordings copy`: downloads each recording in `[recordings] device_dir` that isn't in
+  `<local_dir>/recordings.csv` yet. It only reads the device. `--if-connected` exits quietly
+  when the device isn't connected or is busy, for running on a timer.
+- `recordings sort --master M`: moves each copied recording still in `device_dir` to
+  `[recordings] sorted_dir/<CATEGORY>/...`, by the category master `M` gave its copy. It only
+  makes folders and moves files, never deletes. `--dry-run` reads the device and lists the
+  moves; without it, it needs `--yes`. Back up projects first.
+
 ## plan
 
 Reads a listing, an export and the project usage, and writes a plan CSV. It doesn't touch
@@ -514,7 +530,8 @@ This is how the desktop app runs the CLI. The shapes are in
 
 `--dry-run` never changes anything. For `device ls`, `device info` and `projects ls` it
 doesn't contact the device either; it prints the `elektroid-cli` command it would run.
-`device listing --dry-run`, `device rmdir-empty --dry-run` and `projects backup --dry-run` do read the device (one folder
+`device listing --dry-run`, `device rmdir-empty --dry-run`, `recordings copy --dry-run`,
+`recordings sort --dry-run` and `projects backup --dry-run` do read the device (one folder
 listing, the project list) to give you counts and a time estimate, so don't run them while
 another program is transferring.
 
