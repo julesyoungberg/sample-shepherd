@@ -151,6 +151,18 @@ The [documentation](https://github.com/julesyoungberg/sample-shepherd/blob/main/
   and the safety checks.
 - [Command reference](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/cli/reference.md): every flag, generated from the code.
 
+## Desktop app
+
+A desktop app is in progress. It runs the same CLI underneath and shows what it does: browse
+and hear the library, plan a sync, see what's on the device and send the plan.
+
+![The Library screen: folder tree, sample table and the inspector with a kick's waveform](https://github.com/julesyoungberg/sample-shepherd/raw/main/docs/app/images/library.png)
+
+![The Plan screen: what a sync would upload, delete and keep, and why](https://github.com/julesyoungberg/sample-shepherd/raw/main/docs/app/images/plan.png)
+
+There's a [guide for each screen](https://github.com/julesyoungberg/sample-shepherd/blob/main/docs/README.md#desktop-app).
+To run it from source, see [app/README.md](https://github.com/julesyoungberg/sample-shepherd/blob/main/app/README.md).
+
 ## Supported devices
 
 Elektron, through `elektroid-cli`. What works depends on the device's filesystems
