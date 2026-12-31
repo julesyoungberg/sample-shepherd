@@ -53,6 +53,9 @@ the folder you run the command in.
 | `[ingest] drop_below_db` | `-50` | A stem or loop whose peak is under this (dBFS) counts as silent and is dropped. |
 | `[ingest] min_confidence` | `0.8` | An AcoustID match scoring under this is flagged, not used. |
 | `[ingest] fpcalc` | `"fpcalc"` | Chromaprint's fingerprint tool: a name on `PATH`, or a path. |
+| `[recordings] device_dir` | none | Device folder the device saves new recordings to, for [`recordings`](recordings.md). Not `/`, and not inside `sorted_dir`. |
+| `[recordings] local_dir` | none | Where `recordings copy` puts the copies. Give it to Fourier as a library folder. |
+| `[recordings] sorted_dir` | `"/RECORDINGS"` | Device folder `recordings sort` moves recordings into, by category. |
 
 ## Flags override the file
 

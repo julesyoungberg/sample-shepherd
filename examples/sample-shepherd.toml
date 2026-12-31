@@ -34,6 +34,13 @@ profile_dirs = []
 # recordings and anything else you keep only on the device.
 protected = ["/factory"]
 
+[recordings]
+# `sample-shepherd recordings`: copy new device recordings to the computer, then sort them on
+# the device (docs/cli/recordings.md). Add local_dir to your Fourier config as a library folder.
+# device_dir = "/recorded"                   # where the device saves new recordings
+# local_dir = "~/Music/Digitakt Recordings"
+sorted_dir = "/RECORDINGS"
+
 [ingest]
 # `sample-shepherd ingest`: purchased tracks to stems and loops (docs/cli/ingest.md). Needs
 # pip install 'sample-shepherd[ingest]', plus ffmpeg and Chromaprint's fpcalc
