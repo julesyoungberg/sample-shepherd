@@ -851,3 +851,17 @@ triggers share this file). Newest last.
   (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
   the old manifest so the app can show the diff without a manual copy?
 - Budget: 15, 15 and 15 of 30; all at half, not under it, so no change.
+
+## 2026-12-31 (Thursday, weekday run)
+
+- Minutes used: about 10 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "README: Desktop app section with screenshots". Library and Plan screenshots
+  from `docs/app/images/` plus links to the screen guides and `app/README.md`.
+  `tests/test_readme_links.py` also checks `raw/main/` image links point to real files.
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: every app screen has a guide and the README shows the app. Remaining roadmap items
+  mostly need Jules (publishing, landing page deploy) or the open questions below.
+- Open questions for Jules: should the Plan screen offer deletes (`--prune`) and renames
+  (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
+  the old manifest so the app can show the diff without a manual copy?
+- Budget: 15, 15 and 10 of 30; not all under half, so no change.
