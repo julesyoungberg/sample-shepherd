@@ -4,16 +4,19 @@ Planned work that isn't started or isn't finished.
 
 ## Desktop app
 
-- Build it as planned in [desktop-app-plan.md](desktop-app-plan.md). The style sheet page
-  (`/dev/style` in `app/`) is up for Jules to choose the look; the Tauri shell is next.
-- Once screens exist: screenshots in the README, and step-by-step app guides with
-  screenshots in `docs/app/`, generated from the Playwright fixtures.
+Every screen in [desktop-app-plan.md](desktop-app-plan.md) exists, with a guide in
+[docs/app/](app/) and screenshots in the README. Still to do:
+
+- Packaging (milestone 6 in the plan): a build per OS, signing and installers. Waits on the
+  plan's open questions (Fourier in the app, an Apple Developer ID, Windows).
+- The visualizations past the first four: project constellation, sound map, transfer
+  timeline, then WebGL.
 
 ## Landing page
 
 A first version is in [site/](../site/README.md), not deployed. Still to do:
 
-- Real screenshots and a demo video, once the app exists.
+- Real screenshots (the app guides in `docs/app/images/` have some) and a demo video.
 - App download links, once there's a build.
 - Pick and connect a contact form service and a donation service.
 - Pick hosting and a domain, then deploy.

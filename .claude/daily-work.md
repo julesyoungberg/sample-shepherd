@@ -865,3 +865,17 @@ triggers share this file). Newest last.
   (`--masters`), or drop the Used samples CSV field? Should `organize build` keep a copy of
   the old manifest so the app can show the diff without a manual copy?
 - Budget: 15, 15 and 10 of 30; not all under half, so no change.
+
+## 2027-01-01 (Friday, weekday run)
+
+- Minutes used: about 10 of 30 (active work; review wait not counted). Subagents: 0.
+- Shipped: PR "Roadmap: desktop app screens and guides are done". `docs/roadmap.md` said the
+  Tauri shell was next and the guides and README screenshots were still to come; it now lists
+  what's left (packaging, later visualizations).
+- State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
+- Next: packaging (milestone 6) waits on the plan's open questions for Jules. Most other
+  roadmap items need Jules (publishing, landing page deploy).
+- Open questions for Jules: Fourier in the app, Apple Developer ID, Windows build (plan's open
+  questions). Should the Plan screen offer deletes (`--prune`) and renames (`--masters`)?
+  Should `organize build` keep a copy of the old manifest for the diff?
+- Budget: 15, 10 and 10 of 30; not all under half, so no change.
