@@ -871,7 +871,8 @@ triggers share this file). Newest last.
 - Minutes used: about 10 of 30 (active work; review wait not counted). Subagents: 0.
 - Shipped: PR "Roadmap: desktop app screens and guides are done". `docs/roadmap.md` said the
   Tauri shell was next and the guides and README screenshots were still to come; it now lists
-  what's left (packaging, later visualizations).
+  what's left (Setup and Settings writing the config, packaging, later visualizations). Also
+  drops "Open-source the repository": the repo is public with a GPL-3.0 LICENSE.
 - State found: tests green on main. Open PRs #67, #68 and #88 belong to other threads; left alone.
 - Next: packaging (milestone 6) waits on the plan's open questions for Jules. Most other
   roadmap items need Jules (publishing, landing page deploy).

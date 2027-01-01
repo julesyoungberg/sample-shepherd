@@ -4,8 +4,10 @@ Planned work that isn't started or isn't finished.
 
 ## Desktop app
 
-Every screen in [desktop-app-plan.md](desktop-app-plan.md) exists, with a guide in
-[docs/app/](app/) and screenshots in the README. Still to do:
+Every screen in [desktop-app-plan.md](desktop-app-plan.md) has a first version, with a guide
+in [docs/app/](app/) and screenshots in the README. Still to do:
+
+- Setup and Settings write the config, as the plan says. Today they only show it.
 
 - Packaging (milestone 6 in the plan): a build per OS, signing and installers. Waits on the
   plan's open questions (Fourier in the app, an Apple Developer ID, Windows).
@@ -16,7 +18,7 @@ Every screen in [desktop-app-plan.md](desktop-app-plan.md) exists, with a guide 
 
 A first version is in [site/](../site/README.md), not deployed. Still to do:
 
-- Real screenshots (the app guides in `docs/app/images/` have some) and a demo video.
+- Real screenshots (the app guides have some, in `docs/app/images/`) and a demo video.
 - App download links, once there's a build.
 - Pick and connect a contact form service and a donation service.
 - Pick hosting and a domain, then deploy.
@@ -25,7 +27,6 @@ A first version is in [site/](../site/README.md), not deployed. Still to do:
 
 - Publish the CLI to PyPI so `pipx install sample-shepherd` and `uv tool install
   sample-shepherd` work ([releasing.md](releasing.md)). Maybe Homebrew later.
-- Open-source the repository.
 
 ## Ideas
 
